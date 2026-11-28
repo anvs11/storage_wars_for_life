@@ -1,3 +1,4 @@
+import { carBenefits, motorEvents, personalCars } from './personal-cars';
 import type { Stage7State } from './stage7-engine';
 import { initialLife, isTurntable, lifeStats, weekOf } from './life';
 import { finishOuting, outingAvailable } from './stage7-calendar';
@@ -12,10 +13,10 @@ export const sceneById = new Map(scenes.map(scene => [scene.id, scene]));
 export type Channel = 'neighbor' | 'antique' | 'tools' | 'premium';
 interface Reply { scene: string; answer: number; day: number; context?: string }
 type Scores = Record<typeof lifeStats[number], number>;
-type Meeting = 'walk' | 'cinema';
+type Meeting = 'walk' | 'cinema' | 'drive';
 export const contactStatus = 45;
 export const orderBudget = 18000;
-export const phoneChoices = ['read', 'reply', 'text', 'answer', 'skipCall', 'callBackLater', 'declineCall', 'call',
+export const phoneChoices = ['bookDrive', 'motorEvent', 'read', 'reply', 'text', 'answer', 'skipCall', 'callBackLater', 'declineCall', 'call',
   'bookWalk', 'bookCinema', 'attend', 'reschedule', 'cancel', 'apologize', 'friendship', 'mutual', 'commit', 'introduce', 'sell', 'pickUpHouse', 'inviteHome', 'declineHome', 'laterHome', 'visitHome', 'sceneReply', 'specialSale', 'declineSpecial'] as const;
 export type PhoneChoice = typeof phoneChoices[number];
 export interface PhoneCommand {
@@ -42,6 +43,8 @@ interface Call {
   readonly hidden?: true;
 }
 export interface PhoneState {
+  readonly motorVisits?: readonly number[];
+  readonly lastDrive?: { day: number; car: typeof personalCars[number]['id'] };
   readonly replies?: readonly Reply[];
   readonly news?: readonly string[];
   readonly specialOrders?: Partial<Record<'antique' | 'tools', { ids: string[]; prices: number[]; due: number }>>;
@@ -123,14 +126,18 @@ function contactAvailable(state: Stage7State, phone: PhoneState): boolean {
   return state.base.base.game.status >= contactStatus || relationshipTier(phone) === 'Близкие отношения';
 }
 
+function hasMotorContact(phone: PhoneState, channel: Channel): boolean {
+  return phone.motorVisits?.some(index => motorEvents[index]?.contact === channel) ?? false;
+}
+
 function conversations(state: Stage7State, phone: PhoneState, known: boolean) {
   const game = state.base.base.game;
   const level = houseLevel(state.base.house, state.base.workshop, game.assets.includes('home'));
   const history = phone.replies ?? [];
   const channels: Channel[] = [];
   if (known) channels.push('neighbor');
-  if (level >= 2) channels.push('antique');
-  if (level >= 3) channels.push('tools');
+  if (level >= 2 || hasMotorContact(phone, 'antique')) channels.push('antique');
+  if (level >= 3 || hasMotorContact(phone, 'tools')) channels.push('tools');
   if (phone.contact) channels.push('premium');
   return channels.map(channel => {
     const eligible = channel !== 'neighbor' ? [channel] : [
@@ -149,20 +156,25 @@ function conversations(state: Stage7State, phone: PhoneState, known: boolean) {
   });
 }
 function specialistOffer(state: Stage7State, channel: 'tools' | 'antique') {
-  const pattern = channel === 'tools' ? /дрель|тиски|радио|колонка|ключей|усилитель|уровень/i : /ваза|керамика|сервиз|часы|подсвечник|кольцо|ожерелье|серьги/i;
+  const pattern = channel === 'tools' ? /дрель|тиски|радио|колонка|ключей|усилитель|уровень/i : /ваза|керамика|сервиз|часы|подсвечник|кольцо|ожерелье|серьги|бинокль|фотокамера|звонок портье|секстант|музыкальная шкатулка|бронзовая цапля/i;
   const items = state.base.items.filter(i => pattern.test(i.name) && i.condition === 'good' &&
     !state.base.listings.some(l => l.itemId === i.id) && i.id !== state.life?.promise?.itemId && i.id !== state.life?.displayId);
   return items.filter(i => i.value > 0).slice(0, channel === 'tools' ? 2 : 1);
 }
+function specialistQuote(channel: 'antique' | 'tools', phone: PhoneState, value: number): number {
+  const collectors = channel === 'antique' && phone.motorVisits?.includes(1) && value >= 15000;
+  return Math.round(value * (collectors ? 1.3 : 1.2));
+}
+
 function refreshOrders(state: Stage7State, phone: PhoneState): PhoneState {
   const day = state.calendar.day;
   const level = houseLevel(state.base.house, state.base.workshop, state.base.base.game.assets.includes('home'));
   for (const channel of ['antique', 'tools'] as const) {
-    if (level < (channel === 'tools' ? 3 : 2)) continue;
+    if (level < (channel === 'tools' ? 3 : 2) && !hasMotorContact(phone, channel)) continue;
     const order = phone.specialOrders?.[channel];
     const candidates = specialistOffer(state, channel);
     if (order) {
-      const valid = order.ids.every((id, index) => candidates.some(i => i.id === id && Math.round(i.value * 1.2) === order.prices[index]));
+      const valid = order.ids.every((id, index) => candidates.some(i => i.id === id && (Math.round(i.value * 1.2) === order.prices[index] || specialistQuote(channel, phone, i.value) === order.prices[index])));
       if (order.due >= day && valid) continue;
       const orders = { ...phone.specialOrders };
       delete orders[channel];
@@ -170,7 +182,7 @@ function refreshOrders(state: Stage7State, phone: PhoneState): PhoneState {
     }
     if (day - (phone.specialistDay?.[channel] ?? -3) < 3 || !candidates.length) continue;
     phone = { ...phone, specialOrders: { ...phone.specialOrders, [channel]: {
-      ids: candidates.map(i => i.id), prices: candidates.map(i => Math.round(i.value * 1.2)), due: day + 2,
+      ids: candidates.map(i => i.id), prices: candidates.map(i => specialistQuote(channel, phone, i.value)), due: day + 2,
     } } };
   }
   return phone;
@@ -184,6 +196,13 @@ export function phoneView(state: Stage7State) {
   const score = weightedScore(phone.scores);
   const cinemaPrice = economyFor(state.base).offerPrice('cinema');
   return {
+    prestige: game.status + (state.personalCar ? carBenefits[state.personalCar].prestige : 0),
+    lastDrive: phone.lastDrive,
+    canDrive: !!state.personalCar && period === 'evening',
+    motorEvents: motorEvents.map((event, index) => ({ ...event, index,
+      visited: !!phone.motorVisits?.includes(index),
+      unlocked: personalCars.findIndex(c => c.id === state.personalCar) >= personalCars.findIndex(c => c.id === event.car),
+      affordable: game.bank >= event.fee && outingAvailable(period) })),
     conversations: conversations(state, phone, known).map(entry => {
       const channel = entry.channel;
       const order = channel === 'antique' || channel === 'tools' ? phone.specialOrders?.[channel] : undefined;
@@ -206,7 +225,7 @@ export function phoneView(state: Stage7State) {
       phone.meetDay !== day && day < Number.MAX_SAFE_INTEGER,
     cinemaPrice, canCinema: game.bank >= cinemaPrice && game.status >= 8 && outingAvailable(period),
     canAttend: Boolean(phone.meeting && phone.meeting.day === day &&
-      (phone.meeting.kind === 'walk' || game.bank >= cinemaPrice && game.status >= 8 && outingAvailable(period))),
+      (phone.meeting.kind === 'walk' || (phone.meeting.kind === 'drive' ? !!state.personalCar && period === 'evening' : game.bank >= cinemaPrice && game.status >= 8 && outingAvailable(period)))),
     conflict: phone.conflict === true, canFriendship: phone.consent !== 'friends',
     canMutual: phone.consent === 'friends' && score >= 5000 && !phone.conflict,
     canCommit: phone.consent === 'mutual' && phone.milestone && score >= 8000 && !phone.conflict,
@@ -233,8 +252,11 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
       const order = phone.specialOrders?.[channel];
       if (!order || order.due < day || command.itemId !== order.ids[0]) return state;
       const items = specialistOffer(state, channel);
-      const sales = items.filter(item => order.ids.includes(item.id)).map(item => ({ item, price: Math.round(item.value * 1.2) }));
-      if (sales.length !== order.ids.length || sales.some(({item,price}) => order.prices[order.ids.indexOf(item.id)] !== price)) return state;
+      const sales = items.filter(item => order.ids.includes(item.id)).map(item => ({
+        item, price: order.prices[order.ids.indexOf(item.id)]!,
+      }));
+      if (sales.length !== order.ids.length || sales.some(({ item, price }) =>
+        price !== Math.round(item.value * 1.2) && price !== specialistQuote(channel, phone, item.value))) return state;
       const orders = { ...phone.specialOrders };
       delete orders[channel];
       return { ...state, base: command.choice === 'specialSale' ? settleSales(base, sales, state.flea.items) : updateStage5(base, {}),
@@ -298,6 +320,19 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
       command.choice === 'answer' ? 'outgoing' : 'decline', id, day, command.choice);
       break;
     }
+    case 'motorEvent': {
+      const event = view.motorEvents.find(e => e.index === command.target);
+      if (!event?.unlocked || !event.affordable || event.visited) return state;
+      return { ...state, calendar: finishOuting(state.calendar),
+        base: updateStage5(base, {}, game.bank - event.fee, game.status + 1),
+        phone: { ...phone, motorVisits: [...(phone.motorVisits ?? []), event.index],
+          ...(event.contact === 'premium' ? { contact: true } : {}),
+          news: [...(phone.news ?? []), 'Расскажешь, как прошла встреча «' + event.title + '»?'].slice(-8) } };
+    }
+    case 'bookDrive':
+      if (!view.canBook || !view.canDrive) return state;
+      next = { ...phone, meeting: { id, kind: 'drive', day } };
+      break;
     case 'bookWalk':
     case 'bookCinema':
       if (!view.canBook || (command.choice === 'bookCinema' && !view.canCinema)) return state;
@@ -323,6 +358,7 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
       const award = meeting.kind === 'walk' && !phone.socialMeeting ? 2 : 0;
       if (!Number.isSafeInteger(paid.status + award)) return state;
       next = addMessage({ ...change(rest, { trust: 11, interest: 12, reliability: 11, memories: 17 }),
+        ...(meeting.kind === 'drive' && state.personalCar ? { lastDrive: { day, car: state.personalCar } } : {}),
         milestone: true, meetDay: day, socialMeeting: true, read: id }, meeting.kind, id, day, 'attend');
       const calendar = finishOuting(state.calendar);
       if (meeting.kind === 'cinema' && outingAvailable(period)) {

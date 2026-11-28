@@ -3,7 +3,7 @@ import { draw, seededRandom } from './random';
 import { generateLot, opponentLimits } from './repeat-auctions';
 import type { AuctionTier, Stage3Scene } from './stage3-contract';
 import { rubleAuctionPricing, rubleEconomy } from './stage5-economy';
-import { everydayFor, jewelryFor, tablewareFor } from './stage6-catalog';
+import { galleryFind, everydayFor, jewelryFor, tablewareFor } from './stage6-catalog';
 
 const visibleStream = 0x2144a1d9;
 const hiddenStream = 0x9e3779b9;
@@ -72,5 +72,28 @@ export const firstAuctionEconomy = {
     return lot.sceneId === 'tutorial'
       ? { ...lot, opponents: lot.opponents.map(opponent => ({ ...opponent, limit: lot.openingBid })) }
       : lot;
+  },
+};
+
+export const stage14Economy = {
+  ...stage13Economy,
+  lot(tier: AuctionTier, seed: number, number: number) {
+    const lot = stage13Economy.lot(tier, seed, number);
+    const roll = draw(seed ^ 0x74b43a29);
+    if (lot.sceneId === 'tutorial') return lot;
+    const hidden = seededRandom(seed ^ 0x331da06e);
+    const boxes = lot.boxes.map(box => ({ ...box, contents: box.contents.map(item => {
+      const ticket = hidden();
+      if (ticket >= 0.22 || 'storage' in item) return item;
+      return galleryFind(tier, item.id, Math.floor(hidden() * 0x100000000));
+    }) }));
+    if (roll.value >= 0.42) return { ...lot, boxes };
+    const slot = draw(roll.seed);
+    const index = Math.floor(slot.value * lot.visibleFinds.length);
+    const visibleFinds = lot.visibleFinds.map((item, i) => i === index ? galleryFind(tier, item.id, slot.seed) : item);
+    const opponents = opponentLimits(tier, visibleFinds.map(item => item.hint), lot.boxes.length,
+      lot.opponents.map(o => o.name), seededRandom(seed ^ 0x41c6ce57), stage6AuctionPricing);
+    return { ...lot, visibleFinds, boxes, opponents: tier === 'ordinary'
+      ? opponents.map(o => ({ ...o, limit: Math.floor(o.limit * 0.8) })) : opponents };
   },
 };

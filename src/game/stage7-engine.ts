@@ -17,7 +17,7 @@ import type { HouseLevel } from './houses';
 import { applyPhone, maintainPhone, phoneFor, phoneView, relationshipTier } from './phone';
 import type { PhoneCommand, PhoneState } from './phone';
 import type { LifeChoice, LifeState } from './life';
-import { personalCarOffer } from './personal-cars';
+import { carBenefits, personalCarOffer } from './personal-cars';
 import { marketOffers } from './market-dialogue';
 import type { PersonalCar } from './personal-cars';
 import type { Stage5State } from './stage5-engine';
@@ -38,6 +38,8 @@ import { initialRound, offerAt, type OpenRound } from './open-bidding';
 import { emptyInventory } from './inventory';
 
 export interface Stage7State {
+  readonly tourStop?: 2 | 3;
+  readonly cityBonusTenths?: number;
   readonly round?: OpenRound;
   readonly base: Stage5State;
   readonly calendar: CalendarState;
@@ -59,7 +61,7 @@ type CalendarAction = 'waitUntilNextPeriod' | 'sleep' | 'wakeUp';
 type FleaNavigation = 'openFleaVisit' | 'cancelFleaVisit' | 'confirmFleaVisit' | 'closeFleaReceipt';
 type FleaPacking = 'packForFlea' | 'unpackFlea' | 'toggleFleaBaggage';
 type PhotoAction = 'openVisitPhoto' | 'closeVisitPhoto';
-type SimpleAction = 'leaveAuction' | 'startAuction' | 'auctionTick' | 'skipAsk' | CalendarAction | FleaNavigation | PhotoAction | 'giveBirthdayFlowers' | 'authorizeJob' | 'parkLot'
+type SimpleAction = 'nextGarageOnTour' | 'leaveAuction' | 'startAuction' | 'auctionTick' | 'skipAsk' | CalendarAction | FleaNavigation | PhotoAction | 'giveBirthdayFlowers' | 'authorizeJob' | 'parkLot'
   | 'displayTurntable' | 'retrieveTurntable' | 'openReferral';
 
 type Command = Stage5Command | PhoneCommand | {
@@ -79,6 +81,7 @@ export type Stage7Command = Command & { readonly auctionRef?: { readonly lotNumb
 export type Stage7Dispatch = (command: Stage7Command) => void;
 
 export interface Stage7View {
+  readonly tour?: { stop: number; nextPrice: number; possible: boolean };
   readonly closingCall?: string;
   readonly auction?: { offerIndex: number; running: boolean; ask: number; standing: number; leader: string | undefined; elapsed: number; skipped: boolean;
     participants: readonly { id: string; name: string; out: boolean; amount: number | undefined }[] };
@@ -347,8 +350,54 @@ function maintainLife(state: Stage7State, next: Stage7State): Stage7State {
   return next;
 }
 
+function withCityBonus(before: Stage7State, next: Stage7State): Stage7State {
+  const car = before.personalCar;
+  const visit = next.paidVisit;
+  if (!car || !visit || visit.record === before.paidVisit?.record || !isCityVisit(visit.record.venue)) return next;
+  const baseGain = visit.record.statusGain;
+  const carried = before.cityBonusTenths ?? 0;
+  const tenths = carried + baseGain * carBenefits[car].percent / 10;
+  const bonus = Math.floor(tenths / 10);
+  const base = next.base;
+  const game = base.base.game;
+  if (game.phase !== 'hub' || !Number.isSafeInteger(game.status + bonus)) return before;
+  return { ...next, cityBonusTenths: tenths % 10,
+    base: { ...base, base: { ...base.base, game: { ...game, status: game.status + bonus } } },
+    paidVisit: { ...visit, record: { ...visit.record, car, carried, statusGain: baseGain + bonus } } };
+}
+
+function tourOffer(state: Stage7State) {
+  const game = state.base.base.game;
+  if (!('tier' in game) || !('lot' in game) || state.base.lotEdition < 14 ||
+      state.lastAuctionNumber !== undefined || !outingAvailable(state.calendar.period)) return undefined;
+  const stop = state.tourStop ?? 1;
+  const nextPrice = economyFor(state.base).openingBid(game.tier, game.offerSeeds[game.tier], game.lotNumber + 1);
+  const possible = stop < 3 && game.bank >= nextPrice && !state.base.cargo.length &&
+    (game.phase === 'result' || game.phase === 'reveal' || game.phase === 'inspection' && !state.round);
+  return { stop, nextPrice, possible };
+}
+
+function nextGarageOnTour(state: Stage7State): Stage7State {
+  const game = state.base.base.game;
+  if (!tourOffer(state)?.possible || !('tier' in game)) return state;
+  let closed = state;
+  if (game.phase === 'inspection') closed = reduce(state, { type: 'pass', expectedRevision: game.revision });
+  const parked = reduce(closed, { type: game.phase === 'reveal' ? 'parkLot' : 'nextLot',
+    expectedRevision: closed.base.base.game.revision });
+  if (parked.base.base.game.phase !== 'hub' || parked === closed) return state;
+  const base = applyStage5({ ...parked.base, room: null }, { type: 'enterAuction', tier: game.tier,
+    expectedRevision: parked.base.base.game.revision }, state.flea.items);
+  if (base.base.game.phase !== 'inspection') return state;
+  return { ...parked, base, calendar: state.calendar, tourStop: state.tourStop === 2 ? 3 : 2 };
+}
+
 export function applyCommand(state: Stage7State, command: Stage7Command): Stage7State {
-  const next = maintainPhone(state, maintainLife(state, reduce(state, command)), command);
+  let next = maintainPhone(state, maintainLife(state, reduce(state, command)), command);
+  if (state.tourStop && next !== state && next.base.base.game.phase === 'hub') {
+    const { tourStop, ...finished } = next;
+    next = finished;
+  }
+  next = withCityBonus(state, next);
   if (next === state || next.base.legacyExcess === undefined) return next;
   const excess = projectedExcess(next.base);
   if (excess > next.base.legacyExcess) return state;
@@ -362,6 +411,7 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
   const game = profile.game;
   if (command.auctionRef && (game.phase !== 'inspection' || base.lotEdition < 12 ||
     game.lotNumber !== command.auctionRef.lotNumber || (state.round?.bids.length ?? 0) !== command.auctionRef.offerIndex)) return state;
+  if (command.type === 'nextGarageOnTour') return nextGarageOnTour(state);
   if (base.lotEdition >= 12 && game.phase === 'inspection') {
     const round = state.round ?? initialRound;
     const offer = offerAt(game.lot, game.lotSeed ?? 0, round, economyFor(base).advancePrice);
@@ -623,6 +673,7 @@ export function getView(state: Stage7State): Stage7View {
     const winner = game.lot.opponents.find(opponent => opponent.id === offer.leader);
     closingCall = winner ? `Победитель — ${winner.name}. Цена ${offer.standing.toLocaleString('ru-RU')} ₽.` : 'Ставок нет. Лот остался непроданным.';
   }
+  const tour = tourOffer(state);
   const auctionScreen = auction && homeScreen.phase === 'inspection' ? {
     ...homeScreen, nextBidAmount: auction.ask,
     allowedActions: homeScreen.allowedActions.filter(action => {
@@ -632,6 +683,7 @@ export function getView(state: Stage7State): Stage7View {
     }),
   } : homeScreen;
   return {
+    ...(tour ? { tour } : {}),
     ...(auction ? { auction } : {}), ...(closingCall ? { closingCall } : {}),
     screen: displayed && (screen.phase === 'garage' || screen.phase === 'market')
       ? { ...screen, items: screen.items.filter(({ id }) => id !== displayed.id) } : auctionScreen,

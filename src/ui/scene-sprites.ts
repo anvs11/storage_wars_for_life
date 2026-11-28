@@ -1,3 +1,35 @@
+import gzhel from './assets/find-gzhel.webp';
+import goldTea from './assets/find-goldTea.webp';
+import blueTea from './assets/find-blueTea.webp';
+import chippedTea from './assets/find-chippedTea.webp';
+import pocket from './assets/find-pocket.webp';
+import heron from './assets/find-heron.webp';
+import musicBox from './assets/find-musicBox.webp';
+import sextant from './assets/find-sextant.webp';
+import microscope from './assets/find-microscope.webp';
+import violin from './assets/find-violin.webp';
+import portable from './assets/find-portable.webp';
+import ruler from './assets/find-ruler.webp';
+import grinder from './assets/find-grinder.webp';
+import basket from './assets/find-basket.webp';
+import watering from './assets/find-watering.webp';
+import pipe from './assets/find-pipe.webp';
+import folder from './assets/find-folder.webp';
+import silver from './assets/find-silver.webp';
+import binoculars from './assets/find-binoculars.webp';
+import mantel from './assets/find-mantel.webp';
+import tin from './assets/find-tin.webp';
+import bell from './assets/find-bell.webp';
+import plane from './assets/find-plane.webp';
+import enamel from './assets/find-enamel.webp';
+import travel from './assets/find-travel.webp';
+import socks from './assets/find-socks.webp';
+import dryer from './assets/find-dryer.webp';
+import necklace from './assets/find-necklace.webp';
+import ring from './assets/find-ring.webp';
+import earrings from './assets/find-earrings.webp';
+import scales from './assets/find-scales.webp';
+import cord from './assets/find-cord.webp';
 import kettle from './assets/scene-kettle.png';
 import lamp from './assets/scene-lamp.png';
 import spanners from './assets/scene-spanners.png';
@@ -27,6 +59,38 @@ import clock from './assets/scene-clock.png';
 import candlestick from './assets/scene-candlestick.png';
 
 const artwork: readonly [RegExp, string][] = [
+  [/гжельской росписью/i, gzhel],
+  [/золочёного сервиза|комплектный фарфоровый/i, goldTea],
+  [/бытовой сервиз|фарфоровый сервиз/i, blueTea],
+  [/керамический сервиз/i, chippedTea],
+  [/карманные часы/i, pocket],
+  [/бронзовая цапля/i, heron],
+  [/музыкальная шкатулка/i, musicBox],
+  [/морской секстант/i, sextant],
+  [/латунный микроскоп/i, microscope],
+  [/скрипка в футляре/i, violin],
+  [/карманный радиоприёмник/i, portable],
+  [/складной метр/i, ruler],
+  [/ручная кофемолка/i, grinder],
+  [/плетёная корзина/i, basket],
+  [/оцинкованная лейка/i, watering],
+  [/трубный ключ/i, pipe],
+  [/складная фотокамера/i, folder],
+  [/серебряный подсвечник/i, silver],
+  [/театральный бинокль/i, binoculars],
+  [/каминные часы/i, mantel],
+  [/жестяная шкатулка/i, tin],
+  [/звонок портье/i, bell],
+  [/рубанок/i, plane],
+  [/эмалированный чайник/i, enamel],
+  [/дорожный набор/i, travel],
+  [/упаковка носков/i, socks],
+  [/дорожный фен/i, dryer],
+  [/коллекционное ожерелье/i, necklace],
+  [/золотое кольцо/i, ring],
+  [/серебряные серьги/i, earrings],
+  [/кухонные весы/i, scales],
+  [/удлинитель/i, cord],
   [/чайник/i, kettle], [/настольная лампа/i, lamp], [/набор гаечных ключей/i, spanners],
   [/ящик для инструментов/i, toolbox], [/закрытая коробка/i, box], [/за ширмой/i, screen], [/дрель/i, drill],
   [/тиски/i, vise], [/строительный уровень/i, level], [/разводной ключ/i, wrench],
@@ -53,6 +117,38 @@ export function sceneSprite(name: string): HTMLImageElement | null {
 
 // Normalized opaque bounds measured from the square PNGs at alpha >= 36.
 const opaqueBounds = new Map<string, readonly [number, number, number, number]>([
+  [cord, [0.05, 0.328, 0.959, 0.906]],
+  [scales, [0.169, 0.106, 0.85, 0.956]],
+  [earrings, [0.191, 0.184, 0.791, 0.884]],
+  [ring, [0.125, 0.338, 0.863, 0.85]],
+  [necklace, [0.15, 0.062, 0.869, 0.959]],
+  [dryer, [0.091, 0.131, 0.944, 0.944]],
+  [socks, [0.059, 0.178, 0.934, 0.897]],
+  [travel, [0.031, 0.219, 0.941, 0.894]],
+  [enamel, [0.05, 0.059, 0.891, 0.912]],
+  [plane, [0.031, 0.147, 0.953, 0.884]],
+  [bell, [0.097, 0.15, 0.922, 0.897]],
+  [tin, [0.072, 0.175, 0.944, 0.853]],
+  [mantel, [0.034, 0.166, 0.972, 0.906]],
+  [binoculars, [0.087, 0.219, 0.966, 0.856]],
+  [silver, [0.169, 0.05, 0.85, 0.934]],
+  [folder, [0.075, 0.028, 0.863, 0.941]],
+  [pipe, [0.097, 0.222, 0.816, 0.95]],
+  [watering, [0.022, 0.15, 0.947, 0.938]],
+  [basket, [0.166, 0.203, 0.884, 0.934]],
+  [grinder, [0.184, 0.081, 0.859, 0.975]],
+  [ruler, [0.084, 0.284, 0.925, 0.819]],
+  [portable, [0.128, 0.184, 0.869, 0.897]],
+  [violin, [0.041, 0.172, 0.981, 0.872]],
+  [microscope, [0.256, 0.047, 0.753, 0.959]],
+  [sextant, [0.053, 0.078, 0.912, 0.928]],
+  [musicBox, [0.075, 0.075, 0.922, 0.928]],
+  [heron, [0.222, 0.019, 0.775, 0.953]],
+  [pocket, [0.097, 0.091, 0.956, 0.931]],
+  [chippedTea, [0.097, 0.278, 0.872, 0.853]],
+  [blueTea, [0.034, 0.134, 0.912, 0.847]],
+  [goldTea, [0.034, 0.128, 0.944, 0.872]],
+  [gzhel, [0.062, 0.094, 0.95, 0.872]],
   [amplifier, [0.026, 0.315, 0.974, 0.759]],
   [bicycle, [0.05, 0.038, 0.946, 0.962]],
   [box, [0.071, 0.15, 0.913, 0.913]],
@@ -116,5 +212,5 @@ export function placeProp(node: HTMLElement, name: string, index: number, contai
   if (/часы|фотоаппарат|чайник|подсвечник/i.test(name)) node.classList.add('scene-prop--compact');
   if (/за ширмой/i.test(name)) node.classList.add('scene-prop--screen');
   if (/уровень|разводной ключ/i.test(name)) node.classList.add('scene-prop--slim');
-  if (/защитное стекло/i.test(name)) node.classList.add('scene-prop--small');
+  if (/защитное стекло|серьги|кольцо|носков|бинокль|карманные часы/i.test(name)) node.classList.add('scene-prop--small');
 }

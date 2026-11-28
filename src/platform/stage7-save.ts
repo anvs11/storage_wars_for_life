@@ -3,7 +3,7 @@ import { updateLegacyReview } from '../game/market-dialogue';
 import { rubleEconomy } from '../game/stage5-economy';
 import { outingAvailable, outingPeriods, periodAfterOuting, periods } from '../game/stage7-calendar';
 import type { CalendarState, OutingPeriod, Period } from '../game/stage7-calendar';
-import { isVenue } from '../game/stage7-events';
+import { isVenue, isCityVisit, type VisitVenue } from '../game/stage7-events';
 import type { VisitPhoto } from '../game/stage7-events';
 import { scheduleFamilyDate } from '../game/stage7-family';
 import type { FamilyDate } from '../game/stage7-family';
@@ -19,7 +19,7 @@ import { phoneTopics } from '../game/phone-dialogue';
 import type { PhoneTopic } from '../game/phone-dialogue';
 import { isTurntable, lifeChoices, lifeEvents, lifeStats, weekOf } from '../game/life';
 import type { LifeState } from '../game/life';
-import { personalCars } from '../game/personal-cars';
+import { carBenefits, personalCars } from '../game/personal-cars';
 import { isStage3State } from './stage3-save';
 import type { Stage5State } from '../game/stage5-engine';
 import { applyCommand, migrateStage5 } from '../game/stage7-engine';
@@ -29,7 +29,7 @@ import type { LoadResult, SavedCommandResult, SaveResult, SaveStorage } from './
 import { decodeStage5, isOwned, isStage5State, isTransport } from './stage5-save';
 
 import { validRound } from '../game/open-bidding';
-const version = 10;
+const version = 11;
 const previousPeriods = ['morning', 'afternoon', 'evening', 'night'] as const;
 const minimumPeriod = (period: Period): number => period === 'lateAfternoon' ? 2 : previousPeriods.indexOf(period);
 
@@ -107,13 +107,17 @@ function readCalendarSnapshot(value: Record<string, unknown>, fleaLimit: number,
 function isVisitPhoto(value: unknown, snapshot: CalendarSnapshot): value is VisitPhoto {
   if (!isRecord(value) || !exactKeys(value, ['record', 'open']) || typeof value.open !== 'boolean' ||
       !isRecord(value.record) || !exactKeys(value.record, ['venue', 'together', 'day', 'outing', 'spent', 'statusGain', 'revision',
+        ...(Object.hasOwn(value.record, 'car') ? ['car', 'carried'] : []),
         ...(Object.hasOwn(value.record, 'viaPhone') ? ['viaPhone'] : [])])) return false;
+  const { car, carried } = value.record;
+  const model = personalCars.find(m => m.id === car);
+  if (car !== undefined && (!model || !isMoney(carried) || carried > 9 || !isCityVisit(value.record.venue as VisitVenue))) return false;
   const { venue, together, day, outing, spent, statusGain, revision, viaPhone } = value.record;
   const { base, calendar, flea } = snapshot;
   const profile = base.base;
   if (!isVenue(venue) || typeof together !== 'boolean' || !isMoney(day) || day < 1 || day > calendar.day ||
       !outingPeriods.some(period => period === outing) || spent !== rubleEconomy.offerPrice(venue) ||
-      !isMoney(statusGain) || statusGain !== offers[venue].statusGain || profile.game.status < statusGain ||
+      !isMoney(statusGain) || statusGain !== offers[venue].statusGain + (model && isMoney(carried) ? Math.floor((carried + offers[venue].statusGain * carBenefits[model.id].percent / 10) / 10) : 0) || profile.game.status < statusGain ||
       !isMoney(revision) || revision === 0 || revision > profile.game.revision || base.opening !== null) return false;
   const periodAfterPayment = periodAfterOuting(outing as OutingPeriod);
   const paymentPeriod = minimumPeriod(periodAfterPayment);
@@ -200,12 +204,15 @@ function isFleet(value: unknown, active: TransportState, personal: unknown, city
 
 function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is PhoneState {
   if (!isRecord(value)) return false;
-  const { scores, consent, milestone, messages, read, call, meeting, order, contact, orderWeek,
+  const { motorVisits, lastDrive, scores, consent, milestone, messages, read, call, meeting, order, contact, orderWeek,
     callDay, talkDay, meetDay, penaltyDay, socialMeeting, conflict, houseVisit, homeInvitationDay, news, replies, specialistDay, specialOrders, ...extra } = value;
   const revision = base.base.game.revision;
   const validId = (id: unknown) => isMoney(id) && id > 0 && id <= revision;
   const pastDay = (day: unknown) => isMoney(day) && day > 0 && day <= calendar.day;
   const validDue = (day: unknown, horizon: number) => isMoney(day) && day > 0 && day - calendar.day <= horizon;
+  if (motorVisits !== undefined && (!Array.isArray(motorVisits) || new Set(motorVisits).size !== motorVisits.length ||
+      !motorVisits.every(i => isMoney(i) && i <= 3))) return false;
+  if (lastDrive !== undefined && (!isRecord(lastDrive) || !pastDay(lastDrive.day) || !personalCars.some(c => c.id === lastDrive.car))) return false;
   if (news !== undefined && (!Array.isArray(news) || news.length > 8 || !news.every(line => typeof line === 'string' && line.length <= 150))) return false;
   if (specialOrders !== undefined && (!isRecord(specialOrders) || Object.entries(specialOrders).some(([channel, order]) =>
     !['antique','tools'].includes(channel) || !isRecord(order) || !Array.isArray(order.ids) || !Array.isArray(order.prices) ||
@@ -240,7 +247,7 @@ function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is
       call.hidden !== undefined && call.hidden !== true || call.promised !== undefined && (call.promised !== true || call.hidden !== true))) return false;
   if (meeting !== undefined && (!isRecord(meeting) ||
       !exactKeys(meeting, ['id', 'kind', 'day', ...(Object.hasOwn(meeting, 'moved') ? ['moved'] : [])]) ||
-      !validId(meeting.id) || !validDue(meeting.day, 1) || meeting.kind !== 'walk' && meeting.kind !== 'cinema' ||
+      !validId(meeting.id) || !validDue(meeting.day, 1) || meeting.kind !== 'walk' && meeting.kind !== 'cinema' && meeting.kind !== 'drive' ||
       meeting.moved !== undefined && meeting.moved !== true)) return false;
   return order === undefined || (contact === true && isRecord(order) &&
     exactKeys(order, ['id', 'itemId', 'itemName', 'price', 'due']) && validId(order.id) &&
@@ -250,7 +257,9 @@ function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is
 
 function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = false, modern = false): Stage7State | null {
   if (!isRecord(value)) return null;
-  const { paidVisit = null, familyDate: savedDate, jobUnlocked, parkedLots, lastAuctionNumber, bonusAuctionUsed, life, cityVisit, personalCar, fleet, phone, round, ...core } = value;
+  const { tourStop, cityBonusTenths, paidVisit = null, familyDate: savedDate, jobUnlocked, parkedLots, lastAuctionNumber, bonusAuctionUsed, life, cityVisit, personalCar, fleet, phone, round, ...core } = value;
+  if (tourStop !== undefined && tourStop !== 2 && tourStop !== 3) return null;
+  if (cityBonusTenths !== undefined && (!isMoney(cityBonusTenths) || cityBonusTenths > 9)) return null;
   if (lastAuctionNumber !== undefined && !isMoney(lastAuctionNumber)) return null;
   const snapshot = readCalendarSnapshot(core, fleaLimit, lastAuctionNumber, bonusAuctionUsed === true, modern);
   if (!snapshot || (paidVisit !== null && !isVisitPhoto(paidVisit, snapshot))) return null;
@@ -269,6 +278,8 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
   if (round !== undefined && (!modern || snapshot.base.lotEdition < 12 || (game.phase !== 'inspection' && !(game.phase === 'result' && game.receipt.outcome === 'passed')) ||
     !validRound(round, game.lot, game.lotSeed ?? 0, game.bank, economyFor(snapshot.base).advancePrice))) return null;
   if (game.phase === 'result' && round && (round.elapsed !== 9 || round.bids.at(-1) === 'player')) return null;
+  if (tourStop !== undefined && (snapshot.base.lotEdition !== 14 || !('lot' in game) || game.lotNumber < tourStop ||
+      lastAuctionNumber !== undefined || !outingAvailable(snapshot.calendar.period))) return null;
   const latestLot = lastAuctionNumber ?? game.lotNumber;
   if (lastAuctionNumber !== undefined && (game.phase !== 'reveal' || latestLot < game.lotNumber || latestLot > game.revision)) return null;
   if (parkedLots !== undefined) {
@@ -276,7 +287,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
     const seen = new Set<number>();
     for (const parked of parkedLots) {
       if (!isRecord(parked) || !isRecord(parked.game) || parked.game.phase !== 'reveal' ||
-          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13))) ||
+          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13 || parked.lotEdition === 14))) ||
           !isStage3State(parked.game,
             economyFor({ legacyLot: parked.legacyLot, lotEdition: parked.lotEdition }), true)) return null;
       const { lotNumber, revision } = (parked as unknown as ParkedLot).game;
@@ -291,7 +302,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
   if (!isFamilyDate(familyDate, snapshot)) return null;
   const reviews = snapshot.base.reviews;
   const normalized = reviews ? { ...snapshot.base, reviews: reviews.map(updateLegacyReview) } : snapshot.base;
-  const state: Stage7State = { ...snapshot, ...(round ? { round } : {}), base: normalized, paidVisit, familyDate, ...(jobUnlocked === true ? { jobUnlocked } : {}),
+  const state: Stage7State = { ...snapshot, ...(tourStop ? { tourStop } : {}), ...(cityBonusTenths !== undefined ? { cityBonusTenths } : {}), ...(round ? { round } : {}), base: normalized, paidVisit, familyDate, ...(jobUnlocked === true ? { jobUnlocked } : {}),
     ...(life ? { life } : {}),
     ...(car ? { personalCar: car.id } : {}), ...(cityVisit === true ? { cityVisit } : {}),
     ...(fleet ? { fleet } : {}), ...(phone ? { phone } : {}),
@@ -311,7 +322,7 @@ function decode(serialized: string | null): Stage7State | null {
   try {
     const value: unknown = JSON.parse(serialized);
     if (isRecord(value)) {
-      if (value.version === version || value.version === 9) return readStage7(value.state, fleaCapacity, false, true);
+      if (value.version === version || value.version === 10 || value.version === 9) return readStage7(value.state, fleaCapacity, false, true);
       if (value.version === 8) return upgradeStorage(readStage7(value.state));
       if (value.version === 7) return upgradeStorage(readStage7(value.state, fleaCapacity, true));
       if (value.version === 6) return upgradeStorage(readStage7(value.state, 4, true));
@@ -339,7 +350,7 @@ export function save(storage: SaveStorage, state: Stage7State): SaveResult {
         let header;
         try { header = JSON.parse(old); } catch { continue; }
         if (!header || !Number.isInteger(header.version) || header.version >= version) continue;
-        const key = SAVE_KEY + (header.version === 9 ? '.before-v10' : '.before-v9');
+        const key = SAVE_KEY + (header.version === 10 ? '.before-v11' : header.version === 9 ? '.before-v10' : '.before-v9');
         if (storage.getItem(key) === null && decode(old)) storage.setItem(key, old);
       }
     } catch { return { ok: false, message: 'Не удалось сохранить резервную копию перед обновлением.' }; }

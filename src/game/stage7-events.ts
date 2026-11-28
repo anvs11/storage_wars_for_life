@@ -6,6 +6,8 @@ import type { OutingPeriod } from './stage7-calendar';
 export type VisitVenue = Exclude<OfferId, 'home' | 'car'>;
 
 export interface VisitRecord {
+  readonly car?: import('./personal-cars').PersonalCar;
+  readonly carried?: number;
   readonly venue: VisitVenue;
   readonly together: boolean;
   readonly viaPhone?: true;

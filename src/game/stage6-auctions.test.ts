@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { tiers } from './progression';
 import { draw } from './random';
 import { rubleEconomy } from './stage5-economy';
-import { generateStage6Lot, stage6AuctionPricing } from './stage6-auctions';
+import { generateStage6Lot, stage14Economy, stage6AuctionPricing } from './stage6-auctions';
 import { applyGarageCommand, enterLot, getView } from './stage2-engine';
 import { findSize, carLimit } from './stage5-engine';
 import { opponentLimits, visibleEstimate } from './repeat-auctions';
@@ -128,5 +128,33 @@ it('версия 12 сохраняет экземпляры и исключае�
         lot.opponents.map(opponent => opponent.name), seededRandom(seed ^ 0x41c6ce57), stage6AuctionPricing);
       expect(lot.opponents).toEqual(fromFacade);
     }
+  }
+});
+
+it('проверяет наполнение трёх классов, редкие находки и разные исходы торгов', () => {
+  for (const tier of tiers) {
+    const names = new Set<string>();
+    let gems = 0, slots = 0, maxPrice = 0, wins = 0, losses = 0;
+    let seed = 0x29ca701;
+    for (let i = 0; i < 1000; i++) {
+      const next = draw(seed);
+      seed = next.seed;
+      const lot = stage14Economy.lot(tier, next.word, i + 2);
+      const hidden = lot.boxes.flatMap(box => box.contents);
+      const items = [...lot.visibleFinds, ...hidden];
+      items.forEach(item => { names.add(item.name); maxPrice = Math.max(maxPrice, item.salePrice); });
+      slots += hidden.length;
+      gems += hidden.filter(item => 'storage' in item && item.storage === 'jewelryBox').length;
+      const total = items.reduce((sum, item) => sum + item.salePrice, 0);
+      const limit = Math.max(...lot.opponents.map(o => o.limit));
+      let bid = lot.openingBid;
+      while (bid <= limit) bid = stage14Economy.advancePrice(bid);
+      if (total > bid) wins++;
+      if (total < bid) losses++;
+      expect(new Set(lot.visibleFinds.map(i => i.name)).size).toBe(lot.visibleFinds.length);
+    }
+    console.info({ tier, names: names.size, gems, slots, maxPrice, wins, losses });
+    expect(names.size).toBeGreaterThanOrEqual(15);
+    expect(Math.min(gems, wins, losses)).toBeGreaterThan(0);
   }
 });

@@ -3,7 +3,7 @@ import { outingNames } from '../game/stage7-calendar';
 import type { CalendarView } from '../game/stage7-calendar';
 import type { VisitRecord, VisitVenue } from '../game/stage7-events';
 import type { VehicleView } from '../game/stage5-contract';
-import type { PersonalCar } from '../game/personal-cars';
+import { personalCars, type PersonalCar } from '../game/personal-cars';
 import type { Stage7Dispatch } from '../game/stage7-engine';
 import cinema from './assets/stage7-visit-cinema.jpg';
 import diner from './assets/stage7-visit-diner.jpg';
@@ -55,6 +55,10 @@ export function mountPaidVisit(
     const facts = element('dl', 'garage__facts');
     addFact(facts, 'Потрачено', rubles(record.spent));
     addFact(facts, 'Рейтинг', `+${record.statusGain}`);
+    if (record.car) {
+      addFact(facts, 'Личный автомобиль', personalCars.find(c => c.id === record.car)!.name);
+      addFact(facts, 'Бонус в начислении', '+' + (record.statusGain - offers[record.venue].statusGain));
+    }
     report.append(
       element('h2', 'garage__heading', eventName),
       element('p', 'hub__detail', `День ${record.day} · ${outingNames[record.outing]}`),
@@ -83,7 +87,8 @@ export function mountPaidVisit(
   backdrop.style.setProperty('--trip-duration', `${duration}ms`);
   const actor = element('div', 'stage7__traveler');
   actor.append(element('span', 'stage7__traveler-legs'));
-  const car = scene.personalCar ? personalCarPicture(scene.personalCar) : vehiclePicture(scene.vehicle.model, scene.vehicle.trailer);
+  const model = record.car ?? scene.personalCar;
+  const car = model ? personalCarPicture(model) : vehiclePicture(scene.vehicle.model, scene.vehicle.trailer);
   car.classList.add('stage7__travel-car');
   backdrop.append(actor, car, element('div', 'stage7__travel-dusk'));
 

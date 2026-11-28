@@ -42,12 +42,13 @@ function mountAuction(root: HTMLElement, view: Stage3AuctionView, dispatch: Stag
     && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   let waitingForBidders = playRound;
 
-  function flashEstimate(item: HTMLElement, estimate: { min: number; max: number }): void {
+  function flashEstimate(item: HTMLElement, estimate?: { min: number; max: number } | null): void {
     item.querySelector('.auction-estimate-float')?.remove();
-    const bubble = element('span', 'auction-estimate-float', estimate.min === estimate.max
+    const bubble = element('span', 'auction-estimate-float', !estimate
+      ? (Math.random() < 0.5 ? 'Это может быть что угодно' : 'Не знаю') : estimate.min === estimate.max
       ? `Примерно ${rubles(estimate.max)}`
       : `${rubles(estimate.min)}–${rubles(estimate.max)}`);
-    bubble.setAttribute('aria-hidden', 'true');
+    bubble.setAttribute('role', 'status');
     item.append(bubble);
     window.setTimeout(() => bubble.remove(), 1100);
   }
@@ -83,23 +84,6 @@ function mountAuction(root: HTMLElement, view: Stage3AuctionView, dispatch: Stag
   photo.alt = artwork.alt;
   const items = element('ul', 'garage__items');
   const hints = element('div', 'garage__hints');
-  const inspected = new Map<string, HTMLElement>();
-  function inspectSheet(key: string): boolean {
-    const hint = inspected.get(key);
-    if (!hint) return false;
-    const sheet = element('dialog', 'auction-sheet');
-    sheet.setAttribute('aria-label', 'Осмотр предмета');
-    const detail = hint.cloneNode(true) as HTMLElement;
-    detail.hidden = false;
-    sheet.append(detail, actionButton('К торгам', 'garage__button', () => sheet.close()));
-    root.append(sheet);
-    sheet.addEventListener('close', () => {
-      sheet.remove();
-      buttons.get(key)?.focus({ preventScroll: true });
-    }, { once: true });
-    sheet.showModal();
-    return true;
-  }
   const auctionOpen = view.phase === 'inspection' || view.phase === 'bidding';
   if (auctionOpen) {
     layout.classList.add('auction-layout');
@@ -111,8 +95,7 @@ function mountAuction(root: HTMLElement, view: Stage3AuctionView, dispatch: Stag
   if (auctionOpen) {
     let findIndex = 0;
     let boxIndex = 0;
-    const currentHint = view.visibleItems.find(item => item.hint && `inspect:${item.id}` === focusKey)
-      ?? view.visibleItems.filter(({ hint }) => hint).at(-1);
+    const hasHint = view.visibleItems.some(item => item.hint);
     for (const item of view.visibleItems) {
       const row = element('li', 'garage__item');
       const key = `inspect:${item.id}`;
@@ -128,11 +111,7 @@ function mountAuction(root: HTMLElement, view: Stage3AuctionView, dispatch: Stag
         row.append(inspectButton);
       } else if (item.hint) {
         const review = actionButton(item.name, 'garage__button garage__button--inspect', () => {
-          for (const [id, hint] of inspected) hint.hidden = id !== key;
-          hints.querySelector('.garage__prompt')?.remove();
-          if (!inspectSheet(key)) inspected.get(key)?.focus({ preventScroll: true });
-          const estimate = item.hint?.estimatedSalePrice;
-          if (estimate) flashEstimate(row, estimate);
+          flashEstimate(row, item.hint?.estimatedSalePrice);
         });
         review.setAttribute('aria-label', `Оценка предмета: ${item.name}`);
         review.dataset.garageFocus = key;
@@ -140,19 +119,11 @@ function mountAuction(root: HTMLElement, view: Stage3AuctionView, dispatch: Stag
         row.append(review);
       } else {
         const sealed = actionButton(item.name, 'garage__button garage__button--inspect', () => {
-          for (const [id, hint] of inspected) hint.hidden = id !== key;
-          hints.querySelector('.garage__prompt')?.remove();
-          if (!inspectSheet(key)) inspected.get(key)?.focus({ preventScroll: true });
+          flashEstimate(row);
         });
         sealed.dataset.garageFocus = key;
         sealed.setAttribute('aria-label', `Осмотреть: ${item.name}`);
-        const note = element('p', 'garage__hint', 'Содержимое можно увидеть после покупки.');
-        note.hidden = true;
-        note.tabIndex = -1;
-        note.prepend(element('strong', '', item.name + ' '));
-        inspected.set(key, note);
         buttons.set(key, sealed);
-        hints.append(note);
         row.append(sealed);
       }
       const target = row.querySelector('button') ?? row;
@@ -173,22 +144,13 @@ function mountAuction(root: HTMLElement, view: Stage3AuctionView, dispatch: Stag
       items.append(row);
 
       if (item.hint) {
-        const hint = element('p', 'garage__hint');
-        hint.hidden = item !== currentHint;
-        hint.dataset.garageFocus = key;
-        hint.tabIndex = -1;
-        hint.append(element('strong', '', item.name));
-        hint.append(' ' + item.hint.text);
         const estimate = item.hint.estimatedSalePrice;
-        if (estimate) {
-          if (focusKey === key && previousFocus?.getAttribute('data-inspection-pending') === 'true') flashEstimate(row, estimate);
-          hint.append(element('span', 'garage__estimate', `Оценка предмета: ${rubles(estimate.min)}–${rubles(estimate.max)}`));
-        }
-        hints.append(hint);
-        inspected.set(key, hint);
+        target.setAttribute('aria-label', [item.name, item.hint.text,
+          estimate && (rubles(estimate.min) + '–' + rubles(estimate.max))].filter(Boolean).join('. '));
+        if (focusKey === key && previousFocus?.getAttribute('data-inspection-pending') === 'true') flashEstimate(row, estimate);
       }
     }
-    if (!currentHint && buttons.size > 0) {
+    if (!hasHint && buttons.size > 0) {
       hints.append(element('p', 'garage__prompt', 'Выберите предмет, чтобы осмотреть его.'));
     }
   }
@@ -247,7 +209,6 @@ function mountAuction(root: HTMLElement, view: Stage3AuctionView, dispatch: Stag
   screen.append(header, layout);
   root.replaceChildren(screen);
 
-  if (focusKey && previousFocus?.getAttribute('data-inspection-pending') === 'true' && inspectSheet(focusKey)) return;
 
   if (cast && playRound) {
     const bid = buttons.get('bid');
@@ -267,7 +228,7 @@ function mountAuction(root: HTMLElement, view: Stage3AuctionView, dispatch: Stag
     ((previousFocus && !focusKey) || focusKey === 'nextLot' || focusKey === 'sortGarage' || focusKey === 'title')) {
     title.focus();
   } else if (previousFocus) {
-    const target = focusKey ? inspected.get(focusKey) ?? buttons.get(focusKey) : null;
+    const target = focusKey ? buttons.get(focusKey) : null;
     (target || heading).focus({ preventScroll: focusKey === 'bid' || focusKey?.startsWith('inspect:') === true });
   }
 }

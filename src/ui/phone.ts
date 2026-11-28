@@ -1,3 +1,5 @@
+import { personalCars } from '../game/personal-cars';
+import riverside from './assets/visit-riverside.webp';
 import { contactStatus } from '../game/phone';
 import type { PhoneChoice } from '../game/phone';
 import type { Stage7Dispatch, Stage7View } from '../game/stage7-engine';
@@ -86,7 +88,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
       meter.value = phone.score;
       meter.setAttribute('aria-label', 'Отношения с соседкой');
       summary.append(element('strong', '', phone.known ? `${phone.tier} · ${phone.score} / 100` : 'Знакомство с соседкой'), meter,
-        element('p', '', `Социальный статус · ${phone.status}`),
+        element('p', '', `Социальный статус · ${phone.status} · Престиж с машиной · ${phone.prestige}`),
         element('p', '', `Рейтинг продавца · ${phone.sellerRating ? phone.sellerRating + ' ★' : 'без оценок'}`),
         element('p', '', `Банк · ${rubles(screen.bank)}`));
       stack.append(sellerProfile(view.sellerReviews), summary);
@@ -144,6 +146,8 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
         scene.answers.forEach((answer, target) => stack.append(button(answer, scene.id + target, () =>
           dispatch({ type: 'phone', choice: 'sceneReply', sceneId: scene.id, channel: c.channel, target, expectedRevision: revision }))));
       }
+      if (!c.offer && c.channel === 'antique') note('Ищу целую керамику, старинные часы или серебро. Привези находку в гараж — предложу цену.');
+      if (!c.offer && c.channel === 'tools') note('Ищу исправный инструмент и технику. Отложи хорошие вещи, обсудим комплект.');
       if (c.offer) {
         const offer = c.offer;
         note(`Предложение действительно по день ${offer.due} включительно.`);
@@ -210,12 +214,22 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
       } else {
         note(phone.known ? 'Пропущенных звонков нет.' : 'Познакомься с соседкой, чтобы ей позвонить.');
         stack.append(send('Позвонить соседке', 'call', phone.canCall, undefined, true));
+        if (phone.canBook && phone.canDrive) stack.append(send('Позвонить и предложить поездку к реке', 'bookDrive'));
       }
     }
     if (app === 'meetings') {
+      if (phone.lastDrive) {
+        const memory = element('figure', 'drive-memory');
+        const photo = element('img', '');
+        photo.src = riverside;
+        photo.alt = 'Вид из машины на реку и огни набережной в сумерках.';
+        memory.append(photo, element('figcaption', '',
+          'Вечер у реки · день ' + phone.lastDrive.day + ' · ' + personalCars.find(c => c.id === phone.lastDrive?.car)?.name));
+        stack.append(memory);
+      }
       const meeting = phone.meeting;
       if (meeting) {
-        note(`${meeting.kind === 'walk' ? 'Прогулка' : 'Кино'} · день ${meeting.day}`);
+        note(`${meeting.kind === 'walk' ? 'Прогулка' : meeting.kind === 'drive' ? 'Вечерняя поездка вдвоём' : 'Кино'} · день ${meeting.day}`);
         if (meeting.kind === 'cinema') note(`Билет ${rubles(phone.cinemaPrice)}. Нужен свободный выезд.`);
         stack.append(send('Пойти на встречу', 'attend', phone.canAttend, meeting.id, true),
           send('Перенести на завтра', 'reschedule', !meeting.moved, meeting.id),
@@ -223,12 +237,18 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
       } else if (phone.canBook) {
         stack.append(send('Договориться о прогулке · бесплатно', 'bookWalk', true, undefined, true),
           send(`Договориться о кино · ${rubles(phone.cinemaPrice)}`, 'bookCinema', phone.canCinema));
+        if (view.personalCar) stack.append(send('Пригласить на вечернюю поездку', 'bookDrive', phone.canDrive));
         if (!phone.canCinema) note('Для кино нужны деньги на билет, 8 очков рейтинга и свободный выезд.');
       } else note(phone.conflict ? 'Сначала обсудите пропущенную договорённость в переписке.' :
         !phone.known ? 'Сначала познакомься с соседкой.' :
           'Для новой встречи нужны дружеские отношения и свободный день.');
     }
     if (app === 'contacts') {
+      for (const event of phone.motorEvents.filter(event => event.unlocked)) {
+        stack.append(send(event.title + (event.visited ? ' · знакомство состоялось' : ' · ' + rubles(event.fee)),
+          'motorEvent', !event.visited && event.affordable, event.index));
+      }
+      if (phone.motorEvents[1]?.visited) note('После слёта коллекционеры дают +30% к оценке за новые заказы на антиквариат стоимостью от 15 000 ₽.');
       if (!phone.contact) {
         note(`Лера откроется через близкие отношения или при ${contactStatus} очках социального рейтинга.`);
         stack.append(send('Познакомиться с Лерой', 'introduce', phone.canIntroduce, undefined, true));

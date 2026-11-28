@@ -8,6 +8,21 @@ export const personalCars = [
 
 export type PersonalCar = typeof personalCars[number]['id'];
 
+export const carBenefits = {
+  mini: { prestige: 5, percent: 10, event: 'Поездка вдвоём' },
+  q3: { prestige: 15, percent: 20, event: 'Выставка антиквариата' },
+  cayenne: { prestige: 30, percent: 30, event: 'Слёт коллекционеров' },
+  amg: { prestige: 30, percent: 30, event: 'Закрытая встреча мастеров' },
+  range: { prestige: 50, percent: 40, event: 'Приём частных покупателей' },
+} as const;
+
+export const motorEvents = [
+  { car: 'q3', title: carBenefits.q3.event, fee: 1500, contact: 'antique' },
+  { car: 'cayenne', title: carBenefits.cayenne.event, fee: 2500, contact: 'antique' },
+  { car: 'amg', title: carBenefits.amg.event, fee: 4000, contact: 'tools' },
+  { car: 'range', title: carBenefits.range.event, fee: 6500, contact: 'premium' },
+] as const;
+
 export function personalCarOffer(current: PersonalCar | undefined, status: number, bank: number, cityVisit: boolean) {
   const index = personalCars.findIndex(({ id }) => id === current);
   const car = personalCars[index + 1];

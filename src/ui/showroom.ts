@@ -1,3 +1,4 @@
+import { carBenefits } from '../game/personal-cars';
 import type { Stage7Dispatch, Stage7View } from '../game/stage7-engine';
 import type { ShowroomTarget } from '../game/showroom';
 import { heavyCapacity, trailerCatalog } from '../game/transport';
@@ -88,14 +89,23 @@ export function createShowroom(root: HTMLElement, dispatch: Stage7Dispatch) {
     const facts = element('dl', 'garage__facts');
     if (card.target.category === 'personal') {
       addFact(facts, 'Социальный рейтинг', `${catalog.status} / ${card.statusRequired}`);
-      panel.append(element('p', 'hub__detail', 'Используется в поездках по городу.'));
+      const benefit = carBenefits[card.target.model];
+      addFact(facts, 'Престиж активной машины', '+' + benefit.prestige);
+      addFact(facts, 'Бонус рейтинга в городе', '+' + benefit.percent + '%');
+      addFact(facts, 'Доступный досуг', benefit.event);
+      const active = catalog.personal.find(model => model.active);
+      if (active && !card.active && active.target.category === 'personal') {
+        const current = carBenefits[active.target.model];
+        addFact(facts, 'Сейчас · ' + active.name, `+${current.prestige} престижа · +${current.percent}% в городе`);
+      }
+      panel.append(element('p', 'hub__detail', 'Поездки вдвоём — в телефоне во «Встречах», деловые приглашения — в «Контактах».'));
     } else if (card.target.category === 'trailers') {
       addFact(facts, 'Грузовых мест с RAM', String(card.trailerCapacity));
       addFact(facts, 'Дополнительных мест', String((card.trailerCapacity ?? heavyCapacity) - heavyCapacity));
     } else if (card.vehicle) {
       addFact(facts, 'Грузовых мест', String(card.vehicle.capacity));
       addFact(facts, 'Длинномер', card.bulky ? 'Поместится' : 'Не поместится');
-      addFact(facts, 'До аукционов за день', String(card.auctions));
+      addFact(facts, 'Выездов на торги в день', String(card.auctions));
       if (card.vehicle.trailer !== undefined) addFact(facts, 'Установлен', trailerCatalog[card.vehicle.trailer].name);
     }
     panel.append(facts);

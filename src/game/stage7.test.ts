@@ -173,8 +173,8 @@ it('закрывает запрос Леры и объявление одной 
 });
 
 it('держит схему локальных реплик полной и проверяет точные пороги', () => {
-  expect(Object.values(phoneTopics).flat()).toHaveLength(36);
-  expect(new Set(Object.values(phoneTopics).flat()).size).toBe(36);
+  expect(Object.values(phoneTopics).flat()).toHaveLength(39);
+  expect(new Set(Object.values(phoneTopics).flat()).size).toBe(39);
   expect(new Set(phoneChoices).size).toBe(phoneChoices.length);
   const set = (score: number) => ({ trust: score, interest: score, reliability: score, memories: score });
   const phone = { ...initialPhone(funded(0)), milestone: true, consent: 'close' as const };
@@ -683,7 +683,7 @@ it('переносит незавершённые торги v5 в утро и �
   expect(load(storage)).toEqual({ kind: 'loaded', state: migrated });
   const expectedRevision = revision(migrated);
   expect(applySavedCommand(storage, migrated, { type: 'pass', expectedRevision }).kind).toBe('saved');
-  expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(10);
+  expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(11);
   expect(JSON.parse(storage.getItem(BACKUP_KEY)!).version).toBe(5);
   storage.setItem(SAVE_KEY, JSON.stringify({ version: 6, state: { ...bidding, calendar: { day: 1, period: 'evening' } } }));
   expect(load(storage)).toMatchObject({ kind: 'recovered', state: migrated });
@@ -1177,7 +1177,7 @@ it('в библиотеке 135 разных сцен с тремя ответа
   expect(new Set([...sceneById.values()].map(s => s.line)).size).toBe(135);
 });
 
-it('поднимает v9 без задних поздравлений и хранит его копию при записи v10', () => {
+it('поднимает v9 без задних поздравлений и хранит его копию при записи v11', () => {
   const current = reload(funded(5000, 18));
   const store = memory();
   const old = JSON.stringify({ version: 9, state: current });
@@ -1188,7 +1188,7 @@ it('поднимает v9 без задних поздравлений и хра
   expect(getView(migrated.state).phone.houseVisit).toBeUndefined();
   expect(save(store, migrated.state).ok).toBe(true);
   expect(store.getItem(SAVE_KEY + '.before-v10')).toBe(old);
-  expect(JSON.parse(store.getItem(SAVE_KEY)!).version).toBe(10);
+  expect(JSON.parse(store.getItem(SAVE_KEY)!).version).toBe(11);
 });
 
 it('возвращает во двор до ставки и после принятой ставки с тем же банком и следующим номером лота', () => {
@@ -1255,4 +1255,101 @@ it.each([1, 1001])('позволяет выиграть шестой обычн�
   expect(multipleBidWins).toBeGreaterThan(0);
   expect(wins / 64).toBeGreaterThanOrEqual(0.30);
   expect(wins / 64).toBeLessThanOrEqual(0.50);
+});
+
+it('посещает три гаража за выезд и сохраняет купленный для разбора', () => {
+  const start = play({ ...funded(90000), base: { ...funded(90000).base, legacyExcess: 0 } }, auctions);
+  const bought = buy(start);
+  const second = reload(play(bought, { type: 'nextGarageOnTour' }));
+  expect(second.calendar).toEqual(start.calendar);
+  expect(second.parkedLots).toHaveLength(1);
+  expect(second.base.base.game.bank).toBe(bought.base.base.game.bank);
+  const third = reload(play(second, { type: 'nextGarageOnTour' }));
+  expect(getView(third).tour?.stop).toBe(3);
+  expect(send(third, { type: 'nextGarageOnTour' })).toBe(third);
+  const finished = reload(play(third, pass, homeFromLot));
+  expect(finished.calendar.period).toBe('afternoon');
+  expect(finished.tourStop).toBeUndefined();
+  expect(play(finished, { type: 'resumeLot', lotNumber: 1 }).base.base.game.phase).toBe('reveal');
+});
+
+it('сохраняет контакт выставки и дробный бонус активного автомобиля', () => {
+  const state = { ...funded(3000000, 40), personalCar: 'q3' as const, cityVisit: true as const };
+  const first = reload(play(state, phoneChoice('motorEvent', 0)));
+  expect(getView(first).phone.conversations.some(c => c.channel === 'antique')).toBe(true);
+  expect(send(first, phoneChoice('motorEvent', 0))).toBe(first);
+  const cinema = reload(play(first, auctions, { type: 'spend', offerId: 'cinema' }));
+  expect(cinema.cityBonusTenths).toBe(4);
+  const restaurant = reload(play(cinema, closePhoto, { type: 'spend', offerId: 'restaurant' }));
+  expect(restaurant.cityBonusTenths).toBe(2);
+  expect(restaurant.paidVisit?.record.statusGain).toBe(5);
+  expect(restaurant.paidVisit?.record.car).toBe('q3');
+});
+
+it('сохраняет воспоминание о поездке и знакомство при продаже машины', () => {
+  const state = play(funded(1700000, 30), home, neighbor, lifeChoice('talk'), leaveNeighbor);
+  const active = { ...state, cityVisit: true as const, personalCar: 'q3' as const };
+  const atExpo = play(active, phoneChoice('motorEvent', 0));
+  const evening = play(atExpo, home, wait, wait);
+  const booked = reload(play(evening, phoneChoice('bookDrive')));
+  const drive = reload(play(booked, phoneChoice('attend', booked.phone!.meeting!.id)));
+  expect(drive.phone?.lastDrive).toEqual({ day: drive.calendar.day, car: 'q3' });
+  const market = play(drive, { type: 'navigate', room: 'market' });
+  const sold = reload(play(market, { type: 'sellVehicle', target: { category: 'personal', model: 'q3' } }));
+  expect(getView(sold).phone.conversations.some(c => c.channel === 'antique')).toBe(true);
+  expect(sold.personalCar).toBeUndefined();
+  expect(sold.phone?.lastDrive).toEqual(drive.phone?.lastDrive);
+});
+
+it('выигрывает все три гаража по очереди, оплачивает каждый и тратит один выезд', () => {
+  const fundedState = funded(200000);
+  let state = play({ ...fundedState, base: { ...fundedState.base, legacyExcess: 0 } }, auctions, enter);
+  let bank = state.base.base.game.bank;
+  for (let stop = 1; stop <= 3; stop++) {
+    for (let tick = 0; tick < 1000 && state.base.base.game.phase === 'inspection'; tick++) {
+      state = play(state, { type: getView(state).auction?.leader === 'player' ? 'auctionTick' : 'bid' });
+    }
+    const game = state.base.base.game;
+    if (game.phase !== 'reveal') throw new Error('Ожидалась покупка');
+    bank -= game.purchasePrice;
+    expect(game.bank).toBe(bank);
+    expect(state.calendar.period).toBe('morning');
+    state = reload(play(state, { type: stop < 3 ? 'nextGarageOnTour' : 'parkLot' }));
+  }
+  expect(state.parkedLots).toHaveLength(3);
+  expect(state.calendar.period).toBe('afternoon');
+});
+
+it('продажа антиквару по знакомству проходит один раз и сохраняет выручку', () => {
+  const state = funded(1600000, 40);
+  const item: OwnedItem = { ...state.base.items[0]!, id: 'antique-test', name: 'Морской секстант', condition: 'good',
+    value: 40000, size: 1, estimate: { min: 26000, max: 77000 } };
+  const profile = { ...state, personalCar: 'cayenne' as const, cityVisit: true as const };
+  const event = play(profile, phoneChoice('motorEvent', 1));
+  // Delivery from a later auction supplies a matching lot.
+  const stocked = { ...event, base: { ...event.base, items: [...event.base.items, item] } };
+  const offered = play(stocked, auctions);
+  const order = getView(offered).phone.conversations.find(c => c.channel === 'antique')?.offer;
+  expect(order?.price).toBe(52000);
+  const sale = { type: 'phone', choice: 'specialSale', channel: 'antique', itemId: item.id } as const;
+  const sold = reload(play(offered, sale));
+  expect(sold.base.base.game.bank).toBe(offered.base.base.game.bank + 52000);
+  expect(send(sold, sale)).toBe(sold);
+});
+
+it('продолжает открытый гараж версии 13 и оставляет исходный снимок v10', () => {
+  const state = funded(90000, 25);
+  const auction = play({ ...state, base: { ...state.base, legacyExcess: 0 } }, auctions, enter);
+  // The tutorial lot is identical across editions.
+  const old = { ...auction, base: { ...auction.base, lotEdition: 13 as const } };
+  const storage = memory();
+  const raw = JSON.stringify({ version: 10, state: old });
+  storage.setItem(SAVE_KEY, raw);
+  const restored = load(storage);
+  if (restored.kind !== 'loaded') throw new Error(restored.kind);
+  expect(restored.state.base.base.game).toEqual(old.base.base.game);
+  const next = play(restored.state, pass, homeFromLot, auctions, enter);
+  expect(next.base.lotEdition).toBe(14);
+  expect(save(storage, next).ok).toBe(true);
+  expect(storage.getItem(SAVE_KEY + '.before-v11')).toBe(raw);
 });

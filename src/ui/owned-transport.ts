@@ -1,3 +1,4 @@
+import { carBenefits } from '../game/personal-cars';
 import type { Stage7Dispatch, Stage7View } from '../game/stage7-engine';
 import { trailerCatalog } from '../game/transport';
 import { actionButton, addFact, element } from './dom';
@@ -54,9 +55,15 @@ export function mountOwnedTransport(root: HTMLElement, view: Stage7View, dispatc
       if (card.vehicle) {
         addFact(facts, 'Грузовых мест', String(card.vehicle.capacity));
         addFact(facts, 'Длинномер', card.bulky ? 'Да' : 'Нет');
-        addFact(facts, 'Аукционов в день', String(card.auctions));
+        addFact(facts, 'Выездов на торги в день', String(card.auctions));
         if (target.model === 'heavy') addFact(facts, 'Прицеп', card.vehicle.trailer !== undefined
           ? trailerCatalog[card.vehicle.trailer].name : 'Можно подсоединить');
+      }
+      if (target.category === 'personal') {
+        const benefit = carBenefits[target.model];
+        addFact(facts, 'Вклад в престиж', '+' + benefit.prestige);
+        addFact(facts, 'Бонус рейтинга в городе', '+' + benefit.percent + '%');
+        addFact(facts, 'Досуг', benefit.event);
       }
       if (target.category === 'trailers') addFact(facts, 'Грузовых мест с RAM', String(card.trailerCapacity));
       panel.append(heading, element('p', 'showroom__state', card.active

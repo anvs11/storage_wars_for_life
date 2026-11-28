@@ -4,7 +4,7 @@ import { getView, newGame } from './game/stage7-engine';
 import type { Stage7Dispatch, Stage7State } from './game/stage7-engine';
 import type { SaveStorage } from './platform/save';
 import { applySavedCommand, load, resetSave } from './platform/stage7-save';
-import { preloadAds, showFullscreenAd, showRewardedVideo } from './platform/yandex-ads';
+import { signalGameReady, showFullscreenAd, showRewardedVideo } from './platform/yandex-ads';
 import { actionButton, element } from './ui/dom';
 import { mountStage7 } from './ui/stage7';
 import { mountFirstSteps } from './ui/first-steps';
@@ -196,8 +196,12 @@ function start(root: HTMLElement): void {
     }
   }
 
-  preloadAds();
   resume();
+  // The opening scene can still be downloading when its controls are mounted.
+  const openingImage = root.querySelector('img');
+  const painted = () => requestAnimationFrame(() => { void signalGameReady(); });
+  if (openingImage) void openingImage.decode().catch(() => {}).then(painted);
+  else painted();
 }
 
 const root = document.getElementById('app');

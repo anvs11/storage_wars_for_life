@@ -284,6 +284,19 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     element('p', 'hub__detail', `Выезды до вечера · ${calendar.remainingOutings}`),
   );
   panel.append(summary);
+  if (view.tour) {
+    const { stop, nextPrice, possible } = view.tour;
+    summary.append(element('strong', '', `Гараж ${stop} из 3 за этот выезд`));
+    if (stop < 3) {
+      const label = screen.phase === 'cargo' ? 'Отложить разбор и идти дальше' : 'К следующему гаражу';
+      const next = actionButton(`${label} · старт ${rubles(nextPrice)}`, 'garage__button',
+        () => dispatch({ type: 'nextGarageOnTour', expectedRevision }));
+      next.disabled = !possible;
+      summary.append(next);
+      if (screen.phase === 'cargo' && !possible && screen.bank >= nextPrice) summary.append(element('p', '', 'Убери выбранные вещи из погрузки, чтобы отложить разбор.'));
+      if (screen.bank < nextPrice) summary.append(element('p', '', 'Банка не хватает на старт следующего гаража.'));
+    }
+  }
   if (calendar.bonusAuction) summary.append(element('p', 'hub__detail', calendar.bonusAuction === 'available'
     ? 'Доступен вечерний аукцион' : 'Вечерний аукцион использован'));
   if (screen.phase === 'home') {

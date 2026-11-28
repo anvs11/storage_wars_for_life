@@ -1,4 +1,6 @@
 interface YandexSdk {
+  environment?: { i18n?: { lang?: string } };
+  features?: { LoadingAPI?: { ready(): void } };
   adv: {
     showRewardedVideo(options: { callbacks: {
       onRewarded: () => void;
@@ -36,8 +38,15 @@ function loadSdk(): Promise<YandexSdk | null> {
   return sdk;
 }
 
-export function preloadAds(): void {
-  void loadSdk();
+export async function signalGameReady(): Promise<void> {
+  const platform = await loadSdk();
+  const preferred = platform?.environment?.i18n?.lang ?? navigator.language;
+  document.documentElement.dataset.preferredLanguage = preferred;
+  // Russian is currently the only shipped translation.
+  const translations = ['ru'];
+  const requested = preferred.toLowerCase().split('-')[0];
+  document.documentElement.lang = translations.find(language => language === requested) ?? 'ru';
+  platform?.features?.LoadingAPI?.ready();
 }
 
 export async function showFullscreenAd(): Promise<void> {
