@@ -86,7 +86,7 @@ function mountAuction(root: HTMLElement, view: Stage3AuctionView, dispatch: Stag
   const inspected = new Map<string, HTMLElement>();
   function inspectSheet(key: string): boolean {
     const hint = inspected.get(key);
-    if (!hint || !matchMedia('(max-width: 959px)').matches) return false;
+    if (!hint) return false;
     const sheet = element('dialog', 'auction-sheet');
     sheet.setAttribute('aria-label', 'Осмотр предмета');
     const detail = hint.cloneNode(true) as HTMLElement;

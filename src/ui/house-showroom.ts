@@ -124,6 +124,7 @@ export function createHouseShowroom(root: HTMLElement, dispatch: Stage7Dispatch)
     dialog.querySelector<HTMLElement>('[data-house-focus="close"]')?.focus();
   });
   return {
+    close() { if (dialog.open) dialog.close(); },
     update(next: Stage7View) {
       view = next;
       if (!dialog.open) return;

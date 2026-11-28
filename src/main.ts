@@ -1,3 +1,5 @@
+import { openNewGarage } from './ui/garage-opening';
+import { createAuctionAudio } from './ui/auction-audio';
 import { getView, newGame } from './game/stage7-engine';
 import type { Stage7Dispatch, Stage7State } from './game/stage7-engine';
 import type { SaveStorage } from './platform/save';
@@ -31,8 +33,13 @@ function start(root: HTMLElement): void {
   let state: Stage7State | undefined;
   let watching = false;
   let nightAdPending = false;
+  const audio = createAuctionAudio();
+  let muted = false;
+  document.addEventListener('visibilitychange', () => audio.setPaused(document.hidden));
   let tipsHidden = false;
   try {
+    muted = storage.getItem('storage-wars.mute-sounds') === '1';
+    audio.setMuted(muted);
     tipsHidden = storage.getItem(tipsPreference) === '1';
   } catch {
     // Keep tips available when browser storage is blocked.
@@ -58,7 +65,25 @@ function start(root: HTMLElement): void {
       return;
     }
     const visit = result.state.paidVisit?.record;
+    const previous = state;
+    const won = result.state.base.base.game.phase === 'reveal' && previous.base.base.game.phase === 'inspection';
+    const rivalBid = command.type === 'auctionTick' && result.state.base.base.game.phase === 'inspection'
+      && (result.state.round?.bids.length ?? 0) > (previous.round?.bids.length ?? 0);
+    const lost = command.type === 'auctionTick' && result.state.base.base.game.phase === 'result';
     show(result.state, '', visit !== undefined && visit !== state.paidVisit?.record);
+    if (won || lost || rivalBid || command.type === 'openBox' || command.type === 'bid') {
+      audio.play(won || lost ? 'win' : command.type === 'openBox' ? 'reveal' : 'bid');
+      if (!muted && window.navigator.userActivation?.isActive) navigator.vibrate?.(20);
+    }
+    if (command.type === 'startAuction') audio.announce('Начинаем торги!');
+    else if (rivalBid) audio.announce('Даю больше!');
+    else if (won) audio.announce('Продано! Лот ваш.');
+    else if (lost) audio.announce(getView(result.state).closingCall ?? 'Торги окончены.');
+    if (command.type === 'buyHouse') {
+      houseShowroom.close();
+      openNewGarage(root, command.level, () => dispatch({ type: 'navigate', room: 'garage',
+        expectedRevision: result.state.base.base.game.revision }), () => audio.play('unlock'));
+    }
     if (command.type === 'sleep') {
       const returnFocus = root.contains(document.activeElement);
       nightAdPending = true;
@@ -128,6 +153,13 @@ function start(root: HTMLElement): void {
     menuActions.append(actionButton('Начать заново', 'garage__button', () => {
       if (window.confirm('Начать новую игру? Текущая партия будет удалена.')) startNew();
     }), tipsToggle);
+    const sound = actionButton(muted ? 'Включить звук' : 'Выключить звук', 'garage__button', () => {
+      muted = !muted;
+      audio.setMuted(muted);
+      sound.textContent = muted ? 'Включить звук' : 'Выключить звук';
+      try { storage.setItem('storage-wars.mute-sounds', muted ? '1' : '0'); } catch { /* Use session preference. */ }
+    });
+    menuActions.append(sound);
     menu.append(element('summary', '', 'Меню'), menuActions);
     root.querySelector('.garage__header')?.append(menu);
     renderTips();

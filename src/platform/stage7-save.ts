@@ -266,7 +266,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
   if (bonusAuctionUsed !== undefined && (bonusAuctionUsed !== true ||
     (snapshot.calendar.period !== 'evening' && snapshot.calendar.period !== 'night') ||
     !(fleet?.work.some(hasBonusAuction) ?? hasBonusAuction(activeWork)))) return null;
-  if (round !== undefined && (!modern || snapshot.base.lotEdition !== 12 || (game.phase !== 'inspection' && !(game.phase === 'result' && game.receipt.outcome === 'passed')) ||
+  if (round !== undefined && (!modern || snapshot.base.lotEdition < 12 || (game.phase !== 'inspection' && !(game.phase === 'result' && game.receipt.outcome === 'passed')) ||
     !validRound(round, game.lot, game.lotSeed ?? 0, game.bank, economyFor(snapshot.base).advancePrice))) return null;
   if (game.phase === 'result' && round && (round.elapsed !== 9 || round.bids.at(-1) === 'player')) return null;
   const latestLot = lastAuctionNumber ?? game.lotNumber;
@@ -276,7 +276,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
     const seen = new Set<number>();
     for (const parked of parkedLots) {
       if (!isRecord(parked) || !isRecord(parked.game) || parked.game.phase !== 'reveal' ||
-          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && parked.lotEdition === 12)) ||
+          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13))) ||
           !isStage3State(parked.game,
             economyFor({ legacyLot: parked.legacyLot, lotEdition: parked.lotEdition }), true)) return null;
       const { lotNumber, revision } = (parked as unknown as ParkedLot).game;

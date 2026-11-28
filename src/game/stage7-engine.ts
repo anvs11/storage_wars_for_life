@@ -59,7 +59,7 @@ type CalendarAction = 'waitUntilNextPeriod' | 'sleep' | 'wakeUp';
 type FleaNavigation = 'openFleaVisit' | 'cancelFleaVisit' | 'confirmFleaVisit' | 'closeFleaReceipt';
 type FleaPacking = 'packForFlea' | 'unpackFlea' | 'toggleFleaBaggage';
 type PhotoAction = 'openVisitPhoto' | 'closeVisitPhoto';
-type SimpleAction = 'startAuction' | 'auctionTick' | 'skipAsk' | CalendarAction | FleaNavigation | PhotoAction | 'giveBirthdayFlowers' | 'authorizeJob' | 'parkLot'
+type SimpleAction = 'leaveAuction' | 'startAuction' | 'auctionTick' | 'skipAsk' | CalendarAction | FleaNavigation | PhotoAction | 'giveBirthdayFlowers' | 'authorizeJob' | 'parkLot'
   | 'displayTurntable' | 'retrieveTurntable' | 'openReferral';
 
 type Command = Stage5Command | PhoneCommand | {
@@ -360,13 +360,19 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
   const profile = base.base;
   if (profile.game.revision !== command.expectedRevision) return state;
   const game = profile.game;
-  if (command.auctionRef && (game.phase !== 'inspection' || base.lotEdition !== 12 ||
+  if (command.auctionRef && (game.phase !== 'inspection' || base.lotEdition < 12 ||
     game.lotNumber !== command.auctionRef.lotNumber || (state.round?.bids.length ?? 0) !== command.auctionRef.offerIndex)) return state;
-  if (base.lotEdition === 12 && game.phase === 'inspection') {
+  if (base.lotEdition >= 12 && game.phase === 'inspection') {
     const round = state.round ?? initialRound;
     const offer = offerAt(game.lot, game.lotSeed ?? 0, round, economyFor(base).advancePrice);
     const record = (next: OpenRound) => ({ ...state, round: next, base: updateStage5(base, {}) });
     const bid = (id: string) => record({ ...initialRound, bids: [...round.bids, id] });
+    if (command.type === 'leaveAuction') {
+      const { round: _finished, ...rest } = state;
+      const passed = reduce(rest, { type: 'pass', expectedRevision: game.revision });
+      if (passed.base.base.game.phase !== 'result') return state;
+      return reduce(passed, { type: 'nextLot', expectedRevision: passed.base.base.game.revision });
+    }
     if (command.type === 'startAuction') return state.round ? state : record(initialRound);
     if (command.type === 'bid') return !round.skipped && offer.ask <= game.bank && offer.leader !== 'player' ? bid('player') : state;
     if (command.type === 'skipAsk') return !round.skipped && offer.leader !== 'player' ? record({ ...round, skipped: true }) : state;
@@ -390,7 +396,7 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
       return reduce(rest, command);
     }
   }
-  if (command.type === 'auctionTick' || command.type === 'startAuction' || command.type === 'skipAsk') return state;
+  if (command.type === 'leaveAuction' || command.type === 'auctionTick' || command.type === 'startAuction' || command.type === 'skipAsk') return state;
   if (game.phase === 'result' && state.round && command.type === 'nextLot') {
     const { round: _closed, ...rest } = state;
     return reduce(rest, command);
@@ -605,7 +611,7 @@ export function getView(state: Stage7State): Stage7View {
   const homeScreen = screen.phase === 'home' && state.personalCar ? { ...screen, personalCar: state.personalCar } : screen;
   let auction: Stage7View['auction'];
   let closingCall: string | undefined;
-  if (base.lotEdition === 12 && game.phase === 'inspection') {
+  if (base.lotEdition >= 12 && game.phase === 'inspection') {
     const round = state.round ?? initialRound;
     const offer = offerAt(game.lot, game.lotSeed ?? 0, round, economy.advancePrice);
     const bidders = [...game.lot.opponents, { id: 'player', name: 'Вы', limit: game.bank }];

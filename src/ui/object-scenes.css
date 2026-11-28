@@ -261,19 +261,7 @@
 .door-scene .garage__item button:focus-visible .door-loupe { opacity: 1; }
 .door-scene .garage__hints { padding: .55rem .8rem; }
 
-.scene-prop--find-0 { --x: 10%; --y: 27%; --w: 22%; --depth: 2; }
-.scene-prop--find-1 { --x: 36%; --y: 13%; --w: 24%; --depth: 3; }
-.scene-prop--find-2 { --x: 20%; --y: 47%; --w: 16%; --depth: 2; }
-.scene-prop--container-0 { --x: 64%; --y: 18%; --w: 29%; --depth: 2; }
-.scene-prop--container-1 { --x: 78%; --y: 10%; --w: 20%; --depth: 3; }
-.scene-prop--slim img { transform: scaleY(.78); }
-.scene-prop--small img { width: 56%; margin-inline: auto; }
-.scene-prop--screen { --x: 60%; --y: 10%; --w: 35%; }
-.scene-prop--screen .scene-box-stack {
-  position: absolute; left: -18%; bottom: 0; width: 64%; z-index: -1; pointer-events: none;
-}
-.scene-prop--revealed { --x: 73%; --y: 18%; --w: 17%; }
-.door-scene--tutorial .scene-prop--find-0 { --x: 6%; --y: 9%; --w: 51%; }
+.scene-prop--find-0 { --x: 6%; --y: 9%; --w: 51%; }
 .door-scene--tutorial .scene-prop--container-0 { --x: 63%; --y: 25%; --w: 26%; }
 .door-scene--tutorial .scene-prop--revealed { --x: 69%; --y: 8%; --w: 18%; }
 .shelf-scene { margin-bottom: 1rem; }
@@ -445,3 +433,74 @@
 .auction-sheet::backdrop { background:#07100fcc; }
 .auction-sheet .garage__hint { display:grid; gap:.5rem; }
 .auction-sheet button { min-height:44px; }
+
+/* Floor contact follows the opaque foot of each cutout, including padded PNGs. */
+.door-picture .door-prop img:not(.scene-box-stack), .cargo-scene .cargo-target img:not(.scene-box-stack) {
+  translate: 0 var(--art-base, 0%);
+}
+.scene-prop--find-0 { --x: 9%; --y: 19%; --w: 26%; --depth: 3; }
+.scene-prop--find-1 { --x: 33%; --y: 8%; --w: 27%; --depth: 4; }
+.scene-prop--find-2 { --x: 37%; --y: 28%; --w: 19%; --depth: 2; }
+.scene-prop--container-0 { --x: 62%; --y: 24%; --w: 24%; --depth: 2; }
+.scene-prop--container-1 { --x: 75%; --y: 11%; --w: 20%; --depth: 3; }
+.scene-prop--slim img { transform: scaleY(.78); }
+.scene-prop--small img { width: 56%; margin-inline: auto; }
+.scene-prop--screen { --x: 60%; --y: 10%; --w: 35%; }
+.scene-prop--screen .scene-box-stack {
+  position: absolute; left: -18%; bottom: 0; width: 64%; z-index: -1; pointer-events: none;
+}
+.scene-prop--revealed { --x: 73%; --y: 18%; --w: 17%; }
+.door-scene--tutorial :is(.door-scene, .cargo-scene) .scene-prop--large img { width: 116%; max-width: none; }
+:is(.door-scene, .cargo-scene) .scene-prop--compact img { width: 78%; }
+.scene-prop--opened-0 { --x: 55%; --y: 10%; --w: 19%; --depth: 4; }
+.scene-prop--opened-1 { --x: 71%; --y: 22%; --w: 19%; --depth: 2; }
+.scene-prop--opened-2 { --x: 75%; --y: 5%; --w: 20%; --depth: 5; }
+.scene-prop--opened-3 { --x: 58%; --y: 30%; --w: 16%; --depth: 1; }
+.door-picture .door-prop::before, .cargo-scene .cargo-target:has(img)::before {
+  content: ''; position: absolute; bottom: -1%; left: 8%; width: 84%; height: 9%;
+  border-radius: 50%; background: radial-gradient(ellipse, #27170caf, transparent 72%); pointer-events: none;
+}
+.door-scene .door-prop button.first-step-target, .garage-piece.garage-placement:focus-visible,
+.garage-piece.garage-placement.first-step-target, .cargo-scene .cargo-target:has(img):focus-visible { outline: none; }
+.garage-placement:focus-visible:not(.garage-placement--debug)::after { outline: none; }
+.garage-placement:is(:hover,:focus-visible,.first-step-target) .garage-placement__visual,
+.door-scene .door-prop button:is(:hover,:focus-visible,.first-step-target) img,
+.cargo-scene .cargo-target:is(:focus-visible,[data-loaded]) img {
+  filter: drop-shadow(1px 0 1px white) drop-shadow(-1px 0 2px #ffbd53) drop-shadow(0 2px 3px #39230f);
+}
+.cargo-scene .cargo-target[data-loaded] { box-shadow: none; }
+.garage-opening {
+  width: min(32rem, 92vw); border: 1px solid #aa9471; border-radius: 14px;
+  background: #1b2925; color: #fff1d5; padding: 1rem;
+}
+.garage-opening::backdrop { background: #07130ddc; }
+.garage-opening h2 { margin: 0 0 .6rem; }
+.garage-opening__scene { aspect-ratio: 3/2; overflow: hidden; position: relative; background-size: cover; margin-bottom: .65rem; }
+.garage-opening__shutter {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: repeating-linear-gradient(0deg,#514c45 0 2px,#999287 3px,#756f63 7px,#696458 16px);
+  box-shadow: inset 0 -8px 0 #332d26;
+}
+.garage-opening__lock { position: relative; background: #e7be6c; border: 2px solid #5a4832; border-radius: .45rem; min-height: 44px; padding: .65rem; font-weight: bold; }
+.garage-opening__lock::before {
+  content: ''; position: absolute; left: 50%; bottom: 100%; width: 2.2rem; height: 1.55rem;
+  transform: translateX(-50%); border: .38rem solid #c5c1b6; border-bottom: 0;
+  border-radius: 1.25rem 1.25rem 0 0; box-shadow: inset 2px 2px 2px #302d26;
+}
+.garage-opening__shutter--raised { transform: translateY(-100%); transition: transform .85s ease-in-out; }
+@media (prefers-reduced-motion: reduce) { .garage-opening__shutter--raised { transition: none; } }
+
+/* The worktop recedes from the left edge toward the back wall. */
+.door-scene--workshop .scene-prop--find-0 {
+  --x: 8%; --y: 44%; --w: 15%;
+  left: var(--x); bottom: var(--y);
+}
+.door-scene--workshop .scene-prop--find-1 { --x: 36%; --y: 10%; --w: 23%; }
+.door-scene--workshop .scene-prop--find-2 { --x: 25%; --y: 20%; --w: 18%; }
+.door-scene--workshop .scene-prop--container-0 { --x: 60%; --y: 12%; --w: 25%; }
+.lot-screen-decor { bottom: 23%; right: 6%; }
+@media (min-width: 960px) {
+  .auction-layout .auction-bidders { right: 10px; max-width: none; border: 0; background: none; }
+  .auction-layout .auction-bidder { width: 9.25rem; }
+  .auction-layout .auction-bidder--player { position: absolute; top: .45rem; right: .45rem; }
+}

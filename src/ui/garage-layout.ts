@@ -15,7 +15,8 @@ const builtInSlots: readonly Slot[] = [
   ['middle', .935, .528, .103, .134],
   ['lower', .936, .711, .103, .147],
   ['floor', .687, .83, .224, .238],
-  ['floor', .515, .95, .22, .24],
+  ['floor', .515, .95, .24, .26],
+  ['floor', .843, .94, .22, .27],
   ['oversize', .281, .858, .292, .32],
 ];
 const debug = import.meta.env.DEV && new URLSearchParams(location.search).has('garage-layout');
@@ -25,7 +26,8 @@ function homeSurfaces(item: GarageItemView): readonly Surface[] {
   if (/велосипед|напольный светильник|ширма/i.test(item.name)) return ['oversize'];
   if (item.position === 'floor') return ['floor', 'oversize'];
   if (/гаечных ключей|тиски|дрель|усилитель|проигрыватель|швейная машина/i.test(item.name)) return ['bench', 'lower', 'floor'];
-  return ['upper', 'middle', 'lower', 'bench'];
+  if (/радиоприёмник|колонка|чайник|настольная лампа/i.test(item.name)) return ['bench', 'floor', 'lower'];
+  return ['middle', 'upper', 'lower', 'bench'];
 }
 
 function piece(item: GarageItemView, inspect: (item: GarageItemView, source: HTMLElement) => void): HTMLButtonElement {

@@ -167,7 +167,7 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
     for (const [index, item] of view.items.entries()) {
       const picture = itemPicture(item);
       const fromBox = item.id.includes('-box-') || view.sceneId === 'tutorial' && index > 0;
-      const inScene = view.baggage || (staged && index < 4 && (!fromBox || index === 3 || view.sceneId === 'tutorial' && index === 1));
+      const inScene = view.baggage || (staged && picture !== null);
       const pick = actionButton('', inScene ? 'cargo-target' : buttonClass, () => {
         const heading = element('h2', 'garage__heading', item.name);
         heading.id = 'cargo-item-title';
@@ -206,7 +206,9 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
       const label = element('span', 'cargo-target__label', item.name);
       pick.append(label);
       if (inScene && !view.baggage) {
-        placeProp(pick, item.name, fromBox ? 0 : index, fromBox, fromBox);
+        const origin = item.id.match(/-box-(\d+)-item-(\d+)$/);
+        const position = origin ? (Number(origin[1]) - 1) * 2 + Number(origin[2]) - 1 : fromBox ? 0 : index;
+        placeProp(pick, item.name, position, fromBox, fromBox);
       }
       (inScene ? finds : otherFinds).append(pick);
     }

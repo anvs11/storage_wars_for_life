@@ -49,6 +49,22 @@ export const stage6Economy = { ...rubleEconomy, lot: generateStage6Lot };
 export const stage12Economy = { ...stage6Economy, openBidding: true, lot: (tier: AuctionTier, seed: number, number: number) =>
   generateStage6Lot(tier, seed, number, true) };
 
+export function advanceGaragePrice(price: number): number {
+  return price + (price < 5000 ? 200 : price < 10000 ? 500 : price < 30000 ? 1000 : 2000);
+}
+
+export const stage13Economy = {
+  ...stage12Economy,
+  advancePrice: advanceGaragePrice,
+  lot(tier: AuctionTier, seed: number, number: number) {
+    const lot = stage12Economy.lot(tier, seed, number);
+    const opponents = tier === 'ordinary' && number > 1
+      ? lot.opponents.map(buyer => ({ ...buyer, limit: Math.floor(buyer.limit * 0.8) }))
+      : lot.opponents;
+    return { ...lot, opponents, bidIncrement: advanceGaragePrice(lot.openingBid) - lot.openingBid };
+  },
+};
+
 export const firstAuctionEconomy = {
   ...stage6Economy,
   lot: (...args: Parameters<typeof generateStage6Lot>) => {

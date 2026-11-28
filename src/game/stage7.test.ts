@@ -1190,3 +1190,69 @@ it('поднимает v9 без задних поздравлений и хра
   expect(store.getItem(SAVE_KEY + '.before-v10')).toBe(old);
   expect(JSON.parse(store.getItem(SAVE_KEY)!).version).toBe(10);
 });
+
+it('возвращает во двор до ставки и после принятой ставки с тем же банком и следующим номером лота', () => {
+  const first = play(reload(funded(3485)), auctions, enter);
+  for (const state of [first, play(first, { type: 'startAuction' }, { type: 'bid' })]) {
+    const leave = { type: 'leaveAuction', expectedRevision: revision(state) } as const;
+    const yard = reload(applyCommand(state, leave));
+    expect(getView(yard).screen).toMatchObject({ phase: 'home', bank: 3485 });
+    expect(yard.round).toBeUndefined();
+    expect(yard.calendar.period).toBe('afternoon');
+    expect(applyCommand(yard, leave)).toBe(yard);
+    expect(getView(play(yard, auctions, enter)).screen).toMatchObject({ lotNumber: 2 });
+  }
+});
+
+it('сохраняет разные шаги начатого лота Stage 12 и нового лота', () => {
+  const fresh = play(reload(funded(3485)), auctions, enter);
+  const game = fresh.base.base.game;
+  if (game.phase !== 'inspection') throw Error('Ожидался осмотр');
+  const old: Stage7State = { ...fresh, base: { ...fresh.base, lotEdition: 12, base: {
+    ...fresh.base.base, relationshipOpen: false, game: { ...game, lot: { ...game.lot, bidIncrement: 500 } },
+  } } };
+  for (const [start, ask] of [[fresh, 2200], [old, 2500]] as const) {
+    const waiting = play(reload(start), { type: 'startAuction' });
+    const leader = reload(play(waiting, { type: 'bid' }));
+    expect(getView(leader).auction?.ask).toBe(ask);
+  }
+});
+
+it.each([1, 1001])('позволяет выиграть шестой обычный лот с банком 3485 ₽ на выборке от seed %i', (firstSeed) => {
+  const home = reload(funded(3485));
+  const game = home.base.base.game;
+  if (game.phase !== 'hub') throw Error(game.phase);
+  let wins = 0;
+  let multipleBidWins = 0;
+  for (let seed = firstSeed; seed < firstSeed + 64; seed++) {
+    const profile = { ...home, base: { ...home.base, base: { ...home.base.base, game: {
+      ...game, revision: 30, lotNumber: 5, offerSeeds: { ...game.offerSeeds, ordinary: seed },
+    } } } };
+    let current = play(profile, auctions, enter);
+    const entry = current.base.base.game;
+    if (entry.phase === 'recovery') {
+      expect(entry.bank).toBe(3485);
+      continue;
+    }
+    expect(entry).toMatchObject({ phase: 'inspection', lotNumber: 6 });
+    current = play(current, { type: 'startAuction' });
+    let bids = 0;
+    while (getView(current).auction) {
+      const offer = getView(current).auction!;
+      const raise = offer.leader !== 'player' && offer.ask <= 3485;
+      if (raise) bids++;
+      current = play(current, { type: raise ? 'bid' : 'auctionTick' });
+    }
+    const result = getView(current).screen;
+    if (result.phase === 'cargo') {
+      wins++;
+      if (bids > 1) multipleBidWins++;
+      expect(result.bank).toBe(3485 - result.purchasePrice);
+    } else {
+      expect(result.bank).toBe(3485);
+    }
+  }
+  expect(multipleBidWins).toBeGreaterThan(0);
+  expect(wins / 64).toBeGreaterThanOrEqual(0.30);
+  expect(wins / 64).toBeLessThanOrEqual(0.50);
+});

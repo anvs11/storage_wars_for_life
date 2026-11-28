@@ -39,6 +39,8 @@ const artwork: readonly [RegExp, string][] = [
 function sprite(src: string): HTMLImageElement {
   const image = document.createElement('img');
   image.src = src;
+  const bounds = opaqueBounds.get(src);
+  if (bounds) image.style.setProperty('--art-base', (1 - bounds[3]) * 100 + '%');
   image.alt = '';
   image.draggable = false;
   return image;
@@ -107,9 +109,11 @@ export function stackedBoxes(): HTMLImageElement {
 }
 
 export function placeProp(node: HTMLElement, name: string, index: number, contained: boolean, revealed = false): void {
-  const slot = contained ? 'container' : 'find';
+  const slot = revealed ? 'opened' : contained ? 'container' : 'find';
   node.classList.add(`scene-prop--${slot}-${index}`);
   if (revealed) node.classList.add('scene-prop--revealed');
+  if (/сундук|светильник|швейная машина/i.test(name)) node.classList.add('scene-prop--large');
+  if (/часы|фотоаппарат|чайник|подсвечник/i.test(name)) node.classList.add('scene-prop--compact');
   if (/за ширмой/i.test(name)) node.classList.add('scene-prop--screen');
   if (/уровень|разводной ключ/i.test(name)) node.classList.add('scene-prop--slim');
   if (/защитное стекло/i.test(name)) node.classList.add('scene-prop--small');

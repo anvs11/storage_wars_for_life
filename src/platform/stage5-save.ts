@@ -66,7 +66,7 @@ export function isStage5State(value: unknown, boxed: readonly OwnedItem[] = [], 
     typeof review.text === 'string' && [1, 2, 3, 4, 5].some(stars => stars === review.stars)))) return false;
   const { base, opening, room, legacyLot, items, cargo, listings, deals, lastSale, lastDeal, job, jobIncorrect,
     lotEdition, capacityUpgrades, baggageArrived, transport } = value;
-  if (typeof legacyLot !== 'boolean' || (lotEdition !== 5 && lotEdition !== 6 && lotEdition !== 7 && !(modern && lotEdition === 12)) ||
+  if (typeof legacyLot !== 'boolean' || (lotEdition !== 5 && lotEdition !== 6 && lotEdition !== 7 && !(modern && (lotEdition === 12 || lotEdition === 13))) ||
       typeof baggageArrived !== 'boolean' || !areIds(capacityUpgrades, ['garage', 'car', 'shelves']) ||
       (transport !== undefined && !isTransport(transport)) ||
       !isStage4State(base, economyFor({ legacyLot, lotEdition }), true)) return false;

@@ -162,7 +162,7 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     && root.firstElementChild?.getAttribute('data-auction-lot') === String(screen.lotNumber);
   const previousTransport = root.querySelector<HTMLElement>('.owned-transport')?.dataset;
   const transportFocus = (document.activeElement as HTMLElement | null)?.dataset.transportFocus;
-  const restoreSkipFocus = (document.activeElement as HTMLElement | null)?.dataset.garageFocus === 'skipAsk';
+  const previousAuctionFocus = (document.activeElement as HTMLElement | null)?.dataset.garageFocus;
   mountStage5(root, screen, dispatch, calendar, { data: flea, dispatch });
   if (view.closingCall) {
     const heading = root.querySelector('.garage__panel h2');
@@ -174,7 +174,7 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     const controls = panel.querySelector('.garage__controls')!;
     let bid = controls.querySelector<HTMLButtonElement>('[data-garage-focus="bid"]');
     if (!bid) {
-      bid = element('button', primary);
+      bid = actionButton('', primary, () => dispatch({ type: 'bid', expectedRevision }));
       bid.type = 'button';
       bid.dataset.garageFocus = 'bid';
       controls.prepend(bid);
@@ -192,13 +192,17 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
       bid.disabled = leading || auction.skipped || auction.ask > screen.bank;
     }
     const pass = controls.querySelector<HTMLButtonElement>('[data-garage-focus="pass"]');
-    if (pass) { pass.textContent = 'Выйти'; pass.disabled = leading; }
+    const leave = actionButton('Выйти во двор', 'garage__button', () => dispatch({ type: 'leaveAuction', expectedRevision }));
+    leave.dataset.garageFocus = 'pass';
+    if (pass) pass.replaceWith(leave);
+    else controls.append(leave);
+    if (previousAuctionFocus === 'pass') leave.focus({ preventScroll: true });
     const skip = actionButton(auction.skipped ? 'Цена пропущена' : 'Пропустить цену', 'garage__button',
       () => dispatch({ type: 'skipAsk', expectedRevision }));
     skip.disabled = leading || auction.skipped;
     skip.dataset.garageFocus = 'skipAsk';
     if (auction.running) controls.append(skip);
-    if (restoreSkipFocus) (skip.disabled ? pass : skip)?.focus({ preventScroll: true });
+    if (previousAuctionFocus === 'skipAsk') (skip.disabled ? leave : skip).focus({ preventScroll: true });
     if (auction.ask > screen.bank && !leading) {
       controls.before(element('p', 'garage__prompt', `Для ставки нужно ${rubles(auction.ask)}, в банке ${rubles(screen.bank)}.`));
     }
