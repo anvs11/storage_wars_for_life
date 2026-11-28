@@ -13,7 +13,7 @@ import { economyFor, projectedExcess, transportFor } from '../game/stage5-engine
 import { hasBonusAuction, trailerIds, transportModels } from '../game/transport';
 import type { TransportState } from '../game/transport';
 import type { Fleet } from '../game/showroom';
-import { initialPhone, orderBudget, phoneChoices } from '../game/phone';
+import { sceneById, initialPhone, orderBudget, phoneChoices } from '../game/phone';
 import type { PhoneState } from '../game/phone';
 import { phoneTopics } from '../game/phone-dialogue';
 import type { PhoneTopic } from '../game/phone-dialogue';
@@ -29,7 +29,7 @@ import type { LoadResult, SavedCommandResult, SaveResult, SaveStorage } from './
 import { decodeStage5, isOwned, isStage5State, isTransport } from './stage5-save';
 
 import { validRound } from '../game/open-bidding';
-const version = 9;
+const version = 10;
 const previousPeriods = ['morning', 'afternoon', 'evening', 'night'] as const;
 const minimumPeriod = (period: Period): number => period === 'lateAfternoon' ? 2 : previousPeriods.indexOf(period);
 
@@ -201,11 +201,23 @@ function isFleet(value: unknown, active: TransportState, personal: unknown, city
 function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is PhoneState {
   if (!isRecord(value)) return false;
   const { scores, consent, milestone, messages, read, call, meeting, order, contact, orderWeek,
-    callDay, talkDay, meetDay, penaltyDay, socialMeeting, conflict, ...extra } = value;
+    callDay, talkDay, meetDay, penaltyDay, socialMeeting, conflict, houseVisit, homeInvitationDay, news, replies, specialistDay, specialOrders, ...extra } = value;
   const revision = base.base.game.revision;
   const validId = (id: unknown) => isMoney(id) && id > 0 && id <= revision;
   const pastDay = (day: unknown) => isMoney(day) && day > 0 && day <= calendar.day;
   const validDue = (day: unknown, horizon: number) => isMoney(day) && day > 0 && day - calendar.day <= horizon;
+  if (news !== undefined && (!Array.isArray(news) || news.length > 8 || !news.every(line => typeof line === 'string' && line.length <= 150))) return false;
+  if (specialOrders !== undefined && (!isRecord(specialOrders) || Object.entries(specialOrders).some(([channel, order]) =>
+    !['antique','tools'].includes(channel) || !isRecord(order) || !Array.isArray(order.ids) || !Array.isArray(order.prices) ||
+    !order.ids.length || order.ids.length > (channel === 'tools' ? 2 : 1) || !order.ids.every(id => typeof id === 'string' && base.items.some(i => i.id === id)) ||
+    new Set(order.ids).size !== order.ids.length || order.ids.length !== order.prices.length ||
+    !order.prices.every(p => isMoney(p) && p > 0) || !validDue(order.due, 2)))) return false;
+  if (specialistDay !== undefined && (!isRecord(specialistDay) || Object.entries(specialistDay).some(([key, day]) => !['antique','tools'].includes(key) || !pastDay(day)))) return false;
+  if (replies !== undefined && (!Array.isArray(replies) || replies.length > sceneById.size ||
+    replies.some(r => !isRecord(r) || typeof r.scene !== 'string' || !sceneById.has(r.scene) || !isMoney(r.answer) || r.answer > 2 || !pastDay(r.day) || (r.context !== undefined && (typeof r.context !== 'string' || r.context.length > 150))) ||
+    new Set(replies.map(r => r.scene)).size !== replies.length)) return false;
+  if (homeInvitationDay !== undefined && !pastDay(homeInvitationDay)) return false;
+  if (houseVisit !== undefined && !['missed', 'ring', 'talk', 'invited', 'visited', 'declined', 'later'].some(x => x === houseVisit)) return false;
   if (Object.keys(extra).length || !isRecord(scores) || !exactKeys(scores, lifeStats) ||
       !lifeStats.every(key => { const score = scores[key]; return isMoney(score) && score <= 100; }) ||
       !['friends', 'mutual', 'close'].some(tier => tier === consent) || typeof milestone !== 'boolean' ||
@@ -299,7 +311,7 @@ function decode(serialized: string | null): Stage7State | null {
   try {
     const value: unknown = JSON.parse(serialized);
     if (isRecord(value)) {
-      if (value.version === version) return readStage7(value.state, fleaCapacity, false, true);
+      if (value.version === version || value.version === 9) return readStage7(value.state, fleaCapacity, false, true);
       if (value.version === 8) return upgradeStorage(readStage7(value.state));
       if (value.version === 7) return upgradeStorage(readStage7(value.state, fleaCapacity, true));
       if (value.version === 6) return upgradeStorage(readStage7(value.state, 4, true));
@@ -321,12 +333,14 @@ export function save(storage: SaveStorage, state: Stage7State): SaveResult {
   if (!readStage7(state, fleaCapacity, false, state.base.legacyExcess !== undefined)) return { ok: false, message: 'Не удалось проверить новое сохранение. Повторите действие.' };
   if (state.base.legacyExcess !== undefined) {
     try {
-      const key = SAVE_KEY + '.before-v9';
-      if (storage.getItem(key) === null) {
-        for (const slot of [SAVE_KEY, BACKUP_KEY]) {
-          const old = storage.getItem(slot);
-          if (old && decode(old) && JSON.parse(old).version < version) { storage.setItem(key, old); break; }
-        }
+      for (const slot of [SAVE_KEY, BACKUP_KEY]) {
+        const old = storage.getItem(slot);
+        if (!old) continue;
+        let header;
+        try { header = JSON.parse(old); } catch { continue; }
+        if (!header || !Number.isInteger(header.version) || header.version >= version) continue;
+        const key = SAVE_KEY + (header.version === 9 ? '.before-v10' : '.before-v9');
+        if (storage.getItem(key) === null && decode(old)) storage.setItem(key, old);
       }
     } catch { return { ok: false, message: 'Не удалось сохранить резервную копию перед обновлением.' }; }
   }

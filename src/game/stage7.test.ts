@@ -683,7 +683,7 @@ it('переносит незавершённые торги v5 в утро и �
   expect(load(storage)).toEqual({ kind: 'loaded', state: migrated });
   const expectedRevision = revision(migrated);
   expect(applySavedCommand(storage, migrated, { type: 'pass', expectedRevision }).kind).toBe('saved');
-  expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(9);
+  expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(10);
   expect(JSON.parse(storage.getItem(BACKUP_KEY)!).version).toBe(5);
   storage.setItem(SAVE_KEY, JSON.stringify({ version: 6, state: { ...bidding, calendar: { day: 1, period: 'evening' } } }));
   expect(load(storage)).toMatchObject({ kind: 'recovered', state: migrated });
@@ -1137,4 +1137,56 @@ it('при полном гараже доставляет велосипед и 
   const boxed = reload(play(delivered, pack(bike.id)));
   expect(getView(boxed).screen).toMatchObject({ garage: { used: 8 } });
   expect(getView(reload(play(boxed, { type: 'unpackFlea', itemId: bike.id }))).screen).toMatchObject({ garage: { used: 8 } });
+});
+
+it('после покупки дома помнит результат приглашения через загрузку', () => {
+  const known = play(lifeProfile(), auctions, neighbor, lifeChoice('talk'), leaveNeighbor, home);
+  const moved = reload(play(known, { type: 'buyHouse', level: 2 }));
+  expect(getView(moved).phone.houseVisit).toBe('ring');
+  const call = play(moved, phoneChoice('pickUpHouse'));
+  expect(getView(reload(play(call, phoneChoice('declineHome')))).phone.houseVisit).toBe('declined');
+  const invited = reload(play(call, phoneChoice('inviteHome')));
+  const attended = reload(play(invited, phoneChoice('visitHome')));
+  expect(getView(attended).phone.houseVisit).toBe('visited');
+  expect(send(attended, phoneChoice('visitHome'))).toBe(attended);
+});
+
+it('выставляет заказ мастера за комплект и платит за оба экземпляра один раз', () => {
+  const homeState = play(lifeProfile(), home, { type: 'buyHouse', level: 2 });
+  const tool = { ...homeState.base.items[0]!, name: 'Дрель', condition: 'good' as const, value: 2000 };
+  const stocked = { ...homeState, base: { ...homeState.base, items: [{ ...tool, id: 'drill-a' }, { ...tool, id: 'drill-b' }] } };
+  const opened = reload(play(stocked, { type: 'buyHouse', level: 3 }));
+  const quote = getView(opened).phone.conversations.find(c => c.channel === 'tools')?.offer;
+  expect(quote?.price).toBe(4800);
+  const cmd = { type: 'phone', choice: 'specialSale', channel: 'tools', itemId: 'drill-a' } as const;
+  const sold = reload(play(opened, cmd));
+  expect(sold.base.items).toHaveLength(0);
+  expect(sold.base.base.game.bank).toBe(opened.base.base.game.bank + 4800);
+  expect(send(sold, cmd)).toBe(sold);
+});
+
+it('в библиотеке 135 разных сцен с тремя ответами и репликой собеседника', async () => {
+  const { sceneById } = await import('./phone');
+  const groups = new Map<string,number>();
+  for (const s of sceneById.values()) {
+    expect(new Set(s.answers).size).toBe(3);
+    expect(s.perspective.length).toBeGreaterThan(5);
+    groups.set(s.group,(groups.get(s.group) ?? 0) + 1);
+  }
+  expect(Object.fromEntries(groups)).toEqual({ intro:10,daily:20,date:15,event:20,future:15,conflict:10,antique:15,tools:15,premium:15 });
+  expect(new Set([...sceneById.values()].map(s => s.line)).size).toBe(135);
+});
+
+it('поднимает v9 без задних поздравлений и хранит его копию при записи v10', () => {
+  const current = reload(funded(5000, 18));
+  const store = memory();
+  const old = JSON.stringify({ version: 9, state: current });
+  store.setItem(SAVE_KEY, old);
+  const migrated = load(store);
+  if (migrated.kind !== 'loaded') throw Error(migrated.kind);
+  expect(migrated.state).toEqual(current);
+  expect(getView(migrated.state).phone.houseVisit).toBeUndefined();
+  expect(save(store, migrated.state).ok).toBe(true);
+  expect(store.getItem(SAVE_KEY + '.before-v10')).toBe(old);
+  expect(JSON.parse(store.getItem(SAVE_KEY)!).version).toBe(10);
 });
