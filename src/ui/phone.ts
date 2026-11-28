@@ -95,6 +95,17 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
       const identity = button('', 'profile-header', () => open('profile'));
       identity.append(sellerIdentity());
       stack.append(identity);
+      if (phone.houseVisit) {
+        if (phone.houseVisit === 'ring' || phone.houseVisit === 'later') stack.append(send(phone.houseVisit === 'ring' ? 'Соседка звонит по поводу переезда' : 'Перезвонить насчёт новоселья', 'pickUpHouse'));
+        if (phone.houseVisit === 'talk') {
+          note('Поздравляю с переездом! Покажешь, как устроился?');
+          stack.append(send('Заходи сегодня на новоселье', 'inviteHome'), send('Пока хочу обжиться один', 'declineHome'), send('Можно я перезвоню?', 'laterHome'));
+        }
+        if (phone.houseVisit === 'invited') stack.append(send('Встретить соседку дома', 'visitHome', screen.phase === 'home'));
+        if (phone.houseVisit === 'missed') note('Соседка: «Вчера я ждала приглашения зайти. В следующий раз напиши, если планы поменяются».');
+        if (phone.houseVisit === 'visited') note('Соседка: «Спасибо за новоселье. Теперь, когда ты пишешь из дома, я представляю, где ты сидишь».');
+        if (phone.houseVisit === 'declined') note('Соседка: «Договорились. Расскажешь про новый дом, когда обживёшься».');
+      }
       if (phone.call && !phone.call.hidden) stack.append(button('Входящий звонок от соседки', 'incoming', () => open('calls'), true));
       if (phone.meeting) stack.append(button('Запланированная встреча', 'agenda', () => open('meetings')));
       const apps = element('nav', 'game-phone__apps');
@@ -120,6 +131,27 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
       tile('Шоурум домов', 'house', '⌂', () => go('home', '[data-open-house-showroom]'));
       tile('Профиль', 'profile', '◎', () => open('profile'));
       stack.append(apps);
+    }
+    for (const c of phone.conversations) {
+      if (app !== (c.channel === 'neighbor' ? 'chat' : 'contacts')) continue;
+      const speaker = { neighbor: 'Соседка', antique: 'Антиквар', tools: 'Мастер по технике', premium: 'Лера' }[c.channel];
+      stack.append(element('strong', '', speaker));
+      if (c.previous) note('Вы: ' + c.previous);
+      if (c.reaction) note(speaker + ': ' + c.reaction);
+      if (c.scene) {
+        const scene = c.scene;
+        note([c.context, scene.line].filter(Boolean).join(' '));
+        scene.answers.forEach((answer, target) => stack.append(button(answer, scene.id + target, () =>
+          dispatch({ type: 'phone', choice: 'sceneReply', sceneId: scene.id, channel: c.channel, target, expectedRevision: revision }))));
+      }
+      if (c.offer) {
+        const offer = c.offer;
+        note(`Предложение действительно по день ${offer.due} включительно.`);
+        stack.append(button('Отказаться от предложения', 'decline-' + c.channel, () =>
+          dispatch({ type: 'phone', choice: 'declineSpecial', channel: c.channel, itemId: offer.itemId, expectedRevision: revision })));
+        stack.append(button(`Продать «${offer.name}» за ${rubles(offer.price)}`, 'special-' + c.channel, () =>
+          dispatch({ type: 'phone', choice: 'specialSale', channel: c.channel, itemId: offer.itemId, expectedRevision: revision })));
+      }
     }
     if (app === 'chat') {
       if (!phone.known) {
@@ -239,7 +271,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
   return {
     update(next: Stage7View) {
       view = next;
-      const count = view.marketUnread + view.phone.unread + Number(Boolean(view.phone.call && !view.phone.call.hidden));
+      const count = Number(view.phone.houseVisit === 'ring') + view.marketUnread + view.phone.unread + Number(Boolean(view.phone.call && !view.phone.call.hidden));
       const newNotification = previousCount !== undefined && count > previousCount;
       previousCount = count;
       if (!view.phone.available) {

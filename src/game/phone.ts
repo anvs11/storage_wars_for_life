@@ -6,17 +6,25 @@ import { applySpending } from './stage3-engine';
 import { phoneTopics } from './phone-dialogue';
 import type { PhoneTopic } from './phone-dialogue';
 
+import scenes from './social-scenes.json';
+import { houseLevel } from './houses';
+export const sceneById = new Map(scenes.map(scene => [scene.id, scene]));
+export type Channel = 'neighbor' | 'antique' | 'tools' | 'premium';
+interface Reply { scene: string; answer: number; day: number; context?: string }
 type Scores = Record<typeof lifeStats[number], number>;
 type Meeting = 'walk' | 'cinema';
 export const contactStatus = 45;
 export const orderBudget = 18000;
 export const phoneChoices = ['read', 'reply', 'text', 'answer', 'skipCall', 'callBackLater', 'declineCall', 'call',
-  'bookWalk', 'bookCinema', 'attend', 'reschedule', 'cancel', 'apologize', 'friendship', 'mutual', 'commit', 'introduce', 'sell'] as const;
+  'bookWalk', 'bookCinema', 'attend', 'reschedule', 'cancel', 'apologize', 'friendship', 'mutual', 'commit', 'introduce', 'sell', 'pickUpHouse', 'inviteHome', 'declineHome', 'laterHome', 'visitHome', 'sceneReply', 'specialSale', 'declineSpecial'] as const;
 export type PhoneChoice = typeof phoneChoices[number];
 export interface PhoneCommand {
   readonly type: 'phone';
   readonly choice: PhoneChoice;
   readonly target?: number;
+  readonly sceneId?: string;
+  readonly channel?: Channel;
+  readonly itemId?: string;
   readonly expectedRevision: number;
 }
 
@@ -34,6 +42,12 @@ interface Call {
   readonly hidden?: true;
 }
 export interface PhoneState {
+  readonly replies?: readonly Reply[];
+  readonly news?: readonly string[];
+  readonly specialOrders?: Partial<Record<'antique' | 'tools', { ids: string[]; prices: number[]; due: number }>>;
+  readonly specialistDay?: Partial<Record<'antique' | 'tools', number>>;
+  readonly homeInvitationDay?: number;
+  readonly houseVisit?: 'missed' | 'ring' | 'talk' | 'invited' | 'visited' | 'declined' | 'later';
   readonly scores: Scores;
   readonly consent: 'friends' | 'mutual' | 'close';
   readonly milestone: boolean;
@@ -109,6 +123,58 @@ function contactAvailable(state: Stage7State, phone: PhoneState): boolean {
   return state.base.base.game.status >= contactStatus || relationshipTier(phone) === 'Близкие отношения';
 }
 
+function conversations(state: Stage7State, phone: PhoneState, known: boolean) {
+  const game = state.base.base.game;
+  const level = houseLevel(state.base.house, state.base.workshop, game.assets.includes('home'));
+  const history = phone.replies ?? [];
+  const channels: Channel[] = [];
+  if (known) channels.push('neighbor');
+  if (level >= 2) channels.push('antique');
+  if (level >= 3) channels.push('tools');
+  if (phone.contact) channels.push('premium');
+  return channels.map(channel => {
+    const eligible = channel !== 'neighbor' ? [channel] : [
+      ...(phone.conflict ? ['conflict'] : []), ...(phone.news?.length ? ['event'] : []),
+      ...(phone.consent !== 'friends' ? ['future'] : []), 'intro', 'daily', 'date'];
+    const last = history.filter(entry => {
+      const group = sceneById.get(entry.scene)?.group;
+      return channel === 'neighbor' ? !['antique','tools','premium'].includes(group ?? '') : group === channel;
+    }).at(-1);
+    const fresh = scenes.filter(scene => eligible.includes(scene.group) && !history.some(r => r.scene === scene.id));
+    const urgent = fresh.filter(scene => scene.group === 'conflict' || scene.group === 'event');
+    const pool = urgent.length ? urgent : fresh;
+    const scene = pool[(state.calendar.day - 1) % Math.max(1, pool.length)];
+    return { channel, scene: last?.day === state.calendar.day ? undefined : scene, last,
+      context: scene?.group === 'event' ? phone.news?.[0] : undefined };
+  });
+}
+function specialistOffer(state: Stage7State, channel: 'tools' | 'antique') {
+  const pattern = channel === 'tools' ? /дрель|тиски|радио|колонка|ключей|усилитель|уровень/i : /ваза|керамика|сервиз|часы|подсвечник|кольцо|ожерелье|серьги/i;
+  const items = state.base.items.filter(i => pattern.test(i.name) && i.condition === 'good' &&
+    !state.base.listings.some(l => l.itemId === i.id) && i.id !== state.life?.promise?.itemId && i.id !== state.life?.displayId);
+  return items.filter(i => i.value > 0).slice(0, channel === 'tools' ? 2 : 1);
+}
+function refreshOrders(state: Stage7State, phone: PhoneState): PhoneState {
+  const day = state.calendar.day;
+  const level = houseLevel(state.base.house, state.base.workshop, state.base.base.game.assets.includes('home'));
+  for (const channel of ['antique', 'tools'] as const) {
+    if (level < (channel === 'tools' ? 3 : 2)) continue;
+    const order = phone.specialOrders?.[channel];
+    const candidates = specialistOffer(state, channel);
+    if (order) {
+      const valid = order.ids.every((id, index) => candidates.some(i => i.id === id && Math.round(i.value * 1.2) === order.prices[index]));
+      if (order.due >= day && valid) continue;
+      const orders = { ...phone.specialOrders };
+      delete orders[channel];
+      phone = { ...phone, specialOrders: orders, specialistDay: { ...phone.specialistDay, [channel]: day } };
+    }
+    if (day - (phone.specialistDay?.[channel] ?? -3) < 3 || !candidates.length) continue;
+    phone = { ...phone, specialOrders: { ...phone.specialOrders, [channel]: {
+      ids: candidates.map(i => i.id), prices: candidates.map(i => Math.round(i.value * 1.2)), due: day + 2,
+    } } };
+  }
+  return phone;
+}
 export function phoneView(state: Stage7State) {
   const phone = phoneFor(state);
   const { game, relationshipStep } = state.base.base;
@@ -118,7 +184,16 @@ export function phoneView(state: Stage7State) {
   const score = weightedScore(phone.scores);
   const cinemaPrice = economyFor(state.base).offerPrice('cinema');
   return {
-    available: phoneAvailable(state), known, canMeetNeighbor: game.status >= 8,
+    conversations: conversations(state, phone, known).map(entry => {
+      const channel = entry.channel;
+      const order = channel === 'antique' || channel === 'tools' ? phone.specialOrders?.[channel] : undefined;
+      const offer = order && order.due >= day ? { itemId: order.ids[0]!, name: order.ids.map(id => state.base.items.find(i => i.id === id)?.name).join(' + '),
+        price: order.prices.reduce((a,b) => a + b, 0), due: order.due } : undefined;
+      return { ...entry, offer,
+        reaction: entry.last && (entry.last.answer === 2 ? 'Хорошо, вернёмся к этому в другой раз.' : sceneById.get(entry.last.scene)?.perspective),
+        previous: entry.last && sceneById.get(entry.last.scene)?.answers[entry.last.answer] };
+    }),
+    houseVisit: phone.houseVisit, available: phoneAvailable(state), known, canMeetNeighbor: game.status >= 8,
     score: relationshipScore(phone), tier: relationshipTier(phone), status: game.status,
     sellerRating: state.base.reviews?.length
       ? (state.base.reviews.reduce((sum, { stars }) => sum + stars, 0) / state.base.reviews.length).toFixed(1).replace('.', ',') : null,
@@ -151,6 +226,48 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
   const id = game.revision + 1;
   let next: PhoneState;
   switch (command.choice) {
+    case 'declineSpecial':
+    case 'specialSale': {
+      const channel = command.channel;
+      if (channel !== 'antique' && channel !== 'tools') return state;
+      const order = phone.specialOrders?.[channel];
+      if (!order || order.due < day || command.itemId !== order.ids[0]) return state;
+      const items = specialistOffer(state, channel);
+      const sales = items.filter(item => order.ids.includes(item.id)).map(item => ({ item, price: Math.round(item.value * 1.2) }));
+      if (sales.length !== order.ids.length || sales.some(({item,price}) => order.prices[order.ids.indexOf(item.id)] !== price)) return state;
+      const orders = { ...phone.specialOrders };
+      delete orders[channel];
+      return { ...state, base: command.choice === 'specialSale' ? settleSales(base, sales, state.flea.items) : updateStage5(base, {}),
+        phone: { ...phone, specialOrders: orders, specialistDay: { ...phone.specialistDay, [channel]: day } } };
+    }
+    case 'sceneReply': {
+      const conversation = view.conversations.find(c => c.channel === command.channel);
+      const scene = conversation?.scene;
+      const answer = command.target;
+      if (!scene || scene.id !== command.sceneId || answer === undefined || ![0,1,2].includes(answer)) return state;
+      next = { ...(command.channel === 'neighbor' && answer < 2 ? change(phone, { interest: 1 }) : phone),
+        replies: [...(phone.replies ?? []), { scene: scene.id, answer, day, ...(conversation?.context ? { context: conversation.context } : {}) }] };
+      if (scene.group === 'event') next = { ...next, news: phone.news?.slice(1) ?? [] };
+      if (scene.group === 'date' && answer === 0 && view.canBook) {
+        const kind = scene.id === 'date-02' ? 'cinema' : 'walk';
+        if (kind !== 'cinema' || view.canCinema) next = { ...next, meeting: { id, kind, day } };
+      }
+      break;
+    }
+    case 'pickUpHouse':
+      if (phone.houseVisit !== 'ring' && phone.houseVisit !== 'later') return state;
+      next = { ...phone, houseVisit: 'talk' };
+      break;
+    case 'inviteHome':
+    case 'declineHome':
+    case 'laterHome':
+      if (phone.houseVisit !== 'talk') return state;
+      next = { ...phone, ...(command.choice === 'inviteHome' ? { homeInvitationDay: day } : {}), houseVisit: command.choice === 'inviteHome' ? 'invited' : command.choice === 'laterHome' ? 'later' : 'declined' };
+      break;
+    case 'visitHome':
+      if (phone.houseVisit !== 'invited' || base.room !== 'home') return state;
+      return { ...state, phone: { ...change(phone, { memories: 8 }), houseVisit: 'visited' },
+        calendar: finishOuting(state.calendar), base: updateStage5(base, {}) };
     case 'read': {
       const last = phone.messages.at(-1)?.id ?? 0;
       if (!view.unread || command.target !== last) return state;
@@ -246,7 +363,7 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
 export function maintainPhone(before: Stage7State, next: Stage7State, command: { type: string }): Stage7State {
   if (before === next) return next;
   const known = next.base.base.relationshipStep !== 'unmet';
-  if (!known && !next.phone) return next;
+  if (!known && !next.phone && !next.base.base.game.assets.includes('home')) return next;
   const original = next.phone ?? phoneFor(before);
   let phone = original;
   const { day } = next.calendar;
@@ -258,6 +375,21 @@ export function maintainPhone(before: Stage7State, next: Stage7State, command: {
     for (const key of lifeStats) effect[key] = (next.life[key] - previous[key]) * 8;
     if (previous.broken === next.life.broken || !next.life.broken) phone = change(phone, effect);
     else phone = penalize(phone, day);
+  }
+  if (known && command.type === 'buyHouse' && !phone.houseVisit) phone = { ...phone, houseVisit: 'ring' };
+  if (known) {
+    const loss = next.base.lastDeal !== before.base.lastDeal && (next.base.lastDeal?.receipt.profit ?? 0) < 0;
+    const news = loss ? 'Слышала, продажа не окупила покупку.' : command.type === 'buyHouse' ? 'Ты переехал в новый дом.' :
+      ['buyVehicle','buyPersonalCar','upgradeTransport'].includes(command.type) ? 'Расскажешь, что поменялось у тебя с транспортом?' : next.paidVisit?.record !== before.paidVisit?.record && next.paidVisit?.record.together ? (next.paidVisit.record.venue === 'cinema' ? 'Помнишь наш поход в кино?' : 'Помнишь наш ужин вдвоём?') : undefined;
+    const priorGame = before.base.base.game, currentGame = next.base.base.game;
+    const result = currentGame.phase === 'result' && priorGame.phase !== 'result' && currentGame.receipt.outcome === 'passed'
+      ? (next.round?.bids.length ? 'В этот раз гараж достался другому покупателю.' : 'Ты решил уйти с торгов без покупки.')
+      : currentGame.phase === 'reveal' && priorGame.phase !== 'reveal' && command.type !== 'resumeLot' ? 'Поздравляю с выигранным гаражом!' : undefined;
+    const reminder = news ?? result;
+    if (reminder) phone = { ...phone, news: [...(phone.news ?? []).slice(-7), reminder] };
+  }
+  if (phone.houseVisit === 'invited' && phone.homeInvitationDay !== undefined && day > phone.homeInvitationDay) {
+    phone = { ...penalize(phone, day), houseVisit: 'missed' };
   }
   const joined = known && before.base.base.relationshipStep === 'unmet';
   const delivered = command.type === 'finishCargo' && next.base.items.length > before.base.items.length;
@@ -291,5 +423,6 @@ export function maintainPhone(before: Stage7State, next: Stage7State, command: {
         price: Math.round(item.value * 1.15), due: Math.min(Number.MAX_SAFE_INTEGER, day + 3) } };
     }
   }
+  phone = refreshOrders(next, phone);
   return original === phone && !before.phone && !joined && !next.phone ? next : { ...next, phone };
 }
