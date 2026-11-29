@@ -1,3 +1,4 @@
+import type { OwnedItem } from '../game/stage5-engine';
 import { offers } from '../game/progression';
 import { updateLegacyReview } from '../game/market-dialogue';
 import { rubleEconomy } from '../game/stage5-economy';
@@ -29,7 +30,7 @@ import type { LoadResult, SavedCommandResult, SaveResult, SaveStorage } from './
 import { decodeStage5, isOwned, isStage5State, isTransport } from './stage5-save';
 
 import { validRound } from '../game/open-bidding';
-const version = 11;
+const version = 12;
 const previousPeriods = ['morning', 'afternoon', 'evening', 'night'] as const;
 const minimumPeriod = (period: Period): number => period === 'lateAfternoon' ? 2 : previousPeriods.indexOf(period);
 
@@ -67,9 +68,9 @@ function readFleaReceipt(visit: Record<string, unknown>, snapshot: CalendarSnaps
     if (!isRecord(line) || !exactKeys(line, lineKeys) || typeof line.id !== 'string' || known.has(line.id) ||
         typeof line.name !== 'string' || !isMoney(line.price) || line.price === 0) return null;
     const { id, name, price, size } = line;
-    if (withBank && size !== 1 && size !== 2 && size !== 4) return null;
+    if (withBank && size !== 1 && size !== 2 && size !== 3 && size !== 4) return null;
     known.add(id);
-    sold.push({ id, name, price, ...(size === 1 || size === 2 || size === 4 ? { size } : {}) });
+    sold.push({ id, name, price, ...(size === 1 || size === 2 || size === 3 || size === 4 ? { size } : {}) });
     volume += typeof size === 'number' ? size : 1;
     revenue += price;
   }
@@ -81,16 +82,16 @@ function readFleaReceipt(visit: Record<string, unknown>, snapshot: CalendarSnaps
   return { phase: 'receipt', day: calendar.day, sold, revenue, ...(withBank ? { bankBefore: bank - revenue } : {}) };
 }
 
-function readCalendarSnapshot(value: Record<string, unknown>, fleaLimit: number, lastAuctionNumber?: number, bonusUsed = false, modern = false): CalendarSnapshot | null {
+function readCalendarSnapshot(value: Record<string, unknown>, fleaLimit: number, lastAuctionNumber?: number, bonusUsed = false, modern = false, legacySizes = false): CalendarSnapshot | null {
   const { base, calendar, flea } = value;
-  if (exactKeys(value, ['base', 'calendar']) && isStage5State(base, [], undefined, modern) && isCalendar(calendar, base)) {
+  if (exactKeys(value, ['base', 'calendar']) && isStage5State(base, [], undefined, modern, legacySizes) && isCalendar(calendar, base)) {
     return { base, calendar, flea: initialFlea(base) };
   }
   if (!exactKeys(value, ['base', 'calendar', 'flea']) || !isRecord(flea) ||
       !exactKeys(flea, ['items', 'seed', 'baggageSelection', 'visit'])) return null;
   const { items, seed, baggageSelection, visit } = flea;
   if (!isMoney(seed) || seed > 0xffffffff || !Array.isArray(items) || !items.every(isOwned) ||
-      !isStage5State(base, items, lastAuctionNumber, modern) || !isCalendar(calendar, base, lastAuctionNumber !== undefined, bonusUsed)) return null;
+      !isStage5State(base, items, lastAuctionNumber, modern, legacySizes) || !isCalendar(calendar, base, lastAuctionNumber !== undefined, bonusUsed)) return null;
   const bag = baggageItems(base);
   if (!areIds(baggageSelection, bag.filter(({ id }) => !base.cargo.includes(id)).map(({ id }) => id)) ||
       boxVolume(items) + boxVolume(bag.filter(({ id }) => baggageSelection.includes(id))) > fleaLimit) return null;
@@ -221,7 +222,7 @@ function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is
     !order.prices.every(p => isMoney(p) && p > 0) || !validDue(order.due, 2)))) return false;
   if (specialistDay !== undefined && (!isRecord(specialistDay) || Object.entries(specialistDay).some(([key, day]) => !['antique','tools'].includes(key) || !pastDay(day)))) return false;
   if (replies !== undefined && (!Array.isArray(replies) || replies.length > sceneById.size ||
-    replies.some(r => !isRecord(r) || typeof r.scene !== 'string' || !sceneById.has(r.scene) || !isMoney(r.answer) || r.answer > 2 || !pastDay(r.day) || (r.context !== undefined && (typeof r.context !== 'string' || r.context.length > 150))) ||
+    replies.some(r => !isRecord(r) || typeof r.scene !== 'string' || !sceneById.has(r.scene) || !isMoney(r.answer) || r.answer > 2 || !pastDay(r.day) || (r.revision !== undefined && !validId(r.revision)) || (r.context !== undefined && (typeof r.context !== 'string' || r.context.length > 150))) ||
     new Set(replies.map(r => r.scene)).size !== replies.length)) return false;
   if (homeInvitationDay !== undefined && !pastDay(homeInvitationDay)) return false;
   if (houseVisit !== undefined && !['missed', 'ring', 'talk', 'invited', 'visited', 'declined', 'later'].some(x => x === houseVisit)) return false;
@@ -255,13 +256,13 @@ function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is
     isMoney(order.price) && order.price > 0 && order.price <= orderBudget && validDue(order.due, 3));
 }
 
-function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = false, modern = false): Stage7State | null {
+function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = false, modern = false, legacySizes = false): Stage7State | null {
   if (!isRecord(value)) return null;
   const { tourStop, cityBonusTenths, paidVisit = null, familyDate: savedDate, jobUnlocked, parkedLots, lastAuctionNumber, bonusAuctionUsed, life, cityVisit, personalCar, fleet, phone, round, ...core } = value;
   if (tourStop !== undefined && tourStop !== 2 && tourStop !== 3) return null;
   if (cityBonusTenths !== undefined && (!isMoney(cityBonusTenths) || cityBonusTenths > 9)) return null;
   if (lastAuctionNumber !== undefined && !isMoney(lastAuctionNumber)) return null;
-  const snapshot = readCalendarSnapshot(core, fleaLimit, lastAuctionNumber, bonusAuctionUsed === true, modern);
+  const snapshot = readCalendarSnapshot(core, fleaLimit, lastAuctionNumber, bonusAuctionUsed === true, modern, legacySizes);
   if (!snapshot || (paidVisit !== null && !isVisitPhoto(paidVisit, snapshot))) return null;
   if (life !== undefined && !isLife(life, snapshot)) return null;
   if (phone !== undefined && (legacyPhone || !isPhone(phone, snapshot))) return null;
@@ -278,7 +279,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
   if (round !== undefined && (!modern || snapshot.base.lotEdition < 12 || (game.phase !== 'inspection' && !(game.phase === 'result' && game.receipt.outcome === 'passed')) ||
     !validRound(round, game.lot, game.lotSeed ?? 0, game.bank, economyFor(snapshot.base).advancePrice))) return null;
   if (game.phase === 'result' && round && (round.elapsed !== 9 || round.bids.at(-1) === 'player')) return null;
-  if (tourStop !== undefined && (snapshot.base.lotEdition !== 14 || !('lot' in game) || game.lotNumber < tourStop ||
+  if (tourStop !== undefined && (snapshot.base.lotEdition < 14 || !('lot' in game) || game.lotNumber < tourStop ||
       lastAuctionNumber !== undefined || !outingAvailable(snapshot.calendar.period))) return null;
   const latestLot = lastAuctionNumber ?? game.lotNumber;
   if (lastAuctionNumber !== undefined && (game.phase !== 'reveal' || latestLot < game.lotNumber || latestLot > game.revision)) return null;
@@ -287,7 +288,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
     const seen = new Set<number>();
     for (const parked of parkedLots) {
       if (!isRecord(parked) || !isRecord(parked.game) || parked.game.phase !== 'reveal' ||
-          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13 || parked.lotEdition === 14))) ||
+          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13 || parked.lotEdition === 14 || parked.lotEdition === 15))) ||
           !isStage3State(parked.game,
             economyFor({ legacyLot: parked.legacyLot, lotEdition: parked.lotEdition }), true)) return null;
       const { lotNumber, revision } = (parked as unknown as ParkedLot).game;
@@ -317,20 +318,37 @@ function upgradeStorage(state: Stage7State | null): Stage7State | null {
   return { ...state, base: { ...base, legacyExcess: projectedExcess(base) } };
 }
 
+function resizeInventory(state: Stage7State | null): Stage7State | null {
+  if (!state) return null;
+  const resize = (item: OwnedItem): OwnedItem => {
+    if (item.size !== 4) return item;
+    return /сундук/i.test(item.name) ? { ...item, size: 2, position: 'shelf' } : { ...item, size: 3 };
+  };
+  const base = { ...state.base, items: state.base.items.map(resize) };
+  return {
+    ...state,
+    base: base.legacyExcess === undefined ? base : { ...base, legacyExcess: projectedExcess(base) },
+    flea: { ...state.flea, items: state.flea.items.map(resize) },
+  };
+}
+
 function decode(serialized: string | null): Stage7State | null {
   if (serialized === null) return null;
   try {
     const value: unknown = JSON.parse(serialized);
     if (isRecord(value)) {
-      if (value.version === version || value.version === 10 || value.version === 9) return readStage7(value.state, fleaCapacity, false, true);
-      if (value.version === 8) return upgradeStorage(readStage7(value.state));
-      if (value.version === 7) return upgradeStorage(readStage7(value.state, fleaCapacity, true));
-      if (value.version === 6) return upgradeStorage(readStage7(value.state, 4, true));
+      if (value.version === version) return readStage7(value.state, fleaCapacity, false, true);
+      if (value.version === 11 || value.version === 10 || value.version === 9) {
+        return resizeInventory(readStage7(value.state, fleaCapacity, false, true, true));
+      }
+      if (value.version === 8) return resizeInventory(upgradeStorage(readStage7(value.state)));
+      if (value.version === 7) return resizeInventory(upgradeStorage(readStage7(value.state, fleaCapacity, true)));
+      if (value.version === 6) return resizeInventory(upgradeStorage(readStage7(value.state, 4, true)));
     }
     const previous = decodeStage5(serialized);
     if (!previous) return null;
     const migrated = migrateStage5(previous);
-    return upgradeStorage(previous.base.relationshipStep === 'unmet' ? migrated : { ...migrated, phone: initialPhone(migrated) });
+    return resizeInventory(upgradeStorage(previous.base.relationshipStep === 'unmet' ? migrated : { ...migrated, phone: initialPhone(migrated) }));
   } catch {
     return null;
   }
@@ -350,7 +368,7 @@ export function save(storage: SaveStorage, state: Stage7State): SaveResult {
         let header;
         try { header = JSON.parse(old); } catch { continue; }
         if (!header || !Number.isInteger(header.version) || header.version >= version) continue;
-        const key = SAVE_KEY + (header.version === 10 ? '.before-v11' : header.version === 9 ? '.before-v10' : '.before-v9');
+        const key = SAVE_KEY + (header.version === 11 ? '.before-v12' : header.version === 10 ? '.before-v11' : header.version === 9 ? '.before-v10' : '.before-v9');
         if (storage.getItem(key) === null && decode(old)) storage.setItem(key, old);
       }
     } catch { return { ok: false, message: 'Не удалось сохранить резервную копию перед обновлением.' }; }

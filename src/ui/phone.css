@@ -63,7 +63,7 @@
 }
 .game-phone-trigger--yard .game-phone-trigger__count { position: absolute; top: -5px; right: -10px; color: #fff; background: #b6293d; }
 .game-phone-trigger:focus-visible, .game-phone button:focus-visible {
-  outline: 2px solid #f5cd83;
+  outline: 2px solid #fff;
   outline-offset: 2px;
 }
 .game-phone {
@@ -137,3 +137,11 @@
 
 .drive-memory { margin: 0; padding: .75rem; background: #e7d8c5; border-radius: .7rem; }
 .drive-memory img { width: 100%; max-height: 9rem; object-fit: contain; }
+
+.game-phone__live-call {
+  display: grid; justify-items: center; gap: .6rem; padding: 1rem;
+  text-align: center; border-radius: 18px; background: #243c33; color: #fff7e8;
+}
+.game-phone__live-call img { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; }
+.game-phone__live-call p { margin: 0; }
+.game-phone__relationship > summary { cursor: pointer; padding: .75rem 0; }

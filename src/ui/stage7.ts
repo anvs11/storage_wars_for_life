@@ -192,7 +192,7 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
       bid.disabled = leading || auction.skipped || auction.ask > screen.bank;
     }
     const pass = controls.querySelector<HTMLButtonElement>('[data-garage-focus="pass"]');
-    const leave = actionButton('Выйти во двор', 'garage__button', () => dispatch({ type: 'leaveAuction', expectedRevision }));
+    const leave = actionButton('Уйти с торгов', 'garage__button', () => dispatch({ type: 'leaveAuction', expectedRevision }));
     leave.dataset.garageFocus = 'pass';
     if (pass) pass.replaceWith(leave);
     else controls.append(leave);
@@ -288,12 +288,13 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     const { stop, nextPrice, possible } = view.tour;
     summary.append(element('strong', '', `Гараж ${stop} из 3 за этот выезд`));
     if (stop < 3) {
-      const label = screen.phase === 'cargo' ? 'Отложить разбор и идти дальше' : 'К следующему гаражу';
+      const label = screen.phase !== 'cargo' ? 'К следующему гаражу'
+        : screen.items.some(item => item.selected) ? 'Отправить груз домой и идти дальше' : 'Отложить разбор и идти дальше';
       const next = actionButton(`${label} · старт ${rubles(nextPrice)}`, 'garage__button',
         () => dispatch({ type: 'nextGarageOnTour', expectedRevision }));
       next.disabled = !possible;
       summary.append(next);
-      if (screen.phase === 'cargo' && !possible && screen.bank >= nextPrice) summary.append(element('p', '', 'Убери выбранные вещи из погрузки, чтобы отложить разбор.'));
+      if (screen.phase === 'cargo' && !possible && screen.bank >= nextPrice) summary.append(element('p', '', 'Разбери оставшиеся вещи, чтобы отправить груз домой и продолжить выезд.'));
       if (screen.bank < nextPrice) summary.append(element('p', '', 'Банка не хватает на старт следующего гаража.'));
     }
   }

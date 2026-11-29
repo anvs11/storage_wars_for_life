@@ -6,7 +6,7 @@ import type { Stage4State } from './stage4-engine';
 import { applyCommand as applyBase, getView as baseView, newGame as newBase } from './stage4-engine';
 import { migrateLot, migrateReceipt, migratedEconomy, rubleEconomy, toRubles } from './stage5-economy';
 import type { GarageItemView, ListingView, MarketOffer, Room, Stage5Command, Stage5View, SaleView, SellerReview } from './stage5-contract';
-import { stage14Economy, stage13Economy, stage12Economy, firstAuctionEconomy, stage6Economy } from './stage6-auctions';
+import { stage15Economy, stage14Economy, stage13Economy, stage12Economy, firstAuctionEconomy, stage6Economy } from './stage6-auctions';
 import { marketOffers, newMarketOffer, reviewFor, updateMarketOffer } from './market-dialogue';
 import { prologueFrames } from './stage5-contract';
 import { describeVehicle, hasBonusAuction, requiresLongBed, transportOffers } from './transport';
@@ -33,7 +33,7 @@ export interface Stage5State {
   readonly opening: typeof prologueFrames[number] | null;
   readonly room: Room | null;
   readonly legacyLot: boolean;
-  readonly lotEdition: 5 | 6 | 7 | 12 | 13 | 14;
+  readonly lotEdition: 5 | 6 | 7 | 12 | 13 | 14 | 15;
   readonly legacyExcess?: number;
   readonly capacityUpgrades: readonly ('garage' | 'car' | 'shelves')[];
   readonly transport?: TransportState;
@@ -148,7 +148,7 @@ export function vehicleFor(state: TransportProfile) {
 }
 export const economyFor = (state: Pick<Stage5State, 'legacyLot' | 'lotEdition'>) =>
   state.legacyLot ? migratedEconomy : state.lotEdition === 5 ? rubleEconomy
-    : state.lotEdition === 14 ? stage14Economy : state.lotEdition === 13 ? stage13Economy : state.lotEdition === 12 ? stage12Economy : state.lotEdition === 7 ? firstAuctionEconomy : stage6Economy;
+    : state.lotEdition === 15 ? stage15Economy : state.lotEdition === 14 ? stage14Economy : state.lotEdition === 13 ? stage13Economy : state.lotEdition === 12 ? stage12Economy : state.lotEdition === 7 ? firstAuctionEconomy : stage6Economy;
 const occupied = (items: readonly GarageItemView[]): number => items.reduce((sum, item) => sum + item.size, 0);
 
 export function updateStage5(state: Stage5State, patch: Partial<Omit<Stage5State, 'base'>>, bank = state.base.game.bank, status = state.base.game.status): Stage5State {
@@ -157,17 +157,19 @@ export function updateStage5(state: Stage5State, patch: Partial<Omit<Stage5State
   return { ...state, ...patch, base };
 }
 
-export function findSize(find: LotFind): GarageItemView['size'] {
+export function findSize(find: LotFind, legacy = false): GarageItemView['size'] {
   if ('size' in find && (find.size === 1 || find.size === 2)) return find.size;
   const large = /велосипед|сундук|напольный/i.test(find.name);
-  return large ? 4 : /колонка|швейная|проигрыватель/i.test(find.name) ? 2 : 1;
+  if (legacy) return large ? 4 : /колонка|швейная|проигрыватель/i.test(find.name) ? 2 : 1;
+  if (/велосипед|напольный светильник/i.test(find.name)) return 3;
+  return /сундук|акустическая колонка|швейная|проигрыватель/i.test(find.name) ? 2 : 1;
 }
 
-function findInGarage(find: LotFind, lotNumber: number | null): OwnedItem {
-  const size = findSize(find);
+function findInGarage(find: LotFind, lotNumber: number | null, legacy = false): OwnedItem {
+  const size = findSize(find, legacy);
   return {
     id: find.id, name: find.name, value: find.salePrice, lotNumber, size,
-    position: 'storage' in find && find.storage === 'jewelryBox' ? 'jewelryBox' : size === 4 ? 'floor' : 'shelf', condition: find.condition, clue: find.hint.text,
+    position: 'storage' in find && find.storage === 'jewelryBox' ? 'jewelryBox' : size >= 3 ? 'floor' : 'shelf', condition: find.condition, clue: find.hint.text,
     estimate: find.hint.estimatedSalePrice ?? { min: find.salePrice, max: find.salePrice },
   };
 }
@@ -195,10 +197,10 @@ export function houseLimit(state: Stage5State) {
   return houseCapacity[houseLevel(state.house, state.workshop, 'assets' in game && game.assets.includes('home'))];
 }
 
-export function projectedExcess(state: Stage5State) {
+export function projectedExcess(state: Stage5State, legacy = false) {
   const game = state.base.game;
   const selected = game.phase === 'reveal' || game.phase === 'baggageInventory'
-    ? openCargoItems(game).filter(item => state.cargo.includes(item.id)) : [];
+    ? openCargoItems(game, legacy).filter(item => state.cargo.includes(item.id)) : [];
   return Math.max(0, storageUsage([...state.items, ...selected], false, true) - houseLimit(state));
 }
 
@@ -234,13 +236,18 @@ function baggageFind(item: RevealedFind): LotFind {
   return { ...item, condition: 'worn', hint: { text: 'Находка из забытого чемодана.', estimatedSalePrice: null } };
 }
 
-export function openCargoItems(game: CargoGame): OwnedItem[] {
+export function openCargoItems(game: CargoGame, legacy = false): OwnedItem[] {
   const contents = game.phase === 'reveal' ? game.lot : game.contents;
   const lotNumber = game.phase === 'reveal' ? game.lotNumber : null;
   const available = [...contents.visibleFinds,
     ...contents.boxes.filter(({ id }) => game.openedBoxIds.includes(id)).flatMap(({ contents: items }) => items)];
-  return available.filter(({ id }) => !game.soldItemIds.includes(id))
-    .map((item) => findInGarage('hint' in item ? item as LotFind : baggageFind(item), lotNumber));
+  const instantSold = game.phase === 'reveal' ? game.instantSoldIds : undefined;
+  return available.filter(({ id }) => !game.soldItemIds.includes(id) && !instantSold?.includes(id))
+    .map((item) => findInGarage('hint' in item ? item as LotFind : baggageFind(item), lotNumber, legacy));
+}
+
+function instantSalePrice(maximum: number): number {
+  return Math.floor(maximum / 2);
 }
 
 function cargoFor(state: Stage5State, game: CargoGame) {
@@ -248,8 +255,10 @@ function cargoFor(state: Stage5State, game: CargoGame) {
   const boxes = contents.boxes.filter(({ id }) => !game.openedBoxIds.includes(id));
   const items = openCargoItems(game);
   const selected = items.filter(({ id }) => state.cargo.includes(id));
+  const instantSold = game.phase === 'reveal' ? game.instantSoldIds : undefined;
   const revenue = [...contents.visibleFinds, ...contents.boxes.flatMap(({ contents: finds }) => finds)]
-    .filter(({ id }) => game.soldItemIds.includes(id)).reduce((sum, item) => sum + item.salePrice, 0);
+    .reduce((sum, item) => sum + (game.soldItemIds.includes(item.id) ? item.salePrice
+      : instantSold?.includes(item.id) ? instantSalePrice('hint' in item ? (item as LotFind).hint.estimatedSalePrice?.max ?? item.salePrice : item.salePrice) : 0), 0);
   const reserved = transportLoad(state, game, selected);
   const used = storageUsage([...state.items, ...selected], false, state.legacyExcess !== undefined);
   const jewelry = storageUsage([...state.items, ...selected], true);
@@ -293,6 +302,22 @@ function handleCargo(state: Stage5State, command: Stage5Command, boxed: readonly
   if (game.phase !== 'reveal' && game.phase !== 'baggageInventory') return null;
   if (game.phase === 'baggageInventory' && !state.baggageArrived) {
     return command.type === 'receiveBaggage' ? updateStage5(state, { baggageArrived: true }) : state;
+  }
+  if (game.phase === 'reveal' && command.type === 'openBox') {
+    const { boxId } = command;
+    if (game.openedBoxIds.includes(boxId) ||
+        (boxId !== game.lot.screenId && !game.lot.boxes.some(box => box.id === boxId))) return state;
+    const opened = { ...game, revision: game.revision + 1, openedBoxIds: [...game.openedBoxIds, boxId] };
+    return { ...state, base: { ...state.base, relationshipOpen: false, game: opened } };
+  }
+  if (game.phase === 'reveal' && command.type === 'instantSale') {
+    const { itemId } = command;
+    if (state.cargo.includes(itemId) || !openCargoItems(game).some(item => item.id === itemId)) return state;
+    const item = [...game.lot.visibleFinds, ...game.lot.boxes.flatMap(box => box.contents)].find(find => find.id === itemId)!;
+    const bank = game.bank + instantSalePrice(item.hint.estimatedSalePrice?.max ?? item.salePrice);
+    if (!Number.isSafeInteger(bank)) return state;
+    const sold = { ...game, bank, revision: game.revision + 1, instantSoldIds: [...(game.instantSoldIds ?? []), itemId] };
+    return { ...state, base: { ...state.base, relationshipOpen: false, game: sold } };
   }
   if (command.type === 'toggleCargo') {
     const cargo = cargoFor(state, game);
@@ -541,6 +566,7 @@ export function applyCommand(state: Stage5State, command: Stage5Command, boxed: 
   if (shipping) return shipping;
   switch (command.type) {
     case 'navigate':
+    case 'instantSale':
     case 'toggleCargo':
     case 'finishCargo':
     case 'discardItem':
@@ -562,7 +588,7 @@ export function applyCommand(state: Stage5State, command: Stage5Command, boxed: 
       return state;
   }
   const edition = command.type === 'enterAuction'
-    ? state.legacyExcess !== undefined ? 14 : game.phase === 'hub' && game.lotNumber === 0 && (game.bank < 3000 || state.transport?.model === 'scooter') && command.tier === 'ordinary' ? 7 : 6
+    ? state.legacyExcess !== undefined ? 15 : game.phase === 'hub' && game.lotNumber === 0 && (game.bank < 3000 || state.transport?.model === 'scooter') && command.tier === 'ordinary' ? 7 : 6
     : state.lotEdition;
   const base = applyBase(state.base, command, command.type === 'enterAuction'
     ? economyFor({ legacyLot: false, lotEdition: edition }) : economyFor(state));
@@ -609,7 +635,7 @@ export function getView(state: Stage5State): Stage5View {
   if (game.phase === 'reveal' || game.phase === 'baggageInventory') {
     const cargo = cargoFor(state, game);
     return {
-      phase: 'cargo', bank, revision, ...(game.phase === 'reveal' && game.lot.layoutSeed !== undefined ? { layoutSeed: game.lot.layoutSeed } : {}), ...(game.phase === 'reveal' && game.lot.screenId ? { screenId: game.lot.screenId } : {}), sceneId: game.phase === 'reveal' ? game.lot.sceneId : 'household', lotNumber: game.lotNumber,
+      phase: 'cargo', bank, revision, ...(game.phase === 'reveal' && game.lot.layoutSeed !== undefined ? { layoutSeed: game.lot.layoutSeed } : {}), ...(game.phase === 'reveal' && game.lot.screenId && !game.openedBoxIds.includes(game.lot.screenId) ? { screenId: game.lot.screenId } : {}), sceneId: game.phase === 'reveal' ? game.lot.sceneId : 'household', lotNumber: game.lotNumber,
       ...(game.phase === 'baggageInventory' ? {
         baggage: true,
         floor: game.assets.includes('home') ? 'parquet' : game.baggageSeed % 2 ? 'stone' : 'boards',
@@ -618,9 +644,10 @@ export function getView(state: Stage5State): Stage5View {
       car: { used: cargo.reserved, limit: cargo.vehicleLimit }, garage: { used: cargo.used, limit: cargo.roomLimit },
       vehicle: vehicleFor(state),
       jewelry: { used: cargo.jewelry, limit: jewelryLimit },
-      boxes: cargo.boxes.map(({ id, name }) => ({ id, name })),
+      boxes: cargo.boxes.filter(box => game.phase !== 'reveal' || box.id !== game.lot.screenId).map(({ id, name }) => ({ id, name })),
       items: cargo.items.map((item) => ({
         ...itemView(item, bank, state.workshop), selected: state.cargo.includes(item.id), blocked: cargo.blocked(item),
+        ...(game.phase === 'reveal' && !state.cargo.includes(item.id) ? { instantPrice: instantSalePrice(item.estimate.max) } : {}),
         ...(isTutorialDelivery(state, game, item) ? { tutorialDelivery: true } as const : {}),
       })),
     };

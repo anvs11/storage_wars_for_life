@@ -14,7 +14,7 @@ export function isOwned(value: unknown): value is OwnedItem {
   if (!isRecord(value)) return false;
   const { id, name, size, condition, position, clue, estimate, lotNumber, value: price } = value;
   return typeof id === 'string' && typeof name === 'string' && typeof clue === 'string' &&
-    (size === 1 || size === 2 || size === 4) && (position === 'floor' || position === 'shelf' || position === 'jewelryBox') &&
+    (size === 1 || size === 2 || size === 3 || size === 4) && (position === 'floor' || position === 'shelf' || position === 'jewelryBox') &&
     (condition === 'good' || condition === 'worn' || condition === 'damaged') &&
     isRecord(estimate) && isMoney(estimate.min) && isMoney(estimate.max) && isMoney(price) &&
     estimate.min <= price && price <= estimate.max && (lotNumber === null || isMoney(lotNumber)) &&
@@ -52,7 +52,7 @@ export function isTransport(value: unknown): value is TransportState {
     : exactKeys(value, ['model']);
 }
 
-export function isStage5State(value: unknown, boxed: readonly OwnedItem[] = [], lastAuctionNumber?: number, modern = false): value is Stage5State {
+export function isStage5State(value: unknown, boxed: readonly OwnedItem[] = [], lastAuctionNumber?: number, modern = false, legacySizes = false): value is Stage5State {
   if (!isRecord(value) || !exactKeys(value, [
     'base', 'opening', 'room', 'legacyLot', 'items', 'cargo', 'listings', 'deals', 'lastSale', 'lastDeal', 'job', 'jobIncorrect',
     ...(modern ? ['legacyExcess'] : []), 'lotEdition', 'capacityUpgrades', 'baggageArrived', ...(Object.hasOwn(value, 'reviews') ? ['reviews'] : []),
@@ -66,7 +66,7 @@ export function isStage5State(value: unknown, boxed: readonly OwnedItem[] = [], 
     typeof review.text === 'string' && [1, 2, 3, 4, 5].some(stars => stars === review.stars)))) return false;
   const { base, opening, room, legacyLot, items, cargo, listings, deals, lastSale, lastDeal, job, jobIncorrect,
     lotEdition, capacityUpgrades, baggageArrived, transport } = value;
-  if (typeof legacyLot !== 'boolean' || (lotEdition !== 5 && lotEdition !== 6 && lotEdition !== 7 && !(modern && (lotEdition === 12 || lotEdition === 13 || lotEdition === 14))) ||
+  if (typeof legacyLot !== 'boolean' || (lotEdition !== 5 && lotEdition !== 6 && lotEdition !== 7 && !(modern && (lotEdition === 12 || lotEdition === 13 || lotEdition === 14 || lotEdition === 15))) ||
       typeof baggageArrived !== 'boolean' || !areIds(capacityUpgrades, ['garage', 'car', 'shelves']) ||
       (transport !== undefined && !isTransport(transport)) ||
       !isStage4State(base, economyFor({ legacyLot, lotEdition }), true)) return false;
@@ -107,7 +107,7 @@ export function isStage5State(value: unknown, boxed: readonly OwnedItem[] = [], 
   }
   if (!isMoney(job) || job > jobStations.length || typeof jobIncorrect !== 'boolean' ||
       (game.phase !== 'recovery' && (job !== 0 || jobIncorrect))) return false;
-  const available = game.phase === 'reveal' || game.phase === 'baggageInventory' && baggageArrived ? openCargoItems(game) : [];
+  const available = game.phase === 'reveal' || game.phase === 'baggageInventory' && baggageArrived ? openCargoItems(game, legacySizes) : [];
   if (!areIds(cargo, available.map(({ id }) => id))) return false;
   const selected = available.filter(({ id }) => cargo.includes(id));
   const stored = [...items, ...selected];
@@ -119,7 +119,7 @@ export function isStage5State(value: unknown, boxed: readonly OwnedItem[] = [], 
   const checked = value as unknown as Stage5State;
   const fits = modern
     ? isMoney(value.legacyExcess) && value.legacyExcess <= Math.max(0, legacyLimit - houseLimit(checked))
-      && projectedExcess(checked) === value.legacyExcess
+      && projectedExcess(checked, legacySizes) === value.legacyExcess
     : storageUsage(stored, false) <= legacyLimit;
   return shippable && fits && storageUsage(stored, true) <= jewelryLimit;
 }

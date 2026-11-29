@@ -46,7 +46,7 @@ export type Stage2State<Scene extends string = Stage2Scene> = Profile & (
           readonly leaderId: string;
           readonly lastPlayerBid: number;
         }
-      | (InventoryProgress & { readonly phase: 'reveal'; readonly purchasePrice: number })
+      | (InventoryProgress & { readonly phase: 'reveal'; readonly purchasePrice: number; readonly instantSoldIds?: readonly ItemId[] })
       | (InventoryProgress & { readonly phase: 'result'; readonly receipt: SoldReceipt | PassedReceipt })
     ))
 );
@@ -208,6 +208,7 @@ export function getView<Scene extends string>(
     return { id, name, hint: inspected ? hint : null, canInspect: auctionOpen && !inspected };
   });
   for (const { id, name } of state.lot.boxes) {
+    if (id === state.lot.screenId) continue;
     visibleItems.push({ id, name, hint: null, canInspect: false });
   }
   const base = { revision, bank, visibleItems, lotNumber: state.lotNumber, sceneId: state.lot.sceneId, ...(state.lot.layoutSeed !== undefined ? { layoutSeed: state.lot.layoutSeed } : {}), ...(state.lot.screenId ? { screenId: state.lot.screenId } : {}) };

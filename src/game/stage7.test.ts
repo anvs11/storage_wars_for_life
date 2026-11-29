@@ -523,12 +523,12 @@ it('завершает три выезда при возвращении и от
 it('сохраняет купленный лот и тратит утро после подтверждения частичного вывоза', () => {
   const bought = play(funded(3350), auctions, enter, { type: 'bid' }, { type: 'bid' });
   const selected = reload(play(bought, { type: 'openBox', boxId: 'box' }, { type: 'toggleCargo', itemId: 'bicycle' }));
-  expect(getView(selected)).toMatchObject({ screen: { phase: 'cargo', bank: 350, car: { used: 4 } }, calendar: { period: 'morning' } });
+  expect(getView(selected)).toMatchObject({ screen: { phase: 'cargo', bank: 350, car: { used: 3 } }, calendar: { period: 'morning' } });
   expect(send(selected, { type: 'finishCargo', leaveRemaining: false })).toBe(selected);
   const delivered = reload(play(selected, { type: 'finishCargo', leaveRemaining: true }));
   expect(getView(delivered)).toMatchObject({
     screen: { phase: 'garage', bank: 350, items: expect.arrayContaining([{ id: 'owned-1-bicycle', name: 'Велосипед',
-      size: 4, position: 'floor', condition: 'worn', clue: expect.any(String), estimate: expect.any(Object) }]) },
+      size: 3, position: 'floor', condition: 'worn', clue: expect.any(String), estimate: expect.any(Object) }]) },
     calendar: { period: 'afternoon', remainingOutings: 2 },
   });
   expect(delivered.base.items.some(({ id }) => id === 'owned-1-tool')).toBe(false);
@@ -683,7 +683,7 @@ it('переносит незавершённые торги v5 в утро и �
   expect(load(storage)).toEqual({ kind: 'loaded', state: migrated });
   const expectedRevision = revision(migrated);
   expect(applySavedCommand(storage, migrated, { type: 'pass', expectedRevision }).kind).toBe('saved');
-  expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(11);
+  expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(12);
   expect(JSON.parse(storage.getItem(BACKUP_KEY)!).version).toBe(5);
   storage.setItem(SAVE_KEY, JSON.stringify({ version: 6, state: { ...bidding, calendar: { day: 1, period: 'evening' } } }));
   expect(load(storage)).toMatchObject({ kind: 'recovered', state: migrated });
@@ -849,8 +849,8 @@ it('соблюдает объём коробки и гаража и сохран
   const bike = garage.base.items.find(({ id }) => id === 'owned-1-bicycle')!;
   const packed = reload(play(garage, pack(bike.id)));
   expect(packed.flea.items).toEqual([bike]);
-  expect(getView(packed).flea.used).toBe(4);
-  expect(getView(play(packed, pack('home-kettle'))).flea.used).toBe(5);
+  expect(getView(packed).flea.used).toBe(3);
+  expect(getView(play(packed, pack('home-kettle'))).flea.used).toBe(4);
   const extra = Array.from({ length: 5 }, (_, index) => ({ ...packed.base.items[0]!, id: `extra-${index}` }));
   const full = reload({ ...packed, base: { ...packed.base, items: [...packed.base.items, ...extra] } });
   const unpack = { type: 'unpackFlea', itemId: bike.id } as const;
@@ -1045,7 +1045,7 @@ it('разделяет ширму и две коробки и сохраняет
       game: { ...game, offerSeeds: { ...game.offerSeeds, antique: seed } } } } };
     const auction = play(home, auctions, { type: 'enterAuction', tier: 'antique' });
     const current = auction.base.base.game;
-    if (current.phase === 'inspection' && current.lot.screenId && current.lot.boxes.length === 2) snapshot = auction;
+    if (current.phase === 'inspection' && current.lot.screenId && current.lot.boxes.filter(box => box.id !== current.lot.screenId).length === 2) snapshot = auction;
   }
   if (!snapshot) throw Error('Нет тестового лота');
   let current = snapshot;
@@ -1133,7 +1133,7 @@ it('при полном гараже доставляет велосипед и 
   const delivered = reload(play(chosen, { type: 'finishCargo', leaveRemaining: true }));
   expect(getView(delivered).screen).toMatchObject({ garage: { used: 8, limit: 8 } });
   const bike = delivered.base.items.find(item => item.name === 'Велосипед')!;
-  expect(bike.size).toBe(4);
+  expect(bike.size).toBe(3);
   const boxed = reload(play(delivered, pack(bike.id)));
   expect(getView(boxed).screen).toMatchObject({ garage: { used: 8 } });
   expect(getView(reload(play(boxed, { type: 'unpackFlea', itemId: bike.id }))).screen).toMatchObject({ garage: { used: 8 } });
@@ -1177,7 +1177,7 @@ it('в библиотеке 135 разных сцен с тремя ответа
   expect(new Set([...sceneById.values()].map(s => s.line)).size).toBe(135);
 });
 
-it('поднимает v9 без задних поздравлений и хранит его копию при записи v11', () => {
+it('поднимает v9 без задних поздравлений и хранит его копию при записи v12', () => {
   const current = reload(funded(5000, 18));
   const store = memory();
   const old = JSON.stringify({ version: 9, state: current });
@@ -1188,7 +1188,7 @@ it('поднимает v9 без задних поздравлений и хра
   expect(getView(migrated.state).phone.houseVisit).toBeUndefined();
   expect(save(store, migrated.state).ok).toBe(true);
   expect(store.getItem(SAVE_KEY + '.before-v10')).toBe(old);
-  expect(JSON.parse(store.getItem(SAVE_KEY)!).version).toBe(11);
+  expect(JSON.parse(store.getItem(SAVE_KEY)!).version).toBe(12);
 });
 
 it('возвращает во двор до ставки и после принятой ставки с тем же банком и следующим номером лота', () => {
@@ -1349,7 +1349,95 @@ it('продолжает открытый гараж версии 13 и оста
   if (restored.kind !== 'loaded') throw new Error(restored.kind);
   expect(restored.state.base.base.game).toEqual(old.base.base.game);
   const next = play(restored.state, pass, homeFromLot, auctions, enter);
-  expect(next.base.lotEdition).toBe(14);
+  expect(next.base.lotEdition).toBe(15);
   expect(save(storage, next).ok).toBe(true);
   expect(storage.getItem(SAVE_KEY + '.before-v11')).toBe(raw);
+});
+
+it('продаёт находки сразу за половину верхней оценки и учитывает выручку в квитанции', () => {
+  let bought = buy(play(reload(funded(200000)), auctions));
+  const initial = getView(bought).screen;
+  if (initial.phase !== 'cargo') throw Error(initial.phase);
+  const hidden = bought.base.base.game;
+  if (hidden.phase !== 'reveal') throw Error(hidden.phase);
+  const toolId = hidden.lot.boxes[0]!.contents[0]!.id;
+  expect(send(bought, { type: 'instantSale', itemId: toolId })).toBe(bought);
+  bought = play(bought, { type: 'openBox', boxId: hidden.lot.boxes[0]!.id });
+  const cargo = getView(bought).screen;
+  if (cargo.phase !== 'cargo') throw Error(cargo.phase);
+  let revenue = 0;
+  for (const item of cargo.items) {
+    const command = { type: 'instantSale', itemId: item.id, expectedRevision: revision(bought) } as const;
+    const payout = Math.floor(item.estimate.max / 2);
+    expect(item.instantPrice).toBe(payout);
+    const loaded = play(bought, { type: 'toggleCargo', itemId: item.id });
+    expect(send(loaded, command)).toBe(loaded);
+    bought = reload(play(bought, command));
+    expect(applyCommand(bought, command)).toBe(bought);
+    expect(send(bought, command)).toBe(bought);
+    revenue += payout;
+    expect(getView(bought).screen).toMatchObject({ bank: initial.bank + revenue, revenue });
+  }
+  expect(getView(bought).screen).toMatchObject({ items: [] });
+  const done = reload(play(bought, { type: 'finishCargo', leaveRemaining: false }));
+  expect(done.base.lastDeal?.receipt).toMatchObject({ revenue, profit: revenue - initial.purchasePrice });
+});
+
+it.each([0, 1])('ширма с %i находками выглядит одинаково до удаления и открывается один раз', (count) => {
+  const original = play(reload(funded(600000, 40)), auctions);
+  const game = original.base.base.game;
+  if (game.phase !== 'hub') throw Error(game.phase);
+  let state: Stage7State | undefined;
+  for (let seed = 1; seed < 200 && !state; seed++) {
+    const seeded = { ...original, base: { ...original.base, base: { ...original.base.base,
+      game: { ...game, offerSeeds: { ...game.offerSeeds, selected: seed } } } } };
+    const candidate = play(seeded, { type: 'enterAuction', tier: 'selected' });
+    const lot = candidate.base.base.game;
+    if (lot.phase === 'inspection' && lot.lot.screenId &&
+        lot.lot.boxes.find(box => box.id === lot.lot.screenId)?.contents.length === count) state = candidate;
+  }
+  if (!state) throw Error('Не найден лот с ширмой');
+  const inspection = getView(state).screen;
+  if (inspection.phase !== 'inspection') throw Error(inspection.phase);
+  const screenId = inspection.screenId!;
+  expect(inspection.visibleItems.some(item => item.id.startsWith(screenId))).toBe(false);
+  for (let turn = 0; turn < 1000 && state.base.base.game.phase === 'inspection'; turn++) {
+    state = play(state, { type: getView(state).auction?.leader === 'player' ? 'auctionTick' : 'bid' });
+  }
+  const bought = getView(state).screen;
+  if (bought.phase !== 'cargo') throw Error(bought.phase);
+  expect(bought.items.some(item => item.id.startsWith(screenId))).toBe(false);
+  const move = { type: 'openBox', boxId: screenId } as const;
+  const opened = reload(play(state, move));
+  const after = getView(opened).screen;
+  if (after.phase !== 'cargo') throw Error(after.phase);
+  expect(after.screenId).toBeUndefined();
+  expect(after.items.filter(item => item.id.startsWith(screenId))).toHaveLength(count);
+  expect(after.bank).toBe(bought.bank);
+  expect(send(opened, move)).toBe(opened);
+});
+
+it('доставляет разобранный груз и продолжает серию в том же выезде', () => {
+  const bought = buy(play(reload(funded(200000)), auctions));
+  const loaded = play(bought, { type: 'openBox', boxId: 'box' },
+    { type: 'toggleCargo', itemId: 'bicycle' }, { type: 'instantSale', itemId: 'tool' });
+  expect(getView(loaded).tour?.possible).toBe(true);
+  const next = reload(play(loaded, { type: 'nextGarageOnTour' }));
+  expect(next.calendar.period).toBe('morning');
+  expect(getView(next).tour?.stop).toBe(2);
+  expect(next.base.cargo).toEqual([]);
+  expect(next.base.items.some(item => item.name === 'Велосипед' && item.size === 3)).toBe(true);
+});
+
+it('уменьшает размер уже доставленной вещи в сохранении v11', () => {
+  const bought = buy(play(reload(funded(200000)), auctions));
+  const delivered = play(bought, { type: 'toggleCargo', itemId: 'bicycle' },
+    { type: 'finishCargo', leaveRemaining: true });
+  const items = delivered.base.items.map(item => item.name === 'Велосипед' ? { ...item, size: 4 } : item);
+  const storage = memory();
+  storage.setItem(SAVE_KEY, JSON.stringify({ version: 11, state: { ...delivered, base: { ...delivered.base, items } } }));
+  const restored = load(storage);
+  if (restored.kind !== 'loaded') throw Error(restored.kind);
+  expect(restored.state.base.items.find(item => item.name === 'Велосипед')?.size).toBe(3);
+  expect(restored.state.base.base.game.bank).toBe(delivered.base.base.game.bank);
 });

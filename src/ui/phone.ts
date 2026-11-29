@@ -1,3 +1,4 @@
+import neighborImage from './assets/relationship-neighbor.jpg';
 import { personalCars } from '../game/personal-cars';
 import riverside from './assets/visit-riverside.webp';
 import { contactStatus } from '../game/phone';
@@ -9,8 +10,8 @@ import { actionButton, element, rubles } from './dom';
 import './phone.css';
 import { sellerIdentity, sellerProfile } from './seller-profile';
 
-type App = 'home' | 'chat' | 'calls' | 'meetings' | 'contacts' | 'profile';
-const names: Record<App, string> = { home: 'Телефон', chat: 'Личные сообщения', calls: 'Звонки', meetings: 'Встречи', contacts: 'Контакты', profile: 'Профиль' };
+type App = 'home' | 'chat' | 'calls' | 'conversation' | 'meetings' | 'contacts' | 'profile';
+const names: Record<App, string> = { home: 'Телефон', chat: 'Личные сообщения', calls: 'Звонки', conversation: 'Разговор', meetings: 'Встречи', contacts: 'Контакты', profile: 'Профиль' };
 const playerLines: Partial<Record<PhoneChoice, string>> = {
   reply: 'Спасибо, что спросила. Расскажу, когда увидимся.', text: 'Привет! Как твой день?',
   call: 'Есть минутка поговорить?', answer: 'Привет, теперь могу говорить.',
@@ -27,6 +28,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
   let pendingSale = false;
   let previousCount: number | undefined;
   let leaving = false;
+  let callLine = '';
   const localClock = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   function refreshClock() {
     const text = localClock.format(new Date());
@@ -70,7 +72,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
     title.tabIndex = -1;
     title.dataset.phoneKey = 'title';
     const header = element('header', 'game-phone__header');
-    if (app !== 'home') header.append(button('Назад', 'back', () => open('home')));
+    if (app !== 'home') header.append(button('Назад', 'back', () => open(app === 'conversation' ? 'calls' : 'home')));
     header.append(title, button('Закрыть', 'close', () => dialog.close()));
     const status = element('p', 'game-phone__status');
     const clock = element('time', '', calendar.time);
@@ -92,6 +94,20 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
         element('p', '', `Рейтинг продавца · ${phone.sellerRating ? phone.sellerRating + ' ★' : 'без оценок'}`),
         element('p', '', `Банк · ${rubles(screen.bank)}`));
       stack.append(sellerProfile(view.sellerReviews), summary);
+      if (phone.canMutual) {
+        note('«Мне кажется, между нами что-то есть. У тебя тоже?»');
+        stack.append(send('Да, это взаимно', 'mutual', true, undefined, true));
+      }
+      if (phone.canCommit) {
+        note('«Мне хорошо с тобой. Хочешь, чтобы мы были вместе?»');
+        stack.append(send('Да, хочу быть вместе', 'commit', true, undefined, true));
+      }
+      if (phone.canFriendship) {
+        const relationship = element('details', 'game-phone__relationship');
+        relationship.append(element('summary', '', 'Обсудить отношения'),
+          send('Предложить остаться друзьями', 'friendship'));
+        stack.append(relationship);
+      }
     }
     if (app === 'home') {
       const identity = button('', 'profile-header', () => open('profile'));
@@ -99,10 +115,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
       stack.append(identity);
       if (phone.houseVisit) {
         if (phone.houseVisit === 'ring' || phone.houseVisit === 'later') stack.append(send(phone.houseVisit === 'ring' ? 'Соседка звонит по поводу переезда' : 'Перезвонить насчёт новоселья', 'pickUpHouse'));
-        if (phone.houseVisit === 'talk') {
-          note('Поздравляю с переездом! Покажешь, как устроился?');
-          stack.append(send('Заходи сегодня на новоселье', 'inviteHome'), send('Пока хочу обжиться один', 'declineHome'), send('Можно я перезвоню?', 'laterHome'));
-        }
+        if (phone.houseVisit === 'talk') stack.append(button('Продолжить разговор о новоселье', 'resume-house', () => { callLine = ''; open('conversation'); }));
         if (phone.houseVisit === 'invited') stack.append(send('Встретить соседку дома', 'visitHome', screen.phase === 'home'));
         if (phone.houseVisit === 'missed') note('Соседка: «Вчера я ждала приглашения зайти. В следующий раз напиши, если планы поменяются».');
         if (phone.houseVisit === 'visited') note('Соседка: «Спасибо за новоселье. Теперь, когда ты пишешь из дома, я представляю, где ты сидишь».');
@@ -135,7 +148,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
       stack.append(apps);
     }
     for (const c of phone.conversations) {
-      if (app !== (c.channel === 'neighbor' ? 'chat' : 'contacts')) continue;
+      if (app !== 'contacts' || c.channel === 'neighbor') continue;
       const speaker = { neighbor: 'Соседка', antique: 'Антиквар', tools: 'Мастер по технике', premium: 'Лера' }[c.channel];
       stack.append(element('strong', '', speaker));
       if (c.previous) note('Вы: ' + c.previous);
@@ -171,12 +184,29 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
       } else {
         const history = element('div', 'game-phone__chat');
         history.setAttribute('aria-label', 'Переписка с соседкой');
-        for (const message of phone.messages.slice(-12)) {
-          const player = message.choice ? playerLines[message.choice] : undefined;
-          if (player) history.append(element('p', 'game-phone__bubble game-phone__bubble--me', player));
-          history.append(element('p', 'game-phone__bubble', message.text));
+        const bubble = (text: string, outgoing = false) =>
+          history.append(element('p', outgoing ? 'game-phone__bubble game-phone__bubble--me' : 'game-phone__bubble', text));
+        const exchanges = phone.messages.filter(message => message.choice !== 'call' && message.choice !== 'answer')
+          .map(message => ({
+            day: message.day, revision: message.id, incoming: message.text,
+            answer: message.choice ? playerLines[message.choice] : undefined, prompt: undefined,
+          }));
+        const timeline = [...exchanges, ...phone.neighborHistory.map(reply => ({ ...reply, incoming: reply.reaction }))];
+        timeline.sort((a, b) => a.day - b.day || a.revision - b.revision);
+        for (const entry of timeline.slice(-20)) {
+          if (entry.prompt) bubble(entry.prompt);
+          if (entry.answer) bubble(entry.answer, true);
+          if (entry.incoming) bubble(entry.incoming);
         }
-        if (history.childElementCount) stack.append(history);
+        const conversation = phone.conversations.find(c => c.channel === 'neighbor');
+        const scene = conversation?.scene;
+        if (scene) {
+          bubble([conversation.context, scene.line].filter(Boolean).join(' '));
+          const replies = element('div', 'game-phone__stack');
+          scene.answers.forEach((answer, target) => replies.append(button(answer, scene.id + target, () =>
+            dispatch({ type: 'phone', choice: 'sceneReply', sceneId: scene.id, channel: 'neighbor', target, expectedRevision: revision }))));
+          stack.append(history, replies);
+        } else if (history.childElementCount) stack.append(history);
         else note('Здесь будут ваши сообщения.');
         const latest = phone.messages.at(-1);
         if (phone.unread) stack.append(send('Отметить прочитанным', 'read', true, latest?.id));
@@ -186,16 +216,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
           note('Ты пропустил договорённость. Можно объясниться.');
           stack.append(send('Извиниться', 'apologize', true, undefined, true));
         }
-        if (phone.canMutual) {
-          note('«Мне кажется, между нами что-то есть. У тебя тоже?»');
-          stack.append(send('Да, это взаимно', 'mutual', true, undefined, true));
-          stack.append(button('Продолжить как друзья', 'stay', () => open('meetings')));
-        }
-        if (phone.canCommit) {
-          note('«Мне хорошо с тобой. Хочешь, чтобы мы были вместе?»');
-          stack.append(send('Да, хочу быть вместе', 'commit', true, undefined, true));
-        }
-        if (phone.canFriendship) stack.append(send('Предложить остаться друзьями', 'friendship'));
+        if (phone.canMutual || phone.canCommit) stack.append(button('Обсудить отношения', 'relationship', () => open('profile')));
       }
     }
     if (app === 'calls') {
@@ -215,6 +236,23 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
         note(phone.known ? 'Пропущенных звонков нет.' : 'Познакомься с соседкой, чтобы ей позвонить.');
         stack.append(send('Позвонить соседке', 'call', phone.canCall, undefined, true));
         if (phone.canBook && phone.canDrive) stack.append(send('Позвонить и предложить поездку к реке', 'bookDrive'));
+      }
+    }
+    if (app === 'conversation') {
+      const houseCall = phone.houseVisit === 'talk' && !callLine;
+      const caller = element('div', 'game-phone__live-call');
+      const portrait = element('img', '');
+      portrait.src = neighborImage;
+      portrait.alt = '';
+      caller.append(portrait, element('strong', '', 'Соседка'), element('p', '', houseCall
+        ? 'Поздравляю с переездом! Покажешь, как устроился?' : callLine));
+      stack.append(caller);
+      if (houseCall) {
+        stack.append(send('Заходи сегодня на новоселье', 'inviteHome', true, undefined, true),
+          send('Пока хочу обжиться один', 'declineHome'), send('Можно я перезвоню?', 'laterHome'));
+      } else {
+        if (phone.canBook) stack.append(send('Договориться о прогулке', 'bookWalk', true, undefined, true));
+        stack.append(button('Завершить звонок', 'hang-up', () => open('calls'), !phone.canBook));
       }
     }
     if (app === 'meetings') {
@@ -290,6 +328,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
   });
   return {
     update(next: Stage7View) {
+      const previous = view;
       view = next;
       const count = Number(view.phone.houseVisit === 'ring') + view.marketUnread + view.phone.unread + Number(Boolean(view.phone.call && !view.phone.call.hidden));
       const newNotification = previousCount !== undefined && count > previousCount;
@@ -301,6 +340,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
       const onYard = view.screen.phase === 'home';
       const trigger = actionButton(onYard ? '' : 'Телефон', 'game-phone-trigger', () => {
         app = 'home';
+        callLine = '';
         render();
         dialog.showModal();
         dialog.querySelector<HTMLElement>('[data-phone-key="close"]')?.focus();
@@ -323,8 +363,20 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
         const active = (document.activeElement as HTMLElement)?.dataset.phoneKey;
         error = '';
         pendingSale = false;
-        if (active === 'call' || active === 'answer' || active === 'declineCall') app = 'chat';
-        render(active ?? 'title');
+        const last = view.phone.messages.at(-1);
+        if (last && (last.choice === 'call' || last.choice === 'answer') && last.id !== previous?.phone.messages.at(-1)?.id) {
+          callLine = last.text;
+          app = 'conversation';
+          render('title');
+        } else if (view.phone.houseVisit === 'talk' && previous?.phone.houseVisit !== 'talk') {
+          callLine = '';
+          app = 'conversation';
+          render('title');
+        } else if (app === 'conversation' && previous?.phone.houseVisit === 'talk' && view.phone.houseVisit !== 'talk') {
+          open('home');
+        } else if (app === 'conversation' && active === 'bookWalk' && view.phone.meeting) {
+          open('meetings');
+        } else render(active ?? 'title');
       }
     },
     error(message: string) {

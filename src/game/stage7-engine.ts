@@ -372,7 +372,9 @@ function tourOffer(state: Stage7State) {
       state.lastAuctionNumber !== undefined || !outingAvailable(state.calendar.period)) return undefined;
   const stop = state.tourStop ?? 1;
   const nextPrice = economyFor(state.base).openingBid(game.tier, game.offerSeeds[game.tier], game.lotNumber + 1);
-  const possible = stop < 3 && game.bank >= nextPrice && !state.base.cargo.length &&
+  const loaded = state.base.cargo.length > 0;
+  const canDeliver = !loaded || (game.phase === 'reveal' && finishCargo(state.base, false, state.flea.items) !== null);
+  const possible = stop < 3 && game.bank >= nextPrice && canDeliver &&
     (game.phase === 'result' || game.phase === 'reveal' || game.phase === 'inspection' && !state.round);
   return { stop, nextPrice, possible };
 }
@@ -382,8 +384,10 @@ function nextGarageOnTour(state: Stage7State): Stage7State {
   if (!tourOffer(state)?.possible || !('tier' in game)) return state;
   let closed = state;
   if (game.phase === 'inspection') closed = reduce(state, { type: 'pass', expectedRevision: game.revision });
-  const parked = reduce(closed, { type: game.phase === 'reveal' ? 'parkLot' : 'nextLot',
-    expectedRevision: closed.base.base.game.revision });
+  const revision = closed.base.base.game.revision;
+  const parked = game.phase === 'reveal' && closed.base.cargo.length
+    ? reduce(closed, { type: 'finishCargo', leaveRemaining: false, expectedRevision: revision })
+    : reduce(closed, { type: game.phase === 'reveal' ? 'parkLot' : 'nextLot', expectedRevision: revision });
   if (parked.base.base.game.phase !== 'hub' || parked === closed) return state;
   const base = applyStage5({ ...parked.base, room: null }, { type: 'enterAuction', tier: game.tier,
     expectedRevision: parked.base.base.game.revision }, state.flea.items);

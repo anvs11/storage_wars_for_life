@@ -32,9 +32,7 @@
   cursor: pointer;
 }
 
-.first-step__dismiss:focus-visible,
-.first-step-target { outline: 2px solid #ffd07b; outline-offset: 3px; }
-.door-scene .first-step-target { outline-offset: -2px; }
+.first-step__dismiss:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .auction-layout > .first-step { margin: 0; }
 .auction-layout:has(.first-step) .garage__hints:has(> .garage__prompt:only-child) { display: none; }
 .sales-help { margin-bottom: 12px; }

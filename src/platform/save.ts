@@ -53,18 +53,20 @@ export function areIds(value: unknown, allowed: readonly string[]): value is rea
     value.every((id) => typeof id === 'string' && allowed.includes(id));
 }
 
-export function getSavedInventory(state: Record<string, unknown>, contents: InventoryContents) {
+export function getSavedInventory(state: Record<string, unknown>, contents: InventoryContents, movableScreenId?: string) {
   const { openedBoxIds, soldItemIds } = state;
-  if (!areIds(openedBoxIds, contents.boxes.map(({ id }) => id))) return null;
+  const boxIds = contents.boxes.map(({ id }) => id);
+  if (movableScreenId && !boxIds.includes(movableScreenId)) boxIds.push(movableScreenId);
+  if (!areIds(openedBoxIds, boxIds)) return null;
   const available = openFinds(contents, openedBoxIds);
   if (!areIds(soldItemIds, available.map(({ id }) => id))) return null;
   const revenue = available.reduce((sum, { id, salePrice }) => soldItemIds.includes(id) ? sum + salePrice : sum, 0);
-  const hasRemaining = openedBoxIds.length < contents.boxes.length || soldItemIds.length < available.length;
-  return { revenue, hasRemaining };
+  const hasRemaining = contents.boxes.some(box => !openedBoxIds.includes(box.id)) || soldItemIds.length < available.length;
+  return { revenue, hasRemaining, unsoldIds: available.filter(item => !soldItemIds.includes(item.id)).map(item => item.id) };
 }
 
 export function isGarageSnapshot(
-  value: Record<string, unknown>, lot: GarageLot<string>, advancePrice?: (price: number) => number, openBidding = false,
+  value: Record<string, unknown>, lot: GarageLot<string>, advancePrice?: (price: number) => number, openBidding = false, cargoMode = false,
 ): boolean {
   const { phase, revision, bank, status, lotNumber, inspectedItemIds, activeOpponentIds } = value;
   if (!isMoney(revision) || !isMoney(bank) || !isMoney(status) || !isMoney(lotNumber) ||
@@ -78,14 +80,20 @@ export function isGarageSnapshot(
       (phase === 'inspection' ? bank >= lot.openingBid : bank < lot.openingBid && inspectedItemIds.length === 0);
   }
 
+  const purchasedInventory = () => {
+    const inventory = getSavedInventory(value, lot, cargoMode ? lot.screenId : undefined);
+    const instant = Object.hasOwn(value, 'instantSoldIds');
+    if (!inventory || (instant && (!cargoMode || !areIds(value.instantSoldIds, inventory.unsoldIds)))) return false;
+    return exactKeys(value, [...inventoryKeys, 'purchasePrice', ...(instant ? ['instantSoldIds'] : [])]) &&
+      (inventory.hasRemaining || cargoMode) && bank >= inventory.revenue;
+  };
+
   if (openBidding && phase === 'reveal' && advancePrice && isMoney(value.purchasePrice)) {
     // A player can win at the opening price or one step above an affordable NPC bid.
     const ceiling = advancePrice(Math.max(lot.openingBid, ...lot.opponents.map(opponent => opponent.limit)));
     let price = lot.openingBid;
     while (price < value.purchasePrice && price <= ceiling) price = advancePrice(price);
-    const inventory = getSavedInventory(value, lot);
-    return price === value.purchasePrice && price <= ceiling && activeOpponentIds.length === 0
-      && exactKeys(value, [...inventoryKeys, 'purchasePrice']) && !!inventory?.hasRemaining && bank >= inventory.revenue;
+    return price === value.purchasePrice && price <= ceiling && activeOpponentIds.length === 0 && purchasedInventory();
   }
 
   // Проверяем путь ставок по тем же правилам, которыми он был принят.
@@ -110,12 +118,9 @@ export function isGarageSnapshot(
       matches(value.receipt, { outcome: 'passed', purchasePrice: 0, revenue: 0, profit: 0 });
   }
   if (round.phase !== 'reveal' || activeOpponentIds.length !== 0) return false;
+  if (phase === 'reveal') return value.purchasePrice === round.purchasePrice && purchasedInventory();
   const inventory = getSavedInventory(value, lot);
   if (!inventory || bank < inventory.revenue) return false;
-  if (phase === 'reveal') {
-    return exactKeys(value, [...inventoryKeys, 'purchasePrice']) &&
-      inventory.hasRemaining && value.purchasePrice === round.purchasePrice;
-  }
   return phase === 'result' && !inventory.hasRemaining && exactKeys(value, [...inventoryKeys, 'receipt']) &&
     matches(value.receipt, {
       outcome: 'sold', purchasePrice: round.purchasePrice, revenue: inventory.revenue,

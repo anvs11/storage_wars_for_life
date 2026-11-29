@@ -58,12 +58,12 @@ export function isStage3State(value: unknown, economy = legacyEconomy, rubles = 
   if (!isTier(tier)) return false;
   if (lotSeed === null) {
     return tier === 'ordinary' && (rubles
-      ? isGarageSnapshot(garage, migrateLot(createLot(lotNumber)))
+      ? isGarageSnapshot(garage, migrateLot(createLot(lotNumber)), undefined, false, true)
       : isStage2State(garage));
   }
   return isSeed(lotSeed) && status >= auctions[tier].requiredStatus &&
     (phase !== 'recovery' || tier === 'ordinary') &&
-    isGarageSnapshot(garage, economy.lot(tier, lotSeed, lotNumber), economy.advancePrice, economy.openBidding);
+    isGarageSnapshot(garage, economy.lot(tier, lotSeed, lotNumber), economy.advancePrice, economy.openBidding, rubles);
 }
 
 export function decodeStage3Snapshot(value: unknown): Stage3State | null {

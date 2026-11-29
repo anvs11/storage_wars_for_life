@@ -63,8 +63,8 @@ describe('Stage 5', () => {
     const loaded = memory();
     expect(getView(state)).toMatchObject({ phase: 'cargo', bank: 350, purchasePrice: 3000 });
     const bicycle = send(state, { type: 'toggleCargo', itemId: 'bicycle' });
-    expect(getView(bicycle)).toMatchObject({ car: { used: 4, limit: 4 } });
-    expect(send(bicycle, { type: 'toggleCargo', itemId: 'tool' })).toBe(bicycle);
+    expect(getView(bicycle)).toMatchObject({ car: { used: 3, limit: 4 } });
+    expect(getView(send(bicycle, { type: 'toggleCargo', itemId: 'tool' }))).toMatchObject({ car: { used: 4, limit: 4 } });
     const replaced = run(bicycle, { type: 'toggleCargo', itemId: 'bicycle' }, { type: 'toggleCargo', itemId: 'tool' });
     expect(getView(replaced)).toMatchObject({ car: { used: 1 }, garage: { used: 1 } });
     expect(send(bicycle, { type: 'finishCargo', leaveRemaining: false })).toBe(bicycle);
@@ -91,7 +91,7 @@ describe('Stage 5', () => {
   it('проверяет место дома отдельно от места в машине', () => {
     const state = bought();
     const oldItem = send(newGame(64), { type: 'skipStory' }).items[0]!;
-    const full = { ...state, items: Array.from({ length: 5 }, (_, i) => ({ ...oldItem, id: String(i) })) };
+    const full = { ...state, items: Array.from({ length: 6 }, (_, i) => ({ ...oldItem, id: String(i) })) };
     expect(getView(full)).toMatchObject({ phase: 'cargo', car: { used: 0 }, items: [{ id: 'bicycle', blocked: 'В гараже нет места.' }, { id: 'tool', blocked: null }] });
     expect(send(full, { type: 'toggleCargo', itemId: 'bicycle' })).toBe(full);
   });

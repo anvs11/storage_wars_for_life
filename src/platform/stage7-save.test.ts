@@ -103,7 +103,7 @@ it('читает v1–v3 и переводит деньги ровно один 
       calendar: { day: 1, period: 'morning' }, familyDate: null, paidVisit: null, flea: { items: [] } });
     const homeAgain = play(storage, migrated, { type: 'pass' }, { type: 'nextLot' });
     expect(getView(homeAgain)).toMatchObject({ screen: { phase: 'home', bank: 10000 }, calendar: { period: 'afternoon' } });
-    expect(JSON.parse(storage.getItem(SAVE_KEY)!).version, `v${index + 1}`).toBe(11);
+    expect(JSON.parse(storage.getItem(SAVE_KEY)!).version, `v${index + 1}`).toBe(12);
   }
 });
 
@@ -118,7 +118,7 @@ it('сохраняет генератор открытого лота v4 до з
   expect(migrated.base.lotEdition).toBe(5);
   expect(migrated.calendar).toEqual({ day: 1, period: 'morning' });
   const next = play(storage, migrated, { type: 'pass' }, { type: 'nextLot' }, hub, enter);
-  expect(next.base.lotEdition).toBe(14);
+  expect(next.base.lotEdition).toBe(15);
   expect(next.calendar.period).toBe('afternoon');
 });
 

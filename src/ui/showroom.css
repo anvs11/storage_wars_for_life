@@ -38,7 +38,7 @@
 .showroom__price { font-size: 1.25rem; font-weight: 750; color: #ffce79; }
 .showroom__confirm { padding: .75rem; display: grid; gap: .6rem; background: #2c3228; border: 1px solid #8e7753; border-radius: 8px; }
 .showroom__compare summary { cursor: pointer; min-height: 44px; align-content: center; }
-.showroom__model-heading:focus-within { outline-color: var(--amber); }
+.showroom__model-heading:focus-within { outline-color: #fff; }
 @media (max-width: 740px) {
   .showroom { width: calc(100% - 16px); max-height: calc(100dvh - 16px); padding: 10px; }
   .showroom__layout { grid-template-columns: minmax(0, 1fr); gap: .65rem; }

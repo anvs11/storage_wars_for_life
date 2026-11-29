@@ -97,3 +97,16 @@ export const stage14Economy = {
       ? opponents.map(o => ({ ...o, limit: Math.floor(o.limit * 0.8) })) : opponents };
   },
 };
+
+export const stage15Economy = {
+  ...stage14Economy,
+  lot(tier: AuctionTier, seed: number, number: number) {
+    const lot = stage14Economy.lot(tier, seed, number);
+    if (!lot.screenId) return lot;
+    const behind = draw(seed ^ 0x2e7d41af);
+    const contents = behind.value < 0.55
+      ? [galleryFind(tier, `${lot.screenId}-item`, behind.seed)]
+      : [];
+    return { ...lot, boxes: [...lot.boxes, { id: lot.screenId, name: 'Складная ширма', contents }] };
+  },
+};

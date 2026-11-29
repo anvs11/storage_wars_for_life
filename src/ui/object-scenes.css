@@ -88,7 +88,7 @@
   opacity: 0; pointer-events: none;
 }
 .yard-car:focus-visible span, .yard-car:hover span { opacity: 1; }
-.yard-car:focus-visible { outline: 3px solid var(--amber); }
+.yard-car:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .yard-car--personal {
   left: var(--personal-parking, 30%); bottom: var(--personal-ground, var(--parking-ground, 21%));
   width: var(--personal-width, 22%);
@@ -188,7 +188,7 @@
 }
 .garage-placement:is(:hover, :focus-visible, .garage-placement--debug) { z-index: 120; }
 .garage-placement:is(:hover, :focus-visible, .garage-placement--debug) .garage-piece__label { opacity: 1; }
-.garage-placement--debug::after, .garage-placement:focus-visible::after { outline: 2px solid #ffd278; border-radius: 6px; }
+.garage-placement--debug::after { outline: 2px solid #fff; border-radius: 6px; }
 .garage-placement__debug {
   position: absolute; z-index: 110; border: 1px dashed #b3efd3;
   transform: translate(-50%, -100%); color: #f7ffe8; font-size: .61rem; pointer-events: none;
@@ -208,7 +208,7 @@
 .object-dialog { width: min(340px, 90vw); max-height: 85dvh; padding: 0; background: #1c2929; color: #fff6df; border: 1px solid #ab9572; border-radius: 14px; }
 .object-dialog::backdrop { background: #08100dc7; }
 .object-dialog img { width: 80px; justify-self: center; }
-.yard-pin:focus-visible, .garage-piece:focus-visible, .door-scene button:focus-visible { outline: 3px solid #ffd378; outline-offset: -2px; }
+.yard-pin:focus-visible, .garage-piece:focus-visible, .door-scene button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .door-scene .garage__items, .cargo-scene .cargo-objects {
   position: absolute; inset: 0; display: block; padding: 0; margin: 0;
   pointer-events: none;
@@ -271,9 +271,8 @@
   cursor: pointer; text-align: center; border-radius: .4rem;
 }
 .cargo-target__label { color: #fff6df; background: #25241ef0; padding: .25rem; border-radius: .3rem; }
-.cargo-target[data-loaded] { box-shadow: 0 0 0 2px #ffc76b; }
 .cargo-target[data-loaded]::after { content: '✓'; position: absolute; right: 0; top: 0; border-radius: 50%; padding: 0 .35rem; background: #ffc76b; color: #231b12; }
-.cargo-target:focus-visible { outline: 3px solid #ffc76b; outline-offset: 2px; }
+.cargo-target:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .cargo-other { display: flex; flex-wrap: wrap; gap: 8px; }
 .cargo-other .cargo-target__label { font: inherit; background: transparent; }
 .cargo-dialog { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
@@ -406,7 +405,6 @@
 .lot-screen-decor { position:absolute; right:9%; bottom:15%; width:27%; pointer-events:none; filter:drop-shadow(4px 6px 4px #20150988); }
 .auction-bidder__speech:empty { visibility:hidden; }
 .door-scene button:focus-visible:has(img) { outline:0; }
-.door-scene button:focus-visible img { filter:drop-shadow(1px 1px 2px white) drop-shadow(-1px -1px 2px #ffc768); }
 .auction-layout .auctioneer p { font-variant-numeric:tabular-nums; }
 @media(min-width:960px){
   .garage__layout.auction-layout { display:grid; grid-template-columns:minmax(0,1fr); position:relative; }
@@ -456,13 +454,12 @@
   content: ''; position: absolute; bottom: -1%; left: 8%; width: 84%; height: 9%;
   border-radius: 50%; background: radial-gradient(ellipse, #27170caf, transparent 72%); pointer-events: none;
 }
-.door-scene .door-prop button.first-step-target, .garage-piece.garage-placement:focus-visible,
-.garage-piece.garage-placement.first-step-target, .cargo-scene .cargo-target:has(img):focus-visible { outline: none; }
-.garage-placement:focus-visible:not(.garage-placement--debug)::after { outline: none; }
-.garage-placement:is(:hover,:focus-visible,.first-step-target) .garage-placement__visual,
-.door-scene .door-prop button:is(:hover,:focus-visible,.first-step-target) img,
-.cargo-scene .cargo-target:is(:focus-visible,[data-loaded]) img {
-  filter: drop-shadow(1px 0 1px white) drop-shadow(-1px 0 2px #ffbd53) drop-shadow(0 2px 3px #39230f);
+.garage-piece.garage-placement:focus-visible,
+.cargo-scene .cargo-target:has(img):focus-visible { outline: none; }
+.garage-placement:is(:hover,:focus-visible) .garage-placement__visual,
+.door-scene .door-prop button:is(:hover,:focus-visible) img,
+.cargo-scene .cargo-target:focus-visible img {
+  filter: drop-shadow(1px 0 1px white) drop-shadow(-1px 0 1px white) drop-shadow(0 2px 3px #39230f);
 }
 .cargo-scene .cargo-target[data-loaded] { box-shadow: none; }
 .garage-opening {
@@ -500,3 +497,15 @@
   .auction-layout .auction-bidder { width: 9.25rem; }
   .auction-layout .auction-bidder--player { position: absolute; top: .45rem; right: .45rem; }
 }
+
+.cargo-scene .cargo-screen {
+  width: 27%;
+  left: auto;
+  right: 9%;
+  bottom: 15%;
+  z-index: 8;
+}
+.cargo-scene .cargo-screen img { position: static; width: 100%; }
+.cargo-scene .cargo-screen-find { --x: 76%; --y: 23%; --w: 18%; --depth: 6; }
+.cargo-loaded summary { cursor: pointer; min-height: 44px; align-content: center; }
+.cargo-loaded button { display: block; margin-top: .4rem; }

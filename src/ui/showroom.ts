@@ -195,8 +195,10 @@ export function createShowroom(root: HTMLElement, dispatch: Stage7Dispatch) {
     errorMessage = '';
     if (origin?.isConnected) origin.focus();
     else {
+      const model = origin?.dataset.showroomModel;
+      const fromModel = model && root.querySelector<HTMLElement>(`[data-showroom-model="${CSS.escape(model)}"]`);
       const previous = root.querySelector<HTMLElement>(`[data-open-showroom="${origin?.dataset.openShowroom ?? 'work'}"]`);
-      (previous ?? root.querySelector<HTMLElement>('[data-open-showroom]'))?.focus();
+      (fromModel || previous || root.querySelector<HTMLElement>('[data-open-showroom]'))?.focus();
     }
     origin = null;
   });
@@ -211,7 +213,9 @@ export function createShowroom(root: HTMLElement, dispatch: Stage7Dispatch) {
     if (!trigger || !view?.showroom || dialog.open) return;
     const tab = trigger.dataset.openShowroom;
     category = tab === 'personal' || tab === 'trailers' ? tab : 'work';
-    index[category] = Math.max(0, view.showroom[category].findIndex(card => card.active));
+    const cards = view.showroom[category];
+    const requested = cards.findIndex(card => card.target.model === trigger.dataset.showroomModel);
+    index[category] = requested >= 0 ? requested : Math.max(0, cards.findIndex(card => card.active));
     origin = trigger;
     render();
     dialog.showModal();

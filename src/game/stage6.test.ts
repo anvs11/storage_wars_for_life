@@ -43,7 +43,7 @@ it('покупает вместимость один раз, сохраняет 
   const cargo = run(upgraded, { type: 'navigate', room: 'auctions' }, { type: 'enterAuction', tier: 'ordinary' },
     { type: 'bid' }, { type: 'bid' }, { type: 'openBox', boxId: 'box' },
     { type: 'toggleCargo', itemId: 'bicycle' }, { type: 'toggleCargo', itemId: 'tool' });
-  expect(getView(reload(cargo))).toMatchObject({ car: { used: 5, limit: 8 }, garage: { used: 8, limit: 16 } });
+  expect(getView(reload(cargo))).toMatchObject({ car: { used: 4, limit: 8 }, garage: { used: 7, limit: 16 } });
 });
 
 it('учитывает ремонт в прибыли, аннулирует прежний отклик и принимает сделку разово', () => {

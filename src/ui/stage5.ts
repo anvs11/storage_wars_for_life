@@ -78,6 +78,8 @@ export interface FleaControls {
 }
 
 export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5Dispatch, flea?: FleaControls): void {
+  const previous = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+  const previousKey = previous?.dataset.screenFocus;
   function send(action: Action): void {
     dispatch({ ...action, expectedRevision: view.revision });
   }
@@ -154,7 +156,13 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
       : art(scene.image, scene.alt));
 
     placeLotStage(close, view.layoutSeed);
-    if (view.screenId) close.append(screenDecor(view.screenId));
+    if (view.screenId) {
+      const removeScreen = control('Убрать ширму', { type: 'openBox', boxId: view.screenId }, 'remove-screen');
+      removeScreen.className = 'cargo-target cargo-screen';
+      removeScreen.setAttribute('aria-label', 'Убрать ширму');
+      removeScreen.replaceChildren(screenDecor(view.screenId), element('span', 'cargo-target__label', 'Убрать ширму'));
+      finds.append(removeScreen);
+    }
     const baggage = view.baggage;
     function itemPicture(item: GarageItemView): HTMLImageElement | null {
       if (!baggage) return sceneSprite(item.name);
@@ -164,7 +172,15 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
       return picture;
     }
 
+    const loaded = element('details', 'garage__panel cargo-loaded');
+    const loadedCount = view.items.filter(item => item.selected).length;
+    loaded.append(element('summary', '', `В транспорте · ${loadedCount}`));
+    if (previousKey?.startsWith('unload:')) loaded.open = true;
     for (const [index, item] of view.items.entries()) {
+      if (item.selected && !view.baggage) {
+        loaded.append(control(`Выгрузить: ${item.name}`, { type: 'toggleCargo', itemId: item.id }, `unload:${item.id}`));
+        continue;
+      }
       const picture = itemPicture(item);
       const fromBox = item.id.includes('-box-') || view.sceneId === 'tutorial' && index > 0;
       const inScene = view.baggage || (staged && picture !== null);
@@ -192,7 +208,12 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
           : view.baggage ? 'Выбрано для гаража' : 'Место в транспорте занято'));
         if (item.blocked) details.append(element('p', 'hub__reason', item.blocked));
         const actions = element('div', 'garage__controls');
-        actions.append(move, dismiss);
+        actions.append(move);
+        if (item.instantPrice !== undefined) {
+          actions.append(control(`Моментальная продажа · ${rubles(item.instantPrice)}`,
+            { type: 'instantSale', itemId: item.id }, `instant-sale:${item.id}`));
+        }
+        actions.append(dismiss);
         details.append(actions);
         const pack = view.baggage ? packControl(item, true) : null;
         if (pack) details.append(pack);
@@ -207,8 +228,11 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
       pick.append(label);
       if (inScene && !view.baggage) {
         const origin = item.id.match(/-box-(\d+)-item-(\d+)$/);
-        const position = origin ? (Number(origin[1]) - 1) * 2 + Number(origin[2]) - 1 : fromBox ? 0 : index;
+        const visibleSlot = item.id.match(/-visible-(\d+)$/);
+        const position = origin ? (Number(origin[1]) - 1) * 2 + Number(origin[2]) - 1
+          : fromBox ? 0 : visibleSlot ? Number(visibleSlot[1]) - 1 : index;
         placeProp(pick, item.name, position, fromBox, fromBox);
+        if (item.id.endsWith('-decor-screen-item')) pick.classList.add('cargo-screen-find');
       }
       (inScene ? finds : otherFinds).append(pick);
     }
@@ -238,13 +262,17 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
     if (otherFinds.childElementCount) left.append(otherFinds);
     const panel = element('section', 'stage5__stack');
     if (!view.baggage) panel.append(element('p', 'stage5__capacity', capacityLabel(view.vehicle ? vehicleName[view.vehicle.model] : 'Транспорт', view.car)));
+    if (!view.baggage && loadedCount) panel.append(loaded);
     if (view.items.some(item => item.selected && item.tutorialDelivery)) {
       panel.append(element('p', 'hub__detail', 'Для велосипеда оформлен бесплатный вывоз.'));
     }
     panel.append(element('p', 'stage5__capacity', capacityLabel('Гараж дома с учётом выбора', view.garage)));
     if (view.jewelry) panel.append(element('p', 'stage5__capacity', capacityLabel('Шкатулка', view.jewelry)));
     screen.append(dialog);
-    if (view.boxes.length || view.items.some(({ id, selected }) => !selected && !packed(id))) {
+    if (!view.baggage && (view.screenId || view.boxes.length || view.items.some(({ selected }) => !selected))) {
+      panel.append(element('p', 'hub__detail', 'Рассмотри оставшиеся вещи или продай их на месте за половину верхней оценки.'));
+    }
+    if (view.screenId || view.boxes.length || view.items.some(({ id, selected }) => !selected && !packed(id))) {
       const confirm = element('details', 'garage__panel stage5__confirm');
       confirm.append(element('summary', '', 'Оставить остальные вещи'),
         element('p', 'stage5__copy', view.baggage ? 'Невыбранные вещи будут оставлены.' : 'Оставленные вещи и закрытые коробки останутся в купленном гараже.'),
@@ -276,8 +304,6 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
   } else {
     mountRoomContents(screen, view, control, send, packControl);
   }
-  const previous = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
-  const previousKey = previous?.dataset.screenFocus;
   if (view.phase === 'market' && previous?.hasAttribute('data-market-edit') && previousKey) {
     const form = screen.querySelector(`[data-screen-focus="${CSS.escape(previousKey)}"]`);
     const details = form?.closest('details');
@@ -293,11 +319,16 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
     if (overflow) overflow.open = true;
     item?.focus({ preventScroll: true });
   }
-  if (view.phase === 'cargo' && previousKey?.startsWith('cargo:')) {
-    const key = 'pick:' + previousKey.slice(6);
-    const trigger = Array.from(screen.querySelectorAll<HTMLElement>('[data-screen-focus]'))
-      .find(node => node.dataset.screenFocus === key);
-    trigger?.focus({ preventScroll: true });
+  if (view.phase === 'cargo' && previousKey) {
+    const movedId = previousKey.startsWith('cargo:') ? previousKey.slice(6)
+      : previousKey.startsWith('unload:') ? previousKey.slice(7) : null;
+    const exact = movedId && screen.querySelector<HTMLElement>(`[data-screen-focus="${CSS.escape('pick:' + movedId)}"]`);
+    const changed = movedId || previousKey.startsWith('instant-sale:') || previousKey === 'remove-screen';
+    if (changed) {
+      const selector = previousKey === 'remove-screen' && screen.querySelector('.cargo-screen-find')
+        ? '.cargo-screen-find' : '[data-screen-focus^="pick:"], [data-screen-focus^="open:"], .cargo-loaded summary, [data-screen-focus="finish"]';
+      (exact || screen.querySelector<HTMLElement>(selector))?.focus({ preventScroll: true });
+    }
   }
 }
 
@@ -352,8 +383,12 @@ function mountRoomContents(screen: HTMLElement, view: RoomView, button: Control,
       personal.append(element('span', '', 'Личная'));
       yardScene.append(personal);
     } else if (restoring) {
-      const sedan = button('', { type: 'navigate', room: 'car' }, 'yard-restoration');
-      sedan.className = 'yard-car yard-car--restore';
+      const sedan = element('button', 'yard-car yard-car--restore');
+      sedan.type = 'button';
+      sedan.dataset.openShowroom = 'work';
+      sedan.dataset.showroomModel = 'zhiguli';
+      sedan.dataset.screenFocus = 'yard-restoration';
+      sedan.setAttribute('aria-haspopup', 'dialog');
       sedan.classList.toggle('yard-car--photographed', Boolean(rightParked));
       sedan.setAttribute('aria-label', 'Жигули ждут ремонта. Посмотреть стоимость');
       if (!rightParked) sedan.append(vehiclePicture('zhiguli'));
@@ -450,11 +485,12 @@ function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send
       const workshop = element('details', 'stage5__confirm');
       const confirm = button(`Подтвердить ремонт за ${rubles(quote.price)}`, { type: 'repairItem', itemId: item.id }, `repair:${item.id}`, true);
       confirm.disabled = !quote.available;
-      if (view.listings.some(listing => listing.itemId === item.id)) workshop.append(element('p', '', 'После ремонта объявление будет снято вместе с откликами.'));
+
       workshop.style.setProperty('--bench', `url("${garage3}")`);
       workshop.classList.add('repair-station');
-      workshop.append(element('summary', '', `Ремонт · ${rubles(quote.price)}`),
-        element('p', 'hub__detail', `Риск поломки после ремонта · ${breakageChance.good}%. Оценка · ${rubles(quote.estimate.min)}–${rubles(quote.estimate.max)}`), confirm);
+      workshop.append(element('summary', buttonClass, `Ремонт · ${rubles(quote.price)}`));
+      if (view.listings.some(listing => listing.itemId === item.id)) workshop.append(element('p', '', 'После ремонта объявление будет снято вместе с откликами.'));
+      workshop.append(element('p', 'hub__detail', `Риск поломки после ремонта · ${breakageChance.good}%. Оценка · ${rubles(quote.estimate.min)}–${rubles(quote.estimate.max)}`), confirm);
       details.append(workshop);
     }
     if (docked) inspector.replaceChildren(details);
@@ -523,7 +559,8 @@ function renderMarket(screen: HTMLElement, view: RoomView, button: Control, send
     else profileTab.removeAttribute('aria-current');
   }
   selected.addEventListener('click', () => showProfile(false));
-  tabs.append(listingsTab, messagesTab, profileTab);
+  tabs.append(listingsTab, messagesTab, profileTab,
+    button('В гараж', { type: 'navigate', room: 'garage' }, 'garage'));
   screen.append(tabs);
   const help = element('details', 'sales-help');
   const steps = element('ol', '');

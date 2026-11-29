@@ -110,7 +110,7 @@
 
 .stage5__confirm summary:focus-visible,
 .stage5__price:focus-visible {
-  outline: 2px solid var(--amber);
+  outline: 2px solid #fff;
   outline-offset: 2px;
 }
 
@@ -295,7 +295,7 @@
 .garage-tray { position: absolute; z-index: 125; bottom: 2%; left: 2%; display: flex; gap: 4px; }
 .garage-tray__pick { border: 1px solid #ae9978; border-radius: 9px; background: #17221fe8; color: ivory; width: clamp(44px, 5vw, 66px); height: clamp(44px, 5vw, 66px); cursor: pointer; }
 .garage-tray__pick img { width: 100%; height: 100%; object-fit: contain; }
-.garage-tray__pick:is(:hover,:focus-visible) { outline: 2px solid #ffc76b; }
+.garage-tray__pick:focus-visible { outline: 2px solid #fff; }
 .garage-inspector { display: none; }
 @media (min-width: 900px) {
   .garage-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(235px, 26%); align-items: start; gap: 10px; }
@@ -356,3 +356,7 @@
   .market-tabs > :last-child { margin-left:auto; }
 }
 @media(max-width:700px) { .yard-caption { display:none; } }
+
+.repair-station > summary.garage__button { display: grid; place-items: center; min-height: 44px; text-align: center; }
+.repair-station > summary::-webkit-details-marker { display: none; }
+.repair-station[open] > summary { margin-bottom: .55rem; }

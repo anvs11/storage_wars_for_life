@@ -11,7 +11,7 @@ import scenes from './social-scenes.json';
 import { houseLevel } from './houses';
 export const sceneById = new Map(scenes.map(scene => [scene.id, scene]));
 export type Channel = 'neighbor' | 'antique' | 'tools' | 'premium';
-interface Reply { scene: string; answer: number; day: number; context?: string }
+interface Reply { revision?: number; scene: string; answer: number; day: number; context?: string }
 type Scores = Record<typeof lifeStats[number], number>;
 type Meeting = 'walk' | 'cinema' | 'drive';
 export const contactStatus = 45;
@@ -216,6 +216,14 @@ export function phoneView(state: Stage7State) {
     score: relationshipScore(phone), tier: relationshipTier(phone), status: game.status,
     sellerRating: state.base.reviews?.length
       ? (state.base.reviews.reduce((sum, { stars }) => sum + stars, 0) / state.base.reviews.length).toFixed(1).replace('.', ',') : null,
+    neighborHistory: (phone.replies ?? []).flatMap(reply => {
+      const scene = sceneById.get(reply.scene);
+      if (!scene || ['antique', 'tools', 'premium'].includes(scene.group)) return [];
+      return [{ day: reply.day, revision: reply.revision ?? 0,
+        prompt: [reply.context, scene.line].filter(Boolean).join(' '),
+        answer: scene.answers[reply.answer]!,
+        reaction: reply.answer === 2 ? 'Хорошо, вернёмся к этому в другой раз.' : scene.perspective }];
+    }),
     messages: phone.messages.map(message => ({ ...message, text: phoneTopics[message.topic][message.variant]! })),
     unread: phone.messages.filter(({ id }) => id > phone.read).length,
     canReply: known && Boolean(latest && !latest.choice && latest.day === day) && phone.talkDay !== day && !phone.conflict,
@@ -268,7 +276,7 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
       const answer = command.target;
       if (!scene || scene.id !== command.sceneId || answer === undefined || ![0,1,2].includes(answer)) return state;
       next = { ...(command.channel === 'neighbor' && answer < 2 ? change(phone, { interest: 1 }) : phone),
-        replies: [...(phone.replies ?? []), { scene: scene.id, answer, day, ...(conversation?.context ? { context: conversation.context } : {}) }] };
+        replies: [...(phone.replies ?? []), { revision: id, scene: scene.id, answer, day, ...(conversation?.context ? { context: conversation.context } : {}) }] };
       if (scene.group === 'event') next = { ...next, news: phone.news?.slice(1) ?? [] };
       if (scene.group === 'date' && answer === 0 && view.canBook) {
         const kind = scene.id === 'date-02' ? 'cinema' : 'walk';

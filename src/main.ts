@@ -138,7 +138,6 @@ function start(root: HTMLElement): void {
       tipsHidden = hidden;
       try { storage.setItem(tipsPreference, hidden ? '1' : '0'); } catch { /* Session preference still applies. */ }
       root.querySelector('.first-step')?.remove();
-      root.querySelector('.first-step-target')?.classList.remove('first-step-target');
       renderTips();
       if (focusMenu) {
         menu.open = false;

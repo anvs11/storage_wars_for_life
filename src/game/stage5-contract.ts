@@ -12,6 +12,7 @@ export type Room = typeof roomNames[number];
 export type JobStation = typeof jobStations[number];
 export type Stage5Command = Stage4Command | { readonly expectedRevision: number } & (
   | { readonly type: 'navigate'; readonly room: Room | 'auctions' }
+  | { readonly type: 'instantSale'; readonly itemId: ItemId }
   | { readonly type: 'toggleCargo' | 'discardItem'; readonly itemId: ItemId }
   | { readonly type: 'finishCargo'; readonly leaveRemaining: boolean }
   | { readonly type: 'publish'; readonly itemId: ItemId; readonly price: number }
@@ -31,7 +32,7 @@ export type Stage5Command = Stage4Command | { readonly expectedRevision: number 
 export interface GarageItemView {
   readonly id: ItemId;
   readonly name: string;
-  readonly size: 1 | 2 | 4;
+  readonly size: 1 | 2 | 3 | 4;
   readonly position: 'shelf' | 'floor' | 'jewelryBox';
   readonly condition: 'good' | 'worn' | 'damaged';
   readonly clue: string;
@@ -117,7 +118,7 @@ export type Stage5View = Exclude<Stage4View, { phase: 'prologue' | 'reveal' | 'r
   | (Shared & {
     readonly phase: 'cargo';
     readonly screenId?: string;
-  readonly layoutSeed?: number;
+    readonly layoutSeed?: number;
     readonly sceneId: Stage3Scene;
     readonly lotNumber: number;
     readonly baggage?: boolean;
@@ -129,7 +130,7 @@ export type Stage5View = Exclude<Stage4View, { phase: 'prologue' | 'reveal' | 'r
     readonly garage: Capacity;
     readonly jewelry?: Capacity;
     readonly boxes: readonly { readonly id: string; readonly name: string }[];
-    readonly items: readonly (GarageItemView & { readonly selected: boolean; readonly blocked: string | null; readonly tutorialDelivery?: true })[];
+    readonly items: readonly (GarageItemView & { readonly selected: boolean; readonly blocked: string | null; readonly tutorialDelivery?: true; readonly instantPrice?: number })[];
   })
   | (Shared & {
     readonly phase: 'job';
