@@ -1,3 +1,4 @@
+import { weekOf } from './game/life';
 import { openNewGarage } from './ui/garage-opening';
 import { createAuctionAudio } from './ui/auction-audio';
 import { getView, newGame } from './game/stage7-engine';
@@ -162,6 +163,30 @@ function start(root: HTMLElement): void {
       sound.textContent = muted ? 'Включить звук' : 'Выключить звук';
       try { storage.setItem('storage-wars.mute-sounds', muted ? '1' : '0'); } catch { /* Use session preference. */ }
     });
+    if (view.screen.phase === 'home') {
+      const wallet = nextState.videoWallet;
+      const bonus = actionButton('Посмотреть видео · +1 000 игровых ₽', 'garage__button', async () => {
+        if (watching) return;
+        watching = true;
+        bonus.disabled = true;
+        try {
+          const week = weekOf(nextState.calendar.day);
+          if (state !== nextState) return;
+          if (wallet && (week === wallet.week && wallet.count >= 3))
+            return notify('Недельный лимит исчерпан. Новые просмотры откроются в следующий игровой понедельник.');
+          root.inert = true;
+          const result = await showRewardedVideo();
+          if (state !== nextState) return;
+          if (result === 'rewarded') dispatch({ type:'creditVideo', week, expectedRevision:view.screen.revision });
+          else notify(result === 'closed' ? 'Просмотр завершён без награды.' : 'Видео сейчас недоступно.');
+        } finally {
+          root.inert = false;
+          bonus.disabled = false;
+          watching = false;
+        }
+      });
+      menuActions.append(element('p', '', 'Доступно просмотров · ' + (3 - (wallet?.week === weekOf(nextState.calendar.day) ? wallet.count : 0)) + ' из 3 за игровую неделю'), bonus);
+    }
     menuActions.append(sound);
     menu.append(element('summary', '', 'Меню'), menuActions);
     root.querySelector('.garage__header')?.append(menu);

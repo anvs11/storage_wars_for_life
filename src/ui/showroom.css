@@ -53,3 +53,10 @@
 .home-gallery { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; }
 .home-gallery figure { margin:0; }
 .home-gallery img { width:100%; aspect-ratio:1.65; object-fit:cover; border-radius:.6rem; }
+
+.showroom .garage__fact { grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items:start; }
+.showroom .garage__fact dt, .showroom .garage__fact dd { min-width:0; overflow-wrap:break-word; word-break:normal; }
+@media (max-width:480px) {
+  .showroom .garage__fact { grid-template-columns:minmax(0,1fr); gap:2px; }
+  .showroom .garage__fact dd { text-align:start; }
+}

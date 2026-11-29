@@ -79,7 +79,6 @@ export function createHouseShowroom(root: HTMLElement, dispatch: Stage7Dispatch,
     addFact(facts, 'Ваш социальный рейтинг', String(view.phone.status));
     addFact(facts, 'Престиж дома', housePrestige[current] + ' → ' + housePrestige[level]);
     addFact(facts, 'Бонус городских событий', cityPercent(current) + '% → ' + cityPercent(level) + '%');
-    addFact(facts, 'Новый домашний досуг', homeActivities.filter(a => a.level === level).map(a => a.title).join(' · '));
     panel.append(facts);
     const gallery = element('div','home-gallery');
     for (const [i,a] of homeActivities.entries()) {
@@ -91,7 +90,7 @@ export function createHouseShowroom(root: HTMLElement, dispatch: Stage7Dispatch,
       card.append(image, element('figcaption','',a.title));
       gallery.append(card);
     }
-    panel.append(gallery);
+    panel.append(element('h3','','Новый домашний досуг'), gallery);
     if (level <= current) {
       panel.append(element('p', 'showroom__state', level === current ? 'Твой текущий дом' : 'У тебя уже есть дом выше классом'));
     } else {

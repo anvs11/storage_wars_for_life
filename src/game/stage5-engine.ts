@@ -6,7 +6,7 @@ import type { Stage4State } from './stage4-engine';
 import { applyCommand as applyBase, getView as baseView, newGame as newBase } from './stage4-engine';
 import { migrateLot, migrateReceipt, migratedEconomy, rubleEconomy, toRubles } from './stage5-economy';
 import type { GarageItemView, ListingView, MarketOffer, Room, Stage5Command, Stage5View, SaleView, SellerReview } from './stage5-contract';
-import { stage15Economy, stage14Economy, stage13Economy, stage12Economy, firstAuctionEconomy, stage6Economy } from './stage6-auctions';
+import { stage16Economy, stage15Economy, stage14Economy, stage13Economy, stage12Economy, firstAuctionEconomy, stage6Economy } from './stage6-auctions';
 import { marketOffers, newMarketOffer, reviewFor, updateMarketOffer } from './market-dialogue';
 import { prologueFrames } from './stage5-contract';
 import { describeVehicle, hasBonusAuction, requiresLongBed, transportOffers } from './transport';
@@ -32,7 +32,7 @@ export interface Stage5State {
   readonly opening: typeof prologueFrames[number] | null;
   readonly room: Room | null;
   readonly legacyLot: boolean;
-  readonly lotEdition: 5 | 6 | 7 | 12 | 13 | 14 | 15;
+  readonly lotEdition: 5 | 6 | 7 | 12 | 13 | 14 | 15 | 16;
   readonly legacyExcess?: number;
   readonly capacityUpgrades: readonly ('garage' | 'car' | 'shelves')[];
   readonly transport?: TransportState;
@@ -147,7 +147,9 @@ export function vehicleFor(state: TransportProfile) {
 }
 export const economyFor = (state: Pick<Stage5State, 'legacyLot' | 'lotEdition'>) =>
   state.legacyLot ? migratedEconomy : state.lotEdition === 5 ? rubleEconomy
-    : state.lotEdition === 15 ? stage15Economy : state.lotEdition === 14 ? stage14Economy : state.lotEdition === 13 ? stage13Economy : state.lotEdition === 12 ? stage12Economy : state.lotEdition === 7 ? firstAuctionEconomy : stage6Economy;
+    : state.lotEdition === 16 ? stage16Economy : state.lotEdition === 15 ? stage15Economy : state.lotEdition === 14 ? stage14Economy : state.lotEdition === 13 ? stage13Economy : state.lotEdition === 12 ? stage12Economy : state.lotEdition === 7 ? firstAuctionEconomy : stage6Economy;
+export const nextAuctionEconomy = (state: Stage5State) =>
+  state.legacyExcess !== undefined ? stage16Economy : economyFor(state);
 const occupied = (items: readonly GarageItemView[]): number => items.reduce((sum, item) => sum + item.size, 0);
 
 export function updateStage5(state: Stage5State, patch: Partial<Omit<Stage5State, 'base'>>, bank = state.base.game.bank, status = state.base.game.status): Stage5State {
@@ -245,7 +247,7 @@ export function openCargoItems(game: CargoGame, legacy = false): OwnedItem[] {
     .map((item) => findInGarage('hint' in item ? item as LotFind : baggageFind(item), lotNumber, legacy));
 }
 
-function instantSalePrice(maximum: number): number {
+export function instantSalePrice(maximum: number): number {
   return Math.floor(maximum / 2);
 }
 
@@ -587,7 +589,7 @@ export function applyCommand(state: Stage5State, command: Stage5Command, boxed: 
       return state;
   }
   const edition = command.type === 'enterAuction'
-    ? state.legacyExcess !== undefined ? 15 : game.phase === 'hub' && game.lotNumber === 0 && (game.bank < 3000 || state.transport?.model === 'scooter') && command.tier === 'ordinary' ? 7 : 6
+    ? state.legacyExcess !== undefined ? 16 : game.phase === 'hub' && game.lotNumber === 0 && (game.bank < 3000 || state.transport?.model === 'scooter') && command.tier === 'ordinary' ? 7 : 6
     : state.lotEdition;
   const base = applyBase(state.base, command, command.type === 'enterAuction'
     ? economyFor({ legacyLot: false, lotEdition: edition }) : economyFor(state));
@@ -657,7 +659,7 @@ export function getView(state: Stage5State): Stage5View {
       task: jobTasks[state.job]?.name ?? null, completed: state.job, total: jobTasks.length, incorrect: state.jobIncorrect,
     };
   }
-  const view = baseView(state.base, economyFor(state));
+  const view = baseView(state.base, game.phase === 'hub' ? nextAuctionEconomy(state) : economyFor(state));
   if (view.phase === 'prologue' || view.phase === 'reveal' || view.phase === 'recovery') {
     throw new Error('Некорректная фаза Stage 5.');
   }

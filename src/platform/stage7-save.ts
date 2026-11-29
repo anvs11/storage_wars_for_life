@@ -273,8 +273,11 @@ function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is
 
 function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = false, modern = false, legacySizes = false): Stage7State | null {
   if (!isRecord(value)) return null;
-  const { tourStop, cityBonusTenths, paidVisit = null, familyDate: savedDate, jobUnlocked, parkedLots, lastAuctionNumber, bonusAuctionUsed, life, cityVisit, personalCar, fleet, phone, round, ...core } = value;
+  const { videoWallet, tourStop, cityBonusTenths, paidVisit = null, familyDate: savedDate, jobUnlocked, parkedLots, lastAuctionNumber, bonusAuctionUsed, life, cityVisit, personalCar, fleet, phone, round, ...core } = value;
   if (tourStop !== undefined && tourStop !== 2 && tourStop !== 3) return null;
+  if (videoWallet !== undefined && (!isRecord(videoWallet) || !exactKeys(videoWallet,['week','count','coins']) ||
+      !isMoney(videoWallet.week) || !isMoney(videoWallet.count) || videoWallet.count < 1 || videoWallet.count > 3 ||
+      !isMoney(videoWallet.coins) || videoWallet.coins < videoWallet.count * 1000)) return null;
   if (cityBonusTenths !== undefined && (!isMoney(cityBonusTenths) || cityBonusTenths > 9)) return null;
   if (lastAuctionNumber !== undefined && !isMoney(lastAuctionNumber)) return null;
   const snapshot = readCalendarSnapshot(core, fleaLimit, lastAuctionNumber, bonusAuctionUsed === true, modern, legacySizes);
@@ -303,7 +306,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
     const seen = new Set<number>();
     for (const parked of parkedLots) {
       if (!isRecord(parked) || !isRecord(parked.game) || parked.game.phase !== 'reveal' ||
-          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13 || parked.lotEdition === 14 || parked.lotEdition === 15))) ||
+          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13 || parked.lotEdition === 14 || parked.lotEdition === 15 || parked.lotEdition === 16))) ||
           !isStage3State(parked.game,
             economyFor({ legacyLot: parked.legacyLot, lotEdition: parked.lotEdition }), true)) return null;
       const { lotNumber, revision } = (parked as unknown as ParkedLot).game;
@@ -318,7 +321,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
   if (!isFamilyDate(familyDate, snapshot)) return null;
   const reviews = snapshot.base.reviews;
   const normalized = reviews ? { ...snapshot.base, reviews: reviews.map(updateLegacyReview) } : snapshot.base;
-  const state: Stage7State = { ...snapshot, ...(tourStop ? { tourStop } : {}), ...(cityBonusTenths !== undefined ? { cityBonusTenths } : {}), ...(round ? { round } : {}), base: normalized, paidVisit, familyDate, ...(jobUnlocked === true ? { jobUnlocked } : {}),
+  const state: Stage7State = { ...snapshot, ...(videoWallet ? { videoWallet: { coins:Number(videoWallet.coins), week:Number(videoWallet.week), count:Number(videoWallet.count) } } : {}), ...(tourStop ? { tourStop } : {}), ...(cityBonusTenths !== undefined ? { cityBonusTenths } : {}), ...(round ? { round } : {}), base: normalized, paidVisit, familyDate, ...(jobUnlocked === true ? { jobUnlocked } : {}),
     ...(life ? { life } : {}),
     ...(car ? { personalCar: car.id } : {}), ...(cityVisit === true ? { cityVisit } : {}),
     ...(fleet ? { fleet } : {}), ...(phone ? { phone } : {}),

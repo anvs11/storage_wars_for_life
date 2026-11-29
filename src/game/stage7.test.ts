@@ -75,6 +75,26 @@ const leaveNeighbor = { type: 'returnToHub' } as const;
 const lifeChoice = (choice: LifeChoice) => ({ type: 'chooseLife', choice } as const);
 const phoneChoice = (choice: PhoneChoice, target?: number) => ({ type: 'phone', choice, ...(target === undefined ? {} : { target }) } as const);
 
+for (const [tier, openingBid] of [['selected', 8000], ['antique', 30000]] as const) {
+  it(`quotes the actual ${tier} entry and enforces the last ruble`, () => {
+    for (const bank of [openingBid - 1, openingBid]) {
+      const state = funded(bank, 40);
+      const hub = play({ ...state, base: { ...state.base, legacyExcess: 0 } }, auctions);
+      const screen = getView(hub).screen;
+      if (screen.phase !== 'hub') throw new Error(screen.phase);
+      expect(screen.auctions.find(a => a.tier === tier)).toMatchObject({
+        openingBid, availability: bank < openingBid ? 'fundsLocked' : 'ready',
+      });
+      const entered = send(hub, { type: 'enterAuction', tier });
+      if (bank < openingBid) expect(entered).toBe(hub);
+      else {
+        const game = reload(entered).base.base.game;
+        expect(game).toMatchObject({ phase: 'inspection', lot: { openingBid } });
+      }
+    }
+  });
+}
+
 it('мигрирует показатели v7, сохраняет отсчёт и поднимает резерв при повреждении телефона', () => {
   const legacy = lifeProfile();
   const original = { ...legacy, life: { ...initialLegacyLife, seen: [] as const } };
@@ -1349,7 +1369,7 @@ it('продолжает открытый гараж версии 13 и оста
   if (restored.kind !== 'loaded') throw new Error(restored.kind);
   expect(restored.state.base.base.game).toEqual(old.base.base.game);
   const next = play(restored.state, pass, homeFromLot, auctions, enter);
-  expect(next.base.lotEdition).toBe(15);
+  expect(next.base.lotEdition).toBe(16);
   expect(save(storage, next).ok).toBe(true);
   expect(storage.getItem(SAVE_KEY + '.before-v11')).toBe(raw);
 });
@@ -1480,4 +1500,18 @@ it('складывает бонусы дома и активной машины 
   expect(yard.base.base.game.status).toBe(18);
   const visited = reload(play(yard, auctions, {type:'spend',offerId:'restaurant'}));
   expect(visited.paidVisit?.record).toMatchObject({ houseLevel:4,statusGain:5 });
+});
+
+it('ограничивает бонусные видео тремя за игровую неделю и пополняет банк', () => {
+  let state = play(funded(5000), home);
+  const claim = { type:'creditVideo', week:0 } as const;
+  const stale = { ...claim, expectedRevision:revision(state) };
+  state = reload(play(state, claim));
+  expect(applyCommand(state, stale)).toBe(state);
+  state = reload(play(state, claim, claim));
+  expect(send(state, claim)).toBe(state);
+  expect(send(state, {...claim, week:99})).toBe(state);
+  const next = reload(play(reachMorning(state, 8), {...claim, week:1}));
+  expect(next.videoWallet).toEqual({ coins:4000, count:1, week:1 });
+  expect(next.base.base.game.bank).toBe(9000);
 });

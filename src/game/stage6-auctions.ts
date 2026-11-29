@@ -110,3 +110,20 @@ export const stage15Economy = {
     return { ...lot, boxes: [...lot.boxes, { id: lot.screenId, name: 'Складная ширма', contents }] };
   },
 };
+
+function openingBid16(tier: AuctionTier, seed: number, number: number) {
+  if (tier === 'selected') return 8000;
+  if (tier === 'antique') return 30000;
+  return stage15Economy.openingBid(tier, seed, number);
+}
+
+export const stage16Economy = {
+  ...stage15Economy,
+  openingBid: openingBid16,
+  lot(tier: AuctionTier, seed: number, number: number) {
+    const lot = stage15Economy.lot(tier, seed, number);
+    if (tier === 'ordinary') return lot;
+    const openingBid = openingBid16(tier, seed, number);
+    return { ...lot, openingBid, bidIncrement: advanceGaragePrice(openingBid) - openingBid };
+  },
+};

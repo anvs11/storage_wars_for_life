@@ -22,7 +22,7 @@ import { carBenefits, personalCarOffer } from './personal-cars';
 import { marketOffers } from './market-dialogue';
 import type { PersonalCar } from './personal-cars';
 import type { Stage5State } from './stage5-engine';
-import { payForTransport } from './stage5-engine';
+import { nextAuctionEconomy, payForTransport } from './stage5-engine';
 import { existingFleet, ownedTrailers, showroomCard, showroomView, trailerCard } from './showroom';
 import type { Fleet, ShowroomContext, ShowroomTarget } from './showroom';
 import { workModelOffer } from './transport';
@@ -47,6 +47,7 @@ export interface Stage7State {
   readonly flea: FleaState;
   readonly paidVisit: VisitPhoto | null;
   readonly familyDate: FamilyDate | null;
+  readonly videoWallet?: { coins: number; week: number; count: number };
   readonly jobUnlocked?: true;
   readonly parkedLots?: readonly ParkedLot[];
   readonly lastAuctionNumber?: number;
@@ -67,7 +68,7 @@ type SimpleAction = 'nextGarageOnTour' | 'leaveAuction' | 'startAuction' | 'auct
 
 type Command = Stage5Command | PhoneCommand | {
   [Action in SimpleAction]: { readonly type: Action; readonly expectedRevision: number };
-}[SimpleAction] | {
+}[SimpleAction] | { type: 'creditVideo'; week: number; expectedRevision: number } | {
   [Action in FleaPacking]: { readonly type: Action; readonly expectedRevision: number; readonly itemId: string };
 }[FleaPacking] | { readonly type: 'resumeLot'; readonly expectedRevision: number; readonly lotNumber: number }
   | { readonly type: 'chooseLife'; readonly expectedRevision: number; readonly choice: LifeChoice }
@@ -375,7 +376,7 @@ function tourOffer(state: Stage7State) {
   if (!('tier' in game) || !('lot' in game) || state.base.lotEdition < 14 ||
       state.lastAuctionNumber !== undefined || !outingAvailable(state.calendar.period)) return undefined;
   const stop = state.tourStop ?? 1;
-  const nextPrice = economyFor(state.base).openingBid(game.tier, game.offerSeeds[game.tier], game.lotNumber + 1);
+  const nextPrice = nextAuctionEconomy(state.base).openingBid(game.tier, game.offerSeeds[game.tier], game.lotNumber + 1);
   const loaded = state.base.cargo.length > 0;
   const canDeliver = !loaded || (game.phase === 'reveal' && finishCargo(state.base, false, state.flea.items) !== null);
   const possible = stop < 3 && game.bank >= nextPrice && canDeliver &&
@@ -461,6 +462,15 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
   }
   if (command.type === 'phone') return applyPhone(state, command);
   if (command.type === 'confirmMoveIn' && relationshipTier(phoneFor(state)) !== 'Близкие отношения') return state;
+  if (command.type === 'creditVideo') {
+    const { week } = command;
+    const wallet = state.videoWallet;
+    if (base.room !== 'home' || game.phase !== 'hub' || !Number.isSafeInteger(week) || week !== weekOf(state.calendar.day)) return state;
+    const count = wallet?.week === week ? wallet.count : 0;
+    const coins = (wallet?.coins ?? 0) + 1000;
+    if (count >= 3 || !Number.isSafeInteger(coins) || !Number.isSafeInteger(game.bank + 1000)) return state;
+    return { ...state, videoWallet: { week, count: count + 1, coins }, base: updateStage5(base, {}, game.bank + 1000) };
+  }
   if (command.type === 'authorizeJob') {
     return profile.game.phase === 'recovery' && !state.jobUnlocked
       ? { ...state, jobUnlocked: true, base: updateStage5(base, {}) } : state;
