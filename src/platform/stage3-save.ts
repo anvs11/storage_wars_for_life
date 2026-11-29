@@ -31,7 +31,8 @@ export function isStage3State(value: unknown, economy = legacyEconomy, rubles = 
 
   const { phase, revision, bank, status, lotNumber } = core;
   if (!isMoney(revision) || !isMoney(bank) || !isMoney(status)) return false;
-  if (assets.length * 5 > status) return false;
+  const rewardedAssets = rubles ? assets.filter(asset => asset !== 'home') : assets;
+  if (rewardedAssets.length * 5 > status) return false;
   if (phase === 'prologue') return isStage2State(core);
   if (!isMoney(lotNumber) || (!rubles && lotNumber < 1) || lotNumber > revision) return false;
 

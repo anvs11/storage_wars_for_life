@@ -17,6 +17,7 @@ import type { HouseLevel } from './houses';
 import { applyPhone, maintainPhone, phoneFor, phoneView, relationshipTier } from './phone';
 import type { PhoneCommand, PhoneState } from './phone';
 import type { LifeChoice, LifeState } from './life';
+import { cityRewardBonus } from './houses';
 import { carBenefits, personalCarOffer } from './personal-cars';
 import { marketOffers } from './market-dialogue';
 import type { PersonalCar } from './personal-cars';
@@ -353,17 +354,20 @@ function maintainLife(state: Stage7State, next: Stage7State): Stage7State {
 function withCityBonus(before: Stage7State, next: Stage7State): Stage7State {
   const car = before.personalCar;
   const visit = next.paidVisit;
-  if (!car || !visit || visit.record === before.paidVisit?.record || !isCityVisit(visit.record.venue)) return next;
+  if (!visit || visit.record === before.paidVisit?.record || !isCityVisit(visit.record.venue)) return next;
   const baseGain = visit.record.statusGain;
   const carried = before.cityBonusTenths ?? 0;
-  const tenths = carried + baseGain * carBenefits[car].percent / 10;
+  const level = houseLevel(before.base.house, before.base.workshop, before.base.base.game.assets.includes('home'));
+  if (!car && level === 1) return next;
+  const carPercent = car ? carBenefits[car].percent : 0;
+  const tenths = level === 1 ? carried + baseGain * carPercent / 10 : cityRewardBonus(baseGain, level, carPercent) * 10;
   const bonus = Math.floor(tenths / 10);
   const base = next.base;
   const game = base.base.game;
   if (game.phase !== 'hub' || !Number.isSafeInteger(game.status + bonus)) return before;
-  return { ...next, cityBonusTenths: tenths % 10,
+  return { ...next, cityBonusTenths: level === 1 ? tenths % 10 : carried,
     base: { ...base, base: { ...base.base, game: { ...game, status: game.status + bonus } } },
-    paidVisit: { ...visit, record: { ...visit.record, car, carried, statusGain: baseGain + bonus } } };
+    paidVisit: { ...visit, record: { ...visit.record, ...(car ? {car, carried} : {}), ...(level > 1 ? {houseLevel: level} : {}), statusGain: baseGain + bonus } } };
 }
 
 function tourOffer(state: Stage7State) {

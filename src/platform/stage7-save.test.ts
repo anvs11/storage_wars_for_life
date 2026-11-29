@@ -124,7 +124,8 @@ it('сохраняет генератор открытого лота v4 до з
 
 it('переносит профиль v5 с улучшением, откликом, открытой коробкой и выбранным грузом', () => {
   const storage = memory();
-  const garage = setup(storage, 72000, 18, migrateStage5(newStage5(64)));
+  // Старый профиль уже заработал 23 очка, включая прежнюю награду за первый дом.
+  const garage = setup(storage, 72000, 23, migrateStage5(newStage5(64)));
   const active = play(storage, garage, { type: 'buyCapacity', target: 'car' }, home, { type: 'buyHouse', level: 2 }, hub,
     { type: 'openRelationship' }, { type: 'meetNeighbor' }, { type: 'returnToHub' },
     { type: 'navigate', room: 'market' }, { type: 'publish', itemId: 'home-lamp', price: 750 }, { type: 'waitForBuyer' });

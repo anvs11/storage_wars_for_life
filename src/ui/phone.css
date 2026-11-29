@@ -145,3 +145,10 @@
 .game-phone__live-call img { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; }
 .game-phone__live-call p { margin: 0; }
 .game-phone__relationship > summary { cursor: pointer; padding: .75rem 0; }
+
+.game-phone__portrait { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
+
+.game-phone [data-phone-key^="endCall"] { position:sticky; bottom:0; background:#fff5ef; color:#842d24; border-color:#ad574a; }
+.game-phone [data-phone-key^="callMood"], .game-phone [data-phone-key^="callTopic"], .game-phone [data-phone-key^="callPlan"] { background:var(--amber); text-align:left; }
+
+.game-phone__transcript { display:grid; gap:.4rem; max-height:30dvh; overflow:auto; padding:.25rem; }

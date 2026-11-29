@@ -1,3 +1,4 @@
+import { homeActivities, cityRewardBonus, houseLevels } from '../game/houses';
 import type { OwnedItem } from '../game/stage5-engine';
 import { offers } from '../game/progression';
 import { updateLegacyReview } from '../game/market-dialogue';
@@ -108,8 +109,12 @@ function readCalendarSnapshot(value: Record<string, unknown>, fleaLimit: number,
 function isVisitPhoto(value: unknown, snapshot: CalendarSnapshot): value is VisitPhoto {
   if (!isRecord(value) || !exactKeys(value, ['record', 'open']) || typeof value.open !== 'boolean' ||
       !isRecord(value.record) || !exactKeys(value.record, ['venue', 'together', 'day', 'outing', 'spent', 'statusGain', 'revision',
+        ...(Object.hasOwn(value.record, 'houseLevel') ? ['houseLevel'] : []),
         ...(Object.hasOwn(value.record, 'car') ? ['car', 'carried'] : []),
         ...(Object.hasOwn(value.record, 'viaPhone') ? ['viaPhone'] : [])])) return false;
+  const savedLevel = value.record.houseLevel;
+  const level = houseLevels.find(level => level === savedLevel);
+  if (value.record.houseLevel !== undefined && (!level || !isCityVisit(value.record.venue as VisitVenue))) return false;
   const { car, carried } = value.record;
   const model = personalCars.find(m => m.id === car);
   if (car !== undefined && (!model || !isMoney(carried) || carried > 9 || !isCityVisit(value.record.venue as VisitVenue))) return false;
@@ -118,7 +123,7 @@ function isVisitPhoto(value: unknown, snapshot: CalendarSnapshot): value is Visi
   const profile = base.base;
   if (!isVenue(venue) || typeof together !== 'boolean' || !isMoney(day) || day < 1 || day > calendar.day ||
       !outingPeriods.some(period => period === outing) || spent !== rubleEconomy.offerPrice(venue) ||
-      !isMoney(statusGain) || statusGain !== offers[venue].statusGain + (model && isMoney(carried) ? Math.floor((carried + offers[venue].statusGain * carBenefits[model.id].percent / 10) / 10) : 0) || profile.game.status < statusGain ||
+      !isMoney(statusGain) || statusGain !== offers[venue].statusGain + (level ? cityRewardBonus(offers[venue].statusGain, level, model ? carBenefits[model.id].percent : 0) : model && isMoney(carried) ? Math.floor((carried + offers[venue].statusGain * carBenefits[model.id].percent / 10) / 10) : 0) || profile.game.status < statusGain ||
       !isMoney(revision) || revision === 0 || revision > profile.game.revision || base.opening !== null) return false;
   const periodAfterPayment = periodAfterOuting(outing as OutingPeriod);
   const paymentPeriod = minimumPeriod(periodAfterPayment);
@@ -205,12 +210,22 @@ function isFleet(value: unknown, active: TransportState, personal: unknown, city
 
 function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is PhoneState {
   if (!isRecord(value)) return false;
-  const { motorVisits, lastDrive, scores, consent, milestone, messages, read, call, meeting, order, contact, orderWeek,
+  const { session, homeHistory, relationshipLog, motorVisits, lastDrive, scores, consent, milestone, messages, read, call, meeting, order, contact, orderWeek,
     callDay, talkDay, meetDay, penaltyDay, socialMeeting, conflict, houseVisit, homeInvitationDay, news, replies, specialistDay, specialOrders, ...extra } = value;
   const revision = base.base.game.revision;
   const validId = (id: unknown) => isMoney(id) && id > 0 && id <= revision;
   const pastDay = (day: unknown) => isMoney(day) && day > 0 && day <= calendar.day;
   const validDue = (day: unknown, horizon: number) => isMoney(day) && day > 0 && day - calendar.day <= horizon;
+  const option = (n: unknown) => isMoney(n) && n <= 2;
+  if (session !== undefined && (!isRecord(session) || !validId(session.id) || typeof session.promised !== 'boolean' ||
+    session.scene !== undefined && (typeof session.scene !== 'string' || !sceneById.has(session.scene)) ||
+    session.answer !== undefined && (!option(session.answer) || !session.scene || session.mood === undefined) ||
+    session.context !== undefined && (typeof session.context !== 'string' || session.context.length > 150) ||
+    session.mood !== undefined && !option(session.mood) || session.plan !== undefined && (!option(session.plan) || session.mood === undefined))) return false;
+  if (homeHistory !== undefined && (!Array.isArray(homeHistory) || homeHistory.length > 30 || homeHistory.some(e =>
+    !isRecord(e) || !pastDay(e.day) || !isMoney(e.activity) || !homeActivities[e.activity] || e.listened !== undefined && e.listened !== true))) return false;
+  if (relationshipLog !== undefined && (!Array.isArray(relationshipLog) || relationshipLog.length > 20 || relationshipLog.some(e =>
+    !isRecord(e) || !pastDay(e.day) || !validId(e.revision) || !['mutual','friendship','commit','relationshipLater','stayFriends'].some(v => v === e.choice)))) return false;
   if (motorVisits !== undefined && (!Array.isArray(motorVisits) || new Set(motorVisits).size !== motorVisits.length ||
       !motorVisits.every(i => isMoney(i) && i <= 3))) return false;
   if (lastDrive !== undefined && (!isRecord(lastDrive) || !pastDay(lastDrive.day) || !personalCars.some(c => c.id === lastDrive.car))) return false;
@@ -222,7 +237,7 @@ function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is
     !order.prices.every(p => isMoney(p) && p > 0) || !validDue(order.due, 2)))) return false;
   if (specialistDay !== undefined && (!isRecord(specialistDay) || Object.entries(specialistDay).some(([key, day]) => !['antique','tools'].includes(key) || !pastDay(day)))) return false;
   if (replies !== undefined && (!Array.isArray(replies) || replies.length > sceneById.size ||
-    replies.some(r => !isRecord(r) || typeof r.scene !== 'string' || !sceneById.has(r.scene) || !isMoney(r.answer) || r.answer > 2 || !pastDay(r.day) || (r.revision !== undefined && !validId(r.revision)) || (r.context !== undefined && (typeof r.context !== 'string' || r.context.length > 150))) ||
+    replies.some(r => !isRecord(r) || typeof r.scene !== 'string' || !sceneById.has(r.scene) || r.closing !== undefined && r.closing !== 0 && r.closing !== 1 || r.viaCall !== undefined && r.viaCall !== true || !isMoney(r.answer) || r.answer > 2 || !pastDay(r.day) || (r.revision !== undefined && !validId(r.revision)) || (r.context !== undefined && (typeof r.context !== 'string' || r.context.length > 150))) ||
     new Set(replies.map(r => r.scene)).size !== replies.length)) return false;
   if (homeInvitationDay !== undefined && !pastDay(homeInvitationDay)) return false;
   if (houseVisit !== undefined && !['missed', 'ring', 'talk', 'invited', 'visited', 'declined', 'later'].some(x => x === houseVisit)) return false;
@@ -247,8 +262,8 @@ function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is
       !validId(call.id) || call.due !== null && !validDue(call.due, 1) ||
       call.hidden !== undefined && call.hidden !== true || call.promised !== undefined && (call.promised !== true || call.hidden !== true))) return false;
   if (meeting !== undefined && (!isRecord(meeting) ||
-      !exactKeys(meeting, ['id', 'kind', 'day', ...(Object.hasOwn(meeting, 'moved') ? ['moved'] : [])]) ||
-      !validId(meeting.id) || !validDue(meeting.day, 1) || meeting.kind !== 'walk' && meeting.kind !== 'cinema' && meeting.kind !== 'drive' ||
+      !exactKeys(meeting, ['id', 'kind', 'day', ...(meeting.kind === 'home' ? ['activity'] : []), ...(Object.hasOwn(meeting, 'moved') ? ['moved'] : [])]) ||
+      !validId(meeting.id) || !validDue(meeting.day, 1) || meeting.kind !== 'walk' && meeting.kind !== 'cinema' && meeting.kind !== 'drive' && !(meeting.kind === 'home' && isMoney(meeting.activity) && homeActivities[meeting.activity]) ||
       meeting.moved !== undefined && meeting.moved !== true)) return false;
   return order === undefined || (contact === true && isRecord(order) &&
     exactKeys(order, ['id', 'itemId', 'itemName', 'price', 'due']) && validId(order.id) &&

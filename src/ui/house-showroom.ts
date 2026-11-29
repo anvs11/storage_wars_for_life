@@ -1,4 +1,4 @@
-import { houseCapacity, houseLevels, houses } from '../game/houses';
+import { cityPercent, housePrestige, homeActivities, houseCapacity, houseLevels, houses } from '../game/houses';
 import type { HouseLevel } from '../game/houses';
 import type { Stage7Dispatch, Stage7View } from '../game/stage7-engine';
 import { actionButton, addFact, bankFor, element, rubles } from './dom';
@@ -7,17 +7,31 @@ import './showroom.css';
 
 const triggerSelector = '[data-open-house-showroom]';
 
-export function createHouseShowroom(root: HTMLElement, dispatch: Stage7Dispatch) {
+export function createHouseShowroom(root: HTMLElement, dispatch: Stage7Dispatch, openActivities: () => void) {
   const dialog = element('dialog', 'showroom house-showroom');
   dialog.setAttribute('aria-labelledby', 'house-showroom-title');
   root.after(dialog);
   let view: Stage7View | undefined;
   let level: HouseLevel = 1;
+  let atHome = true;
   let confirming = false;
   let error = '';
 
   function render(focus?: string) {
     if (!view || view.screen.phase !== 'home') return;
+    if (atHome) {
+      const current = view.life.home.level;
+      const title = element('h1', 'garage__title', houses[current].name);
+      title.id = 'house-showroom-title';
+      const interior = element('img', 'home-interior');
+      interior.src = new URL(`./assets/home-interior-${current}.webp`, import.meta.url).href;
+      interior.alt = 'Жилая часть · ' + houses[current].name;
+      dialog.replaceChildren(title, interior, element('p', '', homeActivities.filter(a => a.level <= current).map(a => a.title).join(' · ')),
+        actionButton('Пригласить соседку домой', 'garage__button garage__button--primary', () => { dialog.close(); openActivities(); }),
+        actionButton('Шоурум домов', 'garage__button', () => { atHome = false; render('next'); }),
+        actionButton('Во двор', 'garage__button', () => dialog.close()));
+      return;
+    }
     const { bank, revision } = view.screen;
     const current = view.life.home.level;
     const house = houses[level];
@@ -61,6 +75,23 @@ export function createHouseShowroom(root: HTMLElement, dispatch: Stage7Dispatch)
     heading.dataset.houseFocus = 'model';
     live.append(heading, element('p', 'hub__detail', house.detail));
     panel.append(live, element('p', '', `Вместимость гаража · ${houseCapacity[current]} → ${houseCapacity[level]}`));
+    const facts = element('dl', 'garage__facts');
+    addFact(facts, 'Ваш социальный рейтинг', String(view.phone.status));
+    addFact(facts, 'Престиж дома', housePrestige[current] + ' → ' + housePrestige[level]);
+    addFact(facts, 'Бонус городских событий', cityPercent(current) + '% → ' + cityPercent(level) + '%');
+    addFact(facts, 'Новый домашний досуг', homeActivities.filter(a => a.level === level).map(a => a.title).join(' · '));
+    panel.append(facts);
+    const gallery = element('div','home-gallery');
+    for (const [i,a] of homeActivities.entries()) {
+      if (a.level !== level) continue;
+      const card = element('figure','');
+      const image = element('img','');
+      image.src = new URL(`./assets/social-${i}.webp`,import.meta.url).href;
+      image.alt = ''; image.loading = 'lazy';
+      card.append(image, element('figcaption','',a.title));
+      gallery.append(card);
+    }
+    panel.append(gallery);
     if (level <= current) {
       panel.append(element('p', 'showroom__state', level === current ? 'Твой текущий дом' : 'У тебя уже есть дом выше классом'));
     } else {
@@ -117,6 +148,7 @@ export function createHouseShowroom(root: HTMLElement, dispatch: Stage7Dispatch)
   });
   root.addEventListener('click', (event) => {
     if (!(event.target instanceof Element) || !event.target.closest(triggerSelector) || view?.screen.phase !== 'home' || dialog.open) return;
+    atHome = !(event.target.closest(triggerSelector) as HTMLElement).dataset.directShowroom;
     level = view.life.home.level;
     render();
     dialog.showModal();

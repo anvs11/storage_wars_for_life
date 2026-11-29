@@ -56,7 +56,11 @@ function start(root: HTMLElement): void {
   const dispatch: Stage7Dispatch = (command) => {
     if (!state || nightAdPending) return;
     const result = applySavedCommand(storage, state, command);
-    if (result.kind === 'ignored') return;
+    if (result.kind === 'ignored') {
+      if (command.type === 'phone' && command.expectedRevision === state.base.base.game.revision)
+        phone.error('Сейчас это действие недоступно. Проверь договорённости и время в календаре.');
+      return;
+    }
     if (result.kind === 'failed') {
       notify(result.message, { label: 'Повторить действие', run: () => dispatch(command) });
       showroom.error(result.message);
@@ -96,7 +100,7 @@ function start(root: HTMLElement): void {
     }
   };
   const showroom = createShowroom(root, dispatch);
-  const houseShowroom = createHouseShowroom(root, dispatch);
+  const houseShowroom = createHouseShowroom(root, dispatch, () => phone.homeActivities());
   const phone = createPhone(root, dispatch);
 
   let auctionTimer: number | undefined;

@@ -8,15 +8,30 @@ import { phoneTopics } from './phone-dialogue';
 import type { PhoneTopic } from './phone-dialogue';
 
 import scenes from './social-scenes.json';
-import { houseLevel } from './houses';
+import { homeActivities, housePrestige, houseLevel } from './houses';
 export const sceneById = new Map(scenes.map(scene => [scene.id, scene]));
+const endings = {
+  intro: ['Рада, что мы познакомились ближе.', 'Буду ждать следующего разговора.'],
+  daily: ['С тобой и обычный день интереснее.', 'Договорились, до вечера.'],
+  date: ['Приятно вместе выбирать, куда пойти.', 'Давай сверимся с календарём позже.'],
+  conflict: ['Спасибо, что выслушал меня до конца.', 'Хорошо, дадим друг другу время.'],
+  event: ['Буду рада узнать, что у тебя получится дальше.', 'Отдыхай. Сегодня и правда был длинный день.'],
+  future: ['Хорошо, что мы можем об этом говорить.', 'Не будем торопиться.'],
+  antique: ['Хорошо. Для оценки буду ждать подробностей о находке.', 'Если найдёте что-то необычное, пишите.'],
+  tools: ['Договорились. Когда будет комплект, обсудим условия.', 'Хорошо, вернёмся к осмотру позже.'],
+  premium: ['Благодарю. Обсудим предложение, когда вещь будет в наличии.', 'Останемся на связи.'],
+} as const;
+export const closingChoices = ['Спасибо за разговор.', 'Вернёмся к этому позже.'] as const;
+function closingLine(group: string, index?: number) {
+  return index === undefined ? undefined : endings[group as keyof typeof endings]?.[index];
+}
 export type Channel = 'neighbor' | 'antique' | 'tools' | 'premium';
-interface Reply { revision?: number; scene: string; answer: number; day: number; context?: string }
+interface Reply { closing?: number; viaCall?: true; revision?: number; scene: string; answer: number; day: number; context?: string }
 type Scores = Record<typeof lifeStats[number], number>;
 type Meeting = 'walk' | 'cinema' | 'drive';
 export const contactStatus = 45;
 export const orderBudget = 18000;
-export const phoneChoices = ['bookDrive', 'motorEvent', 'read', 'reply', 'text', 'answer', 'skipCall', 'callBackLater', 'declineCall', 'call',
+export const phoneChoices = ['relationshipLater', 'stayFriends', 'finishScene', 'callTopic', 'callMood', 'callPlan', 'endCall', 'bookHome','bookDrive', 'motorEvent', 'read', 'reply', 'text', 'answer', 'skipCall', 'callBackLater', 'declineCall', 'call',
   'bookWalk', 'bookCinema', 'attend', 'reschedule', 'cancel', 'apologize', 'friendship', 'mutual', 'commit', 'introduce', 'sell', 'pickUpHouse', 'inviteHome', 'declineHome', 'laterHome', 'visitHome', 'sceneReply', 'specialSale', 'declineSpecial'] as const;
 export type PhoneChoice = typeof phoneChoices[number];
 export interface PhoneCommand {
@@ -43,6 +58,9 @@ interface Call {
   readonly hidden?: true;
 }
 export interface PhoneState {
+  readonly session?: { id: number; mood?: number; scene?: string; context?: string; answer?: number; plan?: number; promised: boolean };
+  readonly homeHistory?: readonly { activity: number; day: number; listened?: true }[];
+  readonly relationshipLog?: readonly { day: number; revision: number; choice: 'commit' | 'mutual' | 'friendship' | 'relationshipLater' | 'stayFriends' }[];
   readonly motorVisits?: readonly number[];
   readonly lastDrive?: { day: number; car: typeof personalCars[number]['id'] };
   readonly replies?: readonly Reply[];
@@ -57,7 +75,7 @@ export interface PhoneState {
   readonly messages: readonly Message[];
   readonly read: number;
   readonly call?: Call;
-  readonly meeting?: { readonly id: number; readonly kind: Meeting; readonly day: number; readonly moved?: true };
+  readonly meeting?: { readonly id: number; readonly kind: Meeting | 'home'; readonly activity?: number; readonly day: number; readonly moved?: true };
   readonly order?: { readonly id: number; readonly itemId: string; readonly itemName: string; readonly price: number; readonly due: number };
   readonly contact?: true;
   readonly orderWeek?: number;
@@ -149,9 +167,11 @@ function conversations(state: Stage7State, phone: PhoneState, known: boolean) {
     }).at(-1);
     const fresh = scenes.filter(scene => eligible.includes(scene.group) && !history.some(r => r.scene === scene.id));
     const urgent = fresh.filter(scene => scene.group === 'conflict' || scene.group === 'event');
-    const pool = urgent.length ? urgent : fresh;
+    const repeatable = channel === 'neighbor' ? scenes.filter(s => s.group === 'daily' && history.some(r =>
+      r.scene === s.id && state.calendar.day - r.day >= 7)) : [];
+    const pool = urgent.length ? urgent : fresh.length ? fresh : repeatable;
     const scene = pool[(state.calendar.day - 1) % Math.max(1, pool.length)];
-    return { channel, scene: last?.day === state.calendar.day ? undefined : scene, last,
+    return { channel, scene: last?.day === state.calendar.day || channel === 'neighbor' && phone.talkDay === state.calendar.day ? undefined : scene, last,
       context: scene?.group === 'event' ? phone.news?.[0] : undefined };
   });
 }
@@ -195,8 +215,22 @@ export function phoneView(state: Stage7State) {
   const latest = phone.messages.at(-1);
   const score = weightedScore(phone.scores);
   const cinemaPrice = economyFor(state.base).offerPrice('cinema');
+  const level = houseLevel(state.base.house, state.base.workshop, game.assets.includes('home'));
+  const deferred = phone.relationshipLog?.at(-1);
+  const paused = deferred?.day === day && (deferred.choice === 'relationshipLater' || deferred.choice === 'stayFriends');
+  const activities = homeActivities.map((activity, index) => ({ ...activity, index, unlocked: activity.level <= level,
+    ready: activity.cost <= game.bank && !phone.homeHistory?.some(entry => entry.activity === index && day - entry.day < 3) }));
+  function baseHomeReady() {
+    const activity = activities.find(a => a.index === phone.meeting?.activity);
+    return state.base.room === 'home' && !!activity?.unlocked && activity.ready && outingAvailable(period) && !phone.conflict;
+  }
+  const dateScene = phone.session?.answer === 0 ? phone.session.scene : undefined;
+  const invitation = dateScene === 'date-02' ? { kind:'cinema' as const, title:'Сходим в кино?', allowed: game.bank >= cinemaPrice && game.status >= 8 && outingAvailable(period) }
+    : { kind:'walk' as const, title:'Может, выйдем прогуляться?', allowed:true };
   return {
-    prestige: game.status + (state.personalCar ? carBenefits[state.personalCar].prestige : 0),
+    invitation, callScene: phone.session?.scene ? sceneById.get(phone.session.scene) : undefined,
+    session: phone.session, activities, homeHistory: phone.homeHistory ?? [], relationshipLog: phone.relationshipLog ?? [],
+    prestige: housePrestige[level] + (state.personalCar ? carBenefits[state.personalCar].prestige : 0),
     lastDrive: phone.lastDrive,
     canDrive: !!state.personalCar && period === 'evening',
     motorEvents: motorEvents.map((event, index) => ({ ...event, index,
@@ -209,7 +243,9 @@ export function phoneView(state: Stage7State) {
       const offer = order && order.due >= day ? { itemId: order.ids[0]!, name: order.ids.map(id => state.base.items.find(i => i.id === id)?.name).join(' + '),
         price: order.prices.reduce((a,b) => a + b, 0), due: order.due } : undefined;
       return { ...entry, offer,
-        reaction: entry.last && (entry.last.answer === 2 ? 'Хорошо, вернёмся к этому в другой раз.' : sceneById.get(entry.last.scene)?.perspective),
+        canFinish: entry.last?.day === day && !entry.last.viaCall && entry.last.answer !== 2 && entry.last.closing === undefined,
+        closing: entry.last && closingLine(sceneById.get(entry.last.scene)!.group, entry.last.closing),
+        reaction: entry.last && sceneById.get(entry.last.scene)?.reactions[entry.last.answer],
         previous: entry.last && sceneById.get(entry.last.scene)?.answers[entry.last.answer] };
     }),
     houseVisit: phone.houseVisit, available: phoneAvailable(state), known, canMeetNeighbor: game.status >= 8,
@@ -218,25 +254,25 @@ export function phoneView(state: Stage7State) {
       ? (state.base.reviews.reduce((sum, { stars }) => sum + stars, 0) / state.base.reviews.length).toFixed(1).replace('.', ',') : null,
     neighborHistory: (phone.replies ?? []).flatMap(reply => {
       const scene = sceneById.get(reply.scene);
-      if (!scene || ['antique', 'tools', 'premium'].includes(scene.group)) return [];
+      if (!scene || reply.viaCall || ['antique', 'tools', 'premium'].includes(scene.group)) return [];
       return [{ day: reply.day, revision: reply.revision ?? 0,
         prompt: [reply.context, scene.line].filter(Boolean).join(' '),
         answer: scene.answers[reply.answer]!,
-        reaction: reply.answer === 2 ? 'Хорошо, вернёмся к этому в другой раз.' : scene.perspective }];
+        closing: closingLine(scene.group, reply.closing), reaction: scene.reactions[reply.answer]! }];
     }),
     messages: phone.messages.map(message => ({ ...message, text: phoneTopics[message.topic][message.variant]! })),
     unread: phone.messages.filter(({ id }) => id > phone.read).length,
     canReply: known && Boolean(latest && !latest.choice && latest.day === day) && phone.talkDay !== day && !phone.conflict,
-    canText: known && phone.talkDay !== day && !phone.conflict, canCall: known && phone.talkDay !== day && !phone.conflict,
+    canText: known && phone.talkDay !== day && !phone.conflict, canAnswer: !phone.session && phone.talkDay !== day, canCall: !phone.session && known && phone.talkDay !== day && !phone.conflict,
     call: phone.call ? { ...phone.call, text: phoneTopics.call[phone.call.id % phoneTopics.call.length]! } : undefined,
     meeting: phone.meeting, canBook: known && !phone.conflict && score >= 2500 && !phone.meeting &&
       phone.meetDay !== day && day < Number.MAX_SAFE_INTEGER,
     cinemaPrice, canCinema: game.bank >= cinemaPrice && game.status >= 8 && outingAvailable(period),
     canAttend: Boolean(phone.meeting && phone.meeting.day === day &&
-      (phone.meeting.kind === 'walk' || (phone.meeting.kind === 'drive' ? !!state.personalCar && period === 'evening' : game.bank >= cinemaPrice && game.status >= 8 && outingAvailable(period)))),
+      (phone.meeting.kind === 'home' ? baseHomeReady() : phone.meeting.kind === 'walk' || (phone.meeting.kind === 'drive' ? !!state.personalCar && period === 'evening' : game.bank >= cinemaPrice && game.status >= 8 && outingAvailable(period)))),
     conflict: phone.conflict === true, canFriendship: phone.consent !== 'friends',
-    canMutual: phone.consent === 'friends' && score >= 5000 && !phone.conflict,
-    canCommit: phone.consent === 'mutual' && phone.milestone && score >= 8000 && !phone.conflict,
+    canMutual: !paused && phone.consent === 'friends' && score >= 5000 && !phone.conflict,
+    canCommit: !paused && phone.consent === 'mutual' && phone.milestone && score >= 8000 && !phone.conflict,
     contact: phone.contact === true, canIntroduce: !phone.contact && contactAvailable(state, phone),
     order: phone.order, canSell: Boolean(phone.order && day <= phone.order.due && suitableItem(state, phone.order.itemId)),
   };
@@ -251,8 +287,53 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
   const view = phoneView(state);
   const phone = phoneFor(state);
   const id = game.revision + 1;
+  const topic = view.conversations.find(c => c.channel === 'neighbor');
+  function startCall(promised: boolean) {
+    return { id, promised, ...(topic?.scene ? { scene: topic.scene.id } : {}), ...(topic?.context ? { context: topic.context } : {}) };
+  }
   let next: PhoneState;
   switch (command.choice) {
+    case 'bookHome': {
+      const activity = view.activities.find(a => a.index === command.target);
+      if (!view.canBook || !activity?.unlocked || !activity.ready || !outingAvailable(period)) return state;
+      next = { ...phone, meeting: { id, kind: 'home', activity: activity.index, day } };
+      break;
+    }
+    case 'callTopic': {
+      const session = phone.session;
+      const scene = session?.scene && sceneById.get(session.scene);
+      const answer = command.target;
+      if (!session || !scene || session.mood === undefined || session.answer !== undefined ||
+        command.sceneId !== String(session.id) || answer === undefined || ![0,1,2].includes(answer)) return state;
+      next = { ...phone, session: { ...session, answer },
+        ...(scene.group === 'event' && phone.news?.[0] === session.context ? { news: phone.news?.slice(1) ?? [] } : {}),
+        replies: [...(phone.replies ?? []).filter(r => r.scene !== scene.id), { revision: id, scene: scene.id, day, answer,
+          ...(session.context ? {context: session.context} : {}), viaCall: true }] };
+      break;
+    }
+    case 'callMood':
+    case 'callPlan':
+    case 'endCall': {
+      const session = phone.session;
+      if (!session || command.sceneId !== String(session.id)) return state;
+      const answer = command.target;
+      if (command.choice === 'endCall') {
+        const { session: _closed, ...rest } = phone;
+        next = rest;
+      } else {
+        if (answer === undefined || ![0, 1, 2].includes(answer)) return state;
+        if (command.choice === 'callMood') {
+          if (session.mood !== undefined) return state;
+          next = { ...change(phone, { [answer === 0 ? 'interest' : 'trust']: 4, reliability: session.promised ? 9 : 0 }),
+            talkDay: day, session: { ...session, mood: answer } };
+        } else {
+          if (session.mood === undefined || session.plan !== undefined || session.scene && session.answer === undefined || answer < 2 && !phone.meeting && (!view.canBook || !view.invitation.allowed)) return state;
+          next = { ...phone, session: { ...session, plan: answer }, ...(answer < 2 && !phone.meeting
+            ? { meeting: { id, kind: view.invitation.kind, day: day + answer } as const } : {}) };
+        }
+      }
+      break;
+    }
     case 'declineSpecial':
     case 'specialSale': {
       const channel = command.channel;
@@ -270,15 +351,29 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
       return { ...state, base: command.choice === 'specialSale' ? settleSales(base, sales, state.flea.items) : updateStage5(base, {}),
         phone: { ...phone, specialOrders: orders, specialistDay: { ...phone.specialistDay, [channel]: day } } };
     }
+    case 'finishScene': {
+      const c = view.conversations.find(c => c.channel === command.channel);
+      if (!c?.canFinish || !c.last || c.last.scene !== command.sceneId || (command.target !== 0 && command.target !== 1)) return state;
+      const closing = command.target;
+      next = { ...phone, replies: phone.replies!.map(r => r === c.last ? { ...r, closing } : r) };
+      break;
+    }
     case 'sceneReply': {
+      if (command.channel === 'neighbor' && (phone.session || phone.talkDay === day)) return state;
       const conversation = view.conversations.find(c => c.channel === command.channel);
       const scene = conversation?.scene;
       const answer = command.target;
       if (!scene || scene.id !== command.sceneId || answer === undefined || ![0,1,2].includes(answer)) return state;
-      next = { ...(command.channel === 'neighbor' && answer < 2 ? change(phone, { interest: 1 }) : phone),
-        replies: [...(phone.replies ?? []), { revision: id, scene: scene.id, answer, day, ...(conversation?.context ? { context: conversation.context } : {}) }] };
+      next = { ...(command.channel === 'neighbor' && answer < 2 ? change(phone, answer === 0 ? { interest: 1 } : { trust: 1 }) : phone),
+        ...(command.channel === 'neighbor' ? { talkDay: day } : {}),
+        replies: [...(phone.replies ?? []).filter(r => r.scene !== scene.id), { revision: id, scene: scene.id, answer, day, ...(conversation?.context ? { context: conversation.context } : {}) }] };
+      const homeDate = scene.id === 'date-07' ? 1 : scene.id === 'date-10' ? 4 : scene.id === 'date-13' ? 5 : undefined;
+      if (homeDate !== undefined && answer === 0 && view.canBook && outingAvailable(period) &&
+        view.activities[homeDate]?.ready && view.activities[homeDate]?.unlocked) {
+        next = { ...next, meeting: { id, kind:'home', activity:homeDate, day } };
+      }
       if (scene.group === 'event') next = { ...next, news: phone.news?.slice(1) ?? [] };
-      if (scene.group === 'date' && answer === 0 && view.canBook) {
+      if (['date-01', 'date-02'].includes(scene.id) && answer === 0 && view.canBook) {
         const kind = scene.id === 'date-02' ? 'cinema' : 'walk';
         if (kind !== 'cinema' || view.canCinema) next = { ...next, meeting: { id, kind, day } };
       }
@@ -310,8 +405,13 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
       const last = phone.messages.at(-1);
       const choice = command.choice;
       if (choice === 'reply' ? !view.canReply || last?.id !== command.target : !view.canText) return state;
+      if (choice === 'call') {
+        if (!view.canCall) return state;
+        next = { ...phone, session: startCall(false) };
+        break;
+      }
       next = addMessage({ ...change(phone, { interest: 4, ...(choice === 'reply' ? { reliability: 3 } : {}) }),
-        talkDay: day, read: id }, choice === 'call' ? 'outgoing' : 'hello', id, day, choice);
+        talkDay: day, read: id }, 'hello', id, day, choice);
       break;
     }
     case 'skipCall':
@@ -323,9 +423,10 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
       if (command.choice === 'skipCall' || command.choice === 'callBackLater') {
         if (command.choice === 'callBackLater' ? call.promised || day >= Number.MAX_SAFE_INTEGER : call.hidden) return state;
         next = { ...rest, call: { ...call, hidden: true, ...(command.choice === 'callBackLater' ? { promised: true, due: day + 1 } : {}) } };
-      } else next = addMessage({ ...(command.choice === 'answer'
-        ? change(rest, { trust: 3, interest: 4, reliability: call.promised ? 9 : 4 }) : rest), read: id },
-      command.choice === 'answer' ? 'outgoing' : 'decline', id, day, command.choice);
+      } else if (command.choice === 'answer') {
+        if (phone.session || phone.talkDay === day) return state;
+        next = { ...rest, session: startCall(!!call.promised), read: id };
+      } else next = addMessage({ ...rest, read: id }, 'decline', id, day, command.choice);
       break;
     }
     case 'motorEvent': {
@@ -361,6 +462,14 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
         break;
       }
       if (!view.canAttend) return state;
+      if (meeting.kind === 'home') {
+        const activity = view.activities.find(a => a.index === meeting.activity);
+        if (!activity || command.sceneId !== undefined && command.sceneId !== 'listen') return state;
+        const listened = command.sceneId === 'listen';
+        return { ...state, calendar: finishOuting(state.calendar), base: updateStage5(base, {}, game.bank - activity.cost),
+          phone: { ...change(rest, { [listened ? 'trust' : activity.stat]: 4 }), milestone: true, meetDay: day,
+            homeHistory: [...(phone.homeHistory ?? []).slice(-29), { activity: activity.index, day, ...(listened ? {listened: true as const} : {}) }] } };
+      }
       const paid = meeting.kind === 'cinema' ? applySpending(game, 'cinema', economyFor(base)) : game;
       if (meeting.kind === 'cinema' && paid === game) return state;
       const award = meeting.kind === 'walk' && !phone.socialMeeting ? 2 : 0;
@@ -383,11 +492,16 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
       next = addMessage({ ...change(rest, { trust: 5, reliability: 5 }), read: id }, 'reconcile', id, day, 'apologize');
       break;
     }
+    case 'relationshipLater':
+    case 'stayFriends':
+      if (!(view.canMutual || command.choice === 'relationshipLater' && view.canCommit)) return state;
+      next = { ...phone, relationshipLog: [...(phone.relationshipLog ?? []).slice(-19), { day, revision: id, choice: command.choice }] };
+      break;
     case 'friendship':
     case 'mutual':
     case 'commit':
       if (!(command.choice === 'friendship' ? view.canFriendship : command.choice === 'mutual' ? view.canMutual : view.canCommit)) return state;
-      next = { ...phone, consent: command.choice === 'commit' ? 'close' : command.choice === 'mutual' ? 'mutual' : 'friends' };
+      next = { ...phone, relationshipLog: [...(phone.relationshipLog ?? []).slice(-19), { day, revision: id, choice: command.choice }], consent: command.choice === 'commit' ? 'close' : command.choice === 'mutual' ? 'mutual' : 'friends' };
       break;
     case 'introduce':
       if (!view.canIntroduce) return state;
@@ -412,6 +526,7 @@ export function maintainPhone(before: Stage7State, next: Stage7State, command: {
   let phone = original;
   const { day } = next.calendar;
   const id = next.base.base.game.revision;
+  if (phone.session && before.calendar.day !== day) { const { session: _expired, ...rest } = phone; phone = rest; }
   // Legacy narrative choices still contribute once through the same visible relationship score.
   if (before.life !== next.life && next.life) {
     const previous = before.life ?? initialLife(before.base.base.relationshipStep);
@@ -420,7 +535,10 @@ export function maintainPhone(before: Stage7State, next: Stage7State, command: {
     if (previous.broken === next.life.broken || !next.life.broken) phone = change(phone, effect);
     else phone = penalize(phone, day);
   }
-  if (known && command.type === 'buyHouse' && !phone.houseVisit) phone = { ...phone, houseVisit: 'ring' };
+  if (known && command.type === 'buyHouse') {
+    const { homeInvitationDay: _previous, ...rest } = phone;
+    phone = { ...rest, houseVisit: 'ring' };
+  }
   if (known) {
     const loss = next.base.lastDeal !== before.base.lastDeal && (next.base.lastDeal?.receipt.profit ?? 0) < 0;
     const news = loss ? 'Слышала, продажа не окупила покупку.' : command.type === 'buyHouse' ? 'Ты переехал в новый дом.' :

@@ -385,7 +385,7 @@ it('покупает дом только со двора за указанную
   const yard = play(garage, home);
   const bought = reload(play(yard, buy));
   expect(getView(bought).life.home.level).toBe(2);
-  expect(bought.base.base.game).toMatchObject({ bank: 0, status: 9, assets: ['home'] });
+  expect(bought.base.base.game).toMatchObject({ bank: 0, status: 4, assets: ['home'] });
   expect(applyCommand(bought, { ...buy, expectedRevision: revision(yard) })).toBe(bought);
   expect(send(bought, buy)).toBe(bought);
 });
@@ -1440,4 +1440,44 @@ it('уменьшает размер уже доставленной вещи в 
   if (restored.kind !== 'loaded') throw Error(restored.kind);
   expect(restored.state.base.items.find(item => item.name === 'Велосипед')?.size).toBe(3);
   expect(restored.state.base.base.game.bank).toBe(delivered.base.base.game.bank);
+});
+
+it('сохраняет разговор после каждого ответа и бронирует завтрашнюю встречу один раз', () => {
+  const start = play(funded(0, 8), home, neighbor, lifeChoice('leave'), leaveNeighbor);
+  const ring = reload(play(start, phoneChoice('answer', getView(start).phone.call!.id)));
+  expect(getView(ring).phone.score).toBe(getView(start).phone.score);
+  const sceneId = String(ring.phone!.session!.id);
+  const reply = (choice: PhoneChoice, target?: number) => ({...phoneChoice(choice, target), sceneId});
+  const mood = reload(play(ring, reply('callMood', 2)));
+  expect(send(mood, reply('callMood', 1))).toBe(mood);
+  const topic = reload(play(mood, reply('callTopic', 1)));
+  const booked = reload(play(topic, reply('callPlan', 1)));
+  expect(booked.phone?.meeting?.day).toBe(start.calendar.day + 1);
+  expect(send(booked, reply('callPlan', 0))).toBe(booked);
+  expect(reload(play(booked, reply('endCall'))).phone?.session).toBeUndefined();
+});
+
+it('домашний вечер наследуется новым домом и оплачивается один раз при встрече', () => {
+  const start = play(funded(500000, 8), home, neighbor, lifeChoice('talk'), leaveNeighbor, home, {type:'buyHouse', level:4});
+  const view = getView(start).phone;
+  expect(view.activities.filter(a => a.unlocked)).toHaveLength(8);
+  expect(view.prestige).toBe(20);
+  expect(send(start, phoneChoice('bookHome', 9))).toBe(start);
+  const booked = reload(play(start, phoneChoice('bookHome', 7)));
+  const attend = phoneChoice('attend', booked.phone!.meeting!.id);
+  const done = reload(play(booked, attend));
+  expect(done.base.base.game.bank).toBe(start.base.base.game.bank - 350);
+  expect(done.phone?.homeHistory?.at(-1)?.activity).toBe(7);
+  expect(send(done, attend)).toBe(done);
+});
+
+it('складывает бонусы дома и активной машины и сохраняет награду без смены рейтинга за покупку', async () => {
+  const { cityRewardBonus } = await import('./houses');
+  expect(cityRewardBonus(20,4,10)).toBe(5);
+  expect(cityRewardBonus(20,4,0)).toBe(3);
+  expect(cityRewardBonus(20,5,40)).toBe(12);
+  const yard = reload(play(funded(390000, 18), home, {type:'buyHouse',level:4}));
+  expect(yard.base.base.game.status).toBe(18);
+  const visited = reload(play(yard, auctions, {type:'spend',offerId:'restaurant'}));
+  expect(visited.paidVisit?.record).toMatchObject({ houseLevel:4,statusGain:5 });
 });

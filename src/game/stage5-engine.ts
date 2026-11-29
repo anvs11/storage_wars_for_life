@@ -12,7 +12,6 @@ import { prologueFrames } from './stage5-contract';
 import { describeVehicle, hasBonusAuction, requiresLongBed, transportOffers } from './transport';
 import type { TransportState } from './transport';
 import { houseCapacity, houseLevel, houses } from './houses';
-import { offers } from './progression';
 
 export interface OwnedItem extends GarageItemView {
   readonly value: number;
@@ -454,7 +453,7 @@ function handleRoom(state: Stage5State, command: Stage5Command, boxed: readonly 
         ...(command.level >= 3 ? { workshop: true } : {}),
         ...(command.level === 4 || command.level === 5 ? { house: command.level } : {}),
         base: { ...state.base, game: { ...game, revision: game.revision + 1, bank: game.bank - price,
-          status: game.status + (hasHome ? 0 : offers.home.statusGain), assets: hasHome ? game.assets : [...game.assets, 'home'] } },
+          assets: hasHome ? game.assets : [...game.assets, 'home'] } },
       };
     }
     case 'upgradeTransport': {
