@@ -13,7 +13,7 @@ function firstTip(state: Stage7State, view: Stage7View): Tip | null {
   const { screen, calendar } = view;
   const { base } = state;
   const game = base.base.game;
-  if (game.phase === 'prologue' || view.paidVisit?.open || view.flea.visit || calendar.period === 'night') return null;
+  if (game.phase === 'prologue' || view.paidVisit?.open || calendar.period === 'night') return null;
 
   const lot = game.lotNumber;
   const starterItem = base.items.find(({ id }) => id === 'home-kettle') ?? base.items[0];

@@ -13,71 +13,11 @@ import './stage7.css';
 
 const primary = 'garage__button garage__button--primary';
 
-function boxContents(view: Stage7View, dispatch: Stage7Dispatch, canUnpack = false): HTMLElement {
-  const { flea, screen } = view;
-  const panel = element('section', 'garage__panel stage7__box');
-  panel.append(element('h2', 'garage__heading', 'Коробка для барахолки'),
-    element('p', 'hub__detail', `Занято ${flea.used} из ${flea.limit} мест · свободно ${flea.limit - flea.used}`));
-  const pending = screen.phase === 'cargo' && screen.baggage
-    ? screen.items.filter(({ id }) => flea.packing.some((item) => item.id === id && item.selected)) : [];
-  if (!flea.items.length && !pending.length) panel.append(element('p', 'hub__detail', 'В коробке пока пусто.'));
-  else {
-    const items = element('ul', 'stage7__box-items');
-    for (const item of flea.items) {
-      const row = element('li', 'stage7__box-row');
-      const { min, max } = item.estimate;
-      row.append(element('span', '', `${item.name} · оценка ${min === max ? rubles(min) : `${rubles(min)}–${rubles(max)}`}`));
-      if (canUnpack) {
-        const button = actionButton('Вернуть в гараж', 'garage__button',
-          () => dispatch({ type: 'unpackFlea', expectedRevision: screen.revision, itemId: item.id }));
-        button.setAttribute('aria-label', `Вернуть в гараж: ${item.name}`);
-        button.disabled = !item.canReturn;
-        row.append(button);
-        if (!item.canReturn) row.append(element('span', 'hub__detail', 'Место хранения заполнено.'));
-      }
-      items.append(row);
-    }
-    for (const item of pending) items.append(element('li', '', `${item.name} · после сохранения находок`));
-    panel.append(items);
-  }
-  return panel;
-}
-
-function mountFleaVisit(root: HTMLElement, view: Stage7View, dispatch: Stage7Dispatch): void {
-  const { flea, screen, calendar } = view;
-  const visit = flea.visit!;
-  const page = element('section', 'garage');
-  const header = element('header', 'garage__header');
-  const title = element('h1', 'garage__title', visit.phase === 'offer' ? 'Поездка на барахолку' : 'Квитанция барахолки');
-  title.tabIndex = -1;
-  header.append(title, bankFor(screen.bank));
-  page.append(header);
-
-  if (visit.phase === 'offer') {
-    page.append(element('p', 'hub__detail', `${calendar.weekday} · поездка займёт утренний выезд.`), boxContents(view, dispatch));
-    const actions = element('div', 'garage__controls');
-    actions.append(actionButton('Поехать утром', primary, () => dispatch({ type: 'confirmFleaVisit', expectedRevision: screen.revision })),
-      actionButton('Отменить поездку', 'garage__button', () => dispatch({ type: 'cancelFleaVisit', expectedRevision: screen.revision })));
-    page.append(actions);
-  } else {
-    const report = element('section', 'garage__panel stage7__box');
-    report.append(element('h2', 'garage__heading', `Выручка · ${rubles(visit.revenue)}`));
-    if (visit.sold.length) {
-      const sold = element('ul', 'stage7__box-items');
-      for (const item of visit.sold) sold.append(element('li', '', `${item.name} · ${rubles(item.price)}`));
-      report.append(sold);
-    } else report.append(element('p', 'hub__detail', 'Покупателей сегодня не нашлось.'));
-    page.append(report, boxContents(view, dispatch), element('p', 'hub__detail', 'Дневной выезд доступен.'),
-      actionButton('Вернуться домой', primary, () => dispatch({ type: 'closeFleaReceipt', expectedRevision: screen.revision })));
-  }
-  replaceScreen(root, page, title);
-}
-
 function familyDatePanel(view: Stage7View, dispatch: Stage7Dispatch): HTMLElement | null {
   const { screen, calendar, familyDate: date } = view;
   if (!date || (screen.phase !== 'home' && screen.phase !== 'relationship')) return null;
   const expectedRevision = screen.revision;
-  const panel = element('section', 'garage__panel stage7__box');
+  const panel = element('section', 'garage__panel stage7__occasion');
   panel.setAttribute('aria-label', 'Семейная дата');
   const affection = date.affection > 0 ? `+${date.affection}` : date.affection < 0 ? '−1' : '0';
   panel.append(element('h2', 'garage__heading', familyOccasion), element('p', 'hub__detail', `Реакция на семейную дату · ${affection}`));
@@ -110,7 +50,7 @@ function familyDatePanel(view: Stage7View, dispatch: Stage7Dispatch): HTMLElemen
 
 export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage7Dispatch, animateVisit = false,
   openShop?: () => void): void {
-  const { screen, calendar, flea, paidVisit } = view;
+  const { screen, calendar, paidVisit } = view;
   if (screen.phase !== 'inspection') clearInspection(root);
   const lifeFocus = root.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.lifeFocus : undefined;
   const expectedRevision = screen.revision;
@@ -135,7 +75,7 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
   if (paidVisit?.open) {
     mountPaidVisit(root, paidVisit.record, {
       bank: screen.bank, revision: screen.revision, calendar, relationship: screen.phase === 'relationship',
-      vehicle: view.vehicle,
+      vehicle: view.vehicle, house: paidVisit.record.houseLevel ?? view.life.home.level,
       ...(view.personalCar ? { personalCar: view.personalCar } : {}),
     }, dispatch, animateVisit);
     return;
@@ -154,11 +94,6 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     wake.dataset.screenFocus = 'wake-up';
     night.append(header, sky, wake);
     replaceScreen(root, night, title);
-    return;
-  }
-
-  if (flea.visit) {
-    mountFleaVisit(root, view, dispatch);
     return;
   }
 
@@ -207,11 +142,11 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
   };
   if ((screen.phase === 'cargo' && !screen.baggage && view.canParkLot && !screen.items.some(i => i.selected)) ||
       (screen.phase === 'result' && (view.tour || view.closingCall))) {
-    if (!root.querySelector('.door-picture')) mountStage5(root, screen, dispatch, calendar, { data: flea, dispatch });
+    if (!root.querySelector('.door-picture')) mountStage5(root, screen, dispatch, calendar);
     advanceTour(screen.phase === 'cargo' ? `Лот ваш за ${rubles(screen.purchasePrice)}!` : view.closingCall);
     return;
   }
-  mountStage5(root, screen, dispatch, calendar, { data: flea, dispatch });
+  mountStage5(root, screen, dispatch, calendar);
   if (screen.phase === 'cargo' && !view.canParkLot && view.parkedLots.some(lot => lot.lotNumber > screen.lotNumber)) {
     const finish = root.querySelector<HTMLButtonElement>('[data-screen-focus="finish"]');
     if (finish) finish.textContent = 'Груз уложен · к следующей покупке';
@@ -345,12 +280,6 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
   if (calendar.bonusAuction) summary.append(element('p', 'hub__detail', calendar.bonusAuction === 'available'
     ? 'Доступен вечерний аукцион' : 'Вечерний аукцион использован'));
   if (screen.phase === 'home') {
-    const { weekday, daysAway } = calendar.nextMarket;
-    const when = daysAway === 0 ? 'сегодня утром' : `${weekday.toLowerCase()}, утром`;
-    summary.append(element('p', 'hub__detail', `В календаре · барахолка, ${when}`));
-    if (flea.canVisit) panel.append(actionButton('На барахолку', primary,
-      () => dispatch({ type: 'openFleaVisit', expectedRevision })));
-    else if (daysAway === 0) summary.append(element('p', 'hub__detail', 'Сложи вещи для барахолки в гараже.'));
     if (paidVisit) panel.append(actionButton('Фото последней поездки', 'garage__button',
       () => dispatch({ type: 'openVisitPhoto', expectedRevision })));
     if (outingAvailable(calendar.period)) {
@@ -398,8 +327,5 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
   }
   const datePanel = familyDatePanel(view, dispatch);
   if (datePanel) panel.after(datePanel);
-  if (screen.phase === 'garage' || screen.phase === 'cargo' && screen.baggage) {
-    panel.after(boxContents(view, dispatch, screen.phase === 'garage'));
-  }
   mountLife(root, view, dispatch, lifeFocus);
 }

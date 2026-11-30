@@ -1,4 +1,4 @@
-import type { GarageLot } from './catalog';
+import type { GarageLot, LotFind } from './catalog';
 import { draw, seededRandom } from './random';
 import { generateLot, opponentLimits } from './repeat-auctions';
 import type { AuctionTier, Stage3Scene } from './stage3-contract';
@@ -137,6 +137,13 @@ export function biddersFor(seed: number) {
   return Array.from({ length: 3 }, () => available.splice(Math.floor(random() * available.length), 1)[0]!);
 }
 
+function fillerFind(boxId: string, value: number): LotFind {
+  return {
+    id: boxId + '-item-1', name: 'Упаковка носков', condition: 'worn', salePrice: value,
+    hint: { text: 'На обёртке следы сырости, внутри несколько целых пар.', estimatedSalePrice: { min: 50, max: 600 } },
+  };
+}
+
 export const stage18Economy = {
   ...stage16Economy,
   lot(tier: AuctionTier, seed: number, number: number) {
@@ -149,11 +156,22 @@ export const stage18Economy = {
     if (lot.sceneId === 'tutorial') return { ...lot, opponents };
     const id = `lot-${number}-box-${lot.boxes.length + 1}`;
     const value = 50 + Math.floor(random() * 551);
-    const contents = random() < .55 ? [] : [{
-      id: id + '-item-1', name: 'Упаковка носков', condition: 'worn' as const, salePrice: value,
-      hint: { text: 'На обёртке следы сырости, внутри несколько целых пар.', estimatedSalePrice: { min: 50, max: 600 } },
-    }];
+    const contents = random() < .55 ? [] : [fillerFind(id, value)];
     return { ...lot, opponents, boxes: [...lot.boxes, { id, name: 'Картонная коробка', contents }] };
+  },
+};
+
+export const stage19Economy = {
+  ...stage18Economy,
+  auctionStatus: { ordinary: 0, selected: 15, antique: 30 },
+  lot(tier: AuctionTier, seed: number, number: number): GarageLot<Stage3Scene> {
+    const lot = stage18Economy.lot(tier, seed, number);
+    const boxes = lot.boxes.map(box => {
+      if (box.id === lot.screenId || box.contents.length) return box;
+      const value = 50 + Math.floor(draw(seed ^ 0x3a71985).value * 551);
+      return { ...box, contents: [fillerFind(box.id, value)] };
+    });
+    return { ...lot, boxes };
   },
 };
 

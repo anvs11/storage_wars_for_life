@@ -10,7 +10,6 @@ import { mountHub } from './hub';
 import { inventoryFor, receiptFacts, saleFacts } from './inventory';
 import { mountRelationship } from './relationship';
 import { mountNewScene } from './stage5';
-import type { FleaControls } from './stage5';
 import './garage.css';
 import './stage3.css';
 
@@ -233,7 +232,7 @@ function mountAuction(root: HTMLElement, view: Stage3AuctionView, dispatch: Stag
   }
 }
 
-export function mountStage5(root: HTMLElement, view: Stage5View, dispatch: Stage5Dispatch, calendar?: CalendarView, flea?: FleaControls): void {
+export function mountStage5(root: HTMLElement, view: Stage5View, dispatch: Stage5Dispatch, calendar?: CalendarView): void {
   switch (view.phase) {
     case 'hub':
       mountHub(root, view, dispatch, () => dispatch({ type: 'navigate', room: 'home', expectedRevision: view.revision }), calendar);
@@ -255,7 +254,7 @@ export function mountStage5(root: HTMLElement, view: Stage5View, dispatch: Stage
     case 'car':
     case 'market':
     case 'inbox':
-      mountNewScene(root, view, dispatch, flea);
+      mountNewScene(root, view, dispatch);
       break;
     default:
       mountAuction(root, view, dispatch);

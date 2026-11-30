@@ -1,7 +1,7 @@
 import { validReceipt, entitlement, type Receipt } from './purchases';
 import { finishOuting, getCalendarView, outingAvailable } from './stage7-calendar';
 import type { CalendarState, CalendarView } from './stage7-calendar';
-import { baggageItems, boxVolume, fleaCapacity, fleaEstimate, fleaMorning, initialFlea, packingBlock, returnable, sellAtFlea } from './stage7-flea';
+import { initialFlea } from './stage7-flea';
 import type { FleaState } from './stage7-flea';
 import { isCityVisit, visitActivity } from './stage7-events';
 import type { VisitPhoto } from './stage7-events';
@@ -10,7 +10,8 @@ import type { FamilyDate } from './stage7-family';
 import { advanceRelationship, canOpenRelationship, getRelationshipGoal } from './relationships';
 import type { RelationshipGoal, RelationshipStep } from './stage4-contract';
 import type { GarageItemView, Stage5Command, Stage5View, VehicleView } from './stage5-contract';
-import { applyCommand as applyStage5, houseLimit, projectedExcess, instantSalePrice, economyFor, finishCargo, getView as getStage5View, hasTutorialDelivery, listingsWithReplies, newGame as newStage5, settleSales, storageUsage, transportFor, updateStage5, vehicleFor, waitForOffers } from './stage5-engine';
+import { applyCommand as applyStage5, houseLimit, projectedExcess, economyFor, finishCargo, getView as getStage5View, hasTutorialDelivery, listingsWithReplies, newGame as newStage5, settleSales, storageUsage, transportFor, updateStage5, vehicleFor, waitForOffers } from './stage5-engine';
+import { instantSalePrice } from './instant-sale';
 import { hasBonusAuction, requiresLongBed } from './transport';
 import { breakPromise, changeLife, initialLife, isTurntable, lifeScene, lifeScore, referralFor, weekOf } from './life';
 import { houseLevel } from './houses';
@@ -47,6 +48,7 @@ export interface Stage7State {
   readonly round?: OpenRound;
   readonly base: Stage5State;
   readonly calendar: CalendarState;
+  // Legacy save slot. Loading transfers the remaining items to the garage.
   readonly flea: FleaState;
   readonly paidVisit: VisitPhoto | null;
   readonly familyDate: FamilyDate | null;
@@ -69,17 +71,13 @@ export interface Stage7State {
 }
 
 type CalendarAction = 'waitUntilNextPeriod' | 'sleep' | 'wakeUp';
-type FleaNavigation = 'openFleaVisit' | 'cancelFleaVisit' | 'confirmFleaVisit' | 'closeFleaReceipt';
-type FleaPacking = 'packForFlea' | 'unpackFlea' | 'toggleFleaBaggage';
 type PhotoAction = 'openVisitPhoto' | 'closeVisitPhoto';
-type SimpleAction = 'recoverCapital' | 'nextGarageOnTour' | 'leaveAuction' | 'startAuction' | 'auctionTick' | 'skipAsk' | CalendarAction | FleaNavigation | PhotoAction | 'giveBirthdayFlowers' | 'authorizeJob' | 'parkLot'
+type SimpleAction = 'recoverCapital' | 'nextGarageOnTour' | 'leaveAuction' | 'startAuction' | 'auctionTick' | 'skipAsk' | CalendarAction | PhotoAction | 'giveBirthdayFlowers' | 'authorizeJob' | 'parkLot'
   | 'displayTurntable' | 'retrieveTurntable' | 'openReferral' | 'advanceTour';
 
 type Command = Stage5Command | PhoneCommand | {
   [Action in SimpleAction]: { readonly type: Action; readonly expectedRevision: number };
-}[SimpleAction] | { type:'grantPurchase'; receipt:Receipt; expectedRevision:number } | { type:'excludeReview'; index:number; expectedRevision:number } | { type: 'creditVideo'; week: number; expectedRevision: number } | {
-  [Action in FleaPacking]: { readonly type: Action; readonly expectedRevision: number; readonly itemId: string };
-}[FleaPacking] | { readonly type: 'resumeLot'; readonly expectedRevision: number; readonly lotNumber: number }
+}[SimpleAction] | { type:'grantPurchase'; receipt:Receipt; expectedRevision:number } | { type:'excludeReview'; index:number; expectedRevision:number } | { type: 'creditVideo'; week: number; expectedRevision: number } | { readonly type: 'resumeLot'; readonly expectedRevision: number; readonly lotNumber: number }
   | { readonly type: 'chooseLife'; readonly expectedRevision: number; readonly choice: LifeChoice }
   | { readonly type: 'buyPersonalCar'; readonly expectedRevision: number; readonly car: PersonalCar }
   | { readonly type: 'buyVehicle'; readonly expectedRevision: number; readonly target: ShowroomTarget; readonly tradeIn: boolean }
@@ -110,7 +108,6 @@ export interface Stage7View {
   readonly showroom?: ReturnType<typeof showroomView>;
   readonly auctionTransport?: { readonly garageFree: number; readonly tutorialDelivery: boolean; readonly longLoad: string | null };
   readonly calendar: CalendarView;
-  readonly flea: FleaView;
   readonly paidVisit: VisitPhoto | null;
   readonly familyDate: FamilyDateView | null;
   readonly life: LifeView;
@@ -140,15 +137,6 @@ interface FamilyDateView extends FamilyDate {
   readonly nextGoal: RelationshipGoal | null;
 }
 
-export interface FleaView {
-  readonly items: readonly (Pick<GarageItemView, 'id' | 'name' | 'size' | 'estimate'> & { readonly canReturn: boolean })[];
-  readonly packing: readonly { readonly id: string; readonly blocked: string | null; readonly selected: boolean }[];
-  readonly used: number;
-  readonly limit: number;
-  readonly canVisit: boolean;
-  readonly visit: FleaState['visit'];
-}
-
 export function migrateStage5(base: Stage5State): Stage7State {
   return { base, calendar: { day: 1, period: 'morning' }, flea: initialFlea(base), paidVisit: null,
     familyDate: base.base.relationshipStep === 'unmet' ? null : scheduleFamilyDate(1) };
@@ -160,52 +148,6 @@ export function newGame(seed?: number): Stage7State {
 
 function canUseBonusAuction(state: Stage7State): boolean {
   return state.calendar.period === 'evening' && !state.bonusAuctionUsed && hasBonusAuction(transportFor(state.base));
-}
-
-function confirmFleaVisit(state: Stage7State): Stage7State {
-  const { base, calendar, flea } = state;
-  if (!fleaMorning(calendar) || base.room !== 'home' || !flea.items.length) return state;
-  const { seed, sold, remaining } = sellAtFlea(flea);
-  const next = settleSales(base, sold, remaining);
-  if (next === base) return state;
-  return {
-    ...state,
-    base: next, calendar: finishOuting(calendar),
-    flea: { ...flea, items: remaining, seed, visit: {
-      phase: 'receipt', day: calendar.day, bankBefore: base.base.game.bank,
-      sold: sold.map(({ item, price }) => ({ id: item.id, name: item.name, size: item.size, price })),
-      revenue: sold.reduce((sum, { price }) => sum + price, 0),
-    } },
-  };
-}
-
-function packAtHome(state: Stage7State, command: Extract<Stage7Command, { type: 'packForFlea' | 'unpackFlea' }>): Stage7State {
-  const { base, flea } = state;
-  if (base.room !== 'garage') return state;
-  if (command.type === 'packForFlea') {
-    const item = base.items.find(({ id }) => id === command.itemId);
-    if (!item || packingBlock(base, boxVolume(flea.items), item)) return state;
-    return { ...state, base: updateStage5(base, { items: base.items.filter(({ id }) => id !== item.id) }),
-      flea: { ...flea, items: [...flea.items, item] } };
-  }
-  const item = flea.items.find(({ id }) => id === command.itemId);
-  if (!item || !returnable(base, item)) return state;
-  return { ...state, base: updateStage5(base, { items: [...base.items, item] }),
-    flea: { ...flea, items: flea.items.filter(({ id }) => id !== item.id) } };
-}
-
-function toggleBaggageBox(state: Stage7State, itemId: string): Stage7State {
-  const { base, flea } = state;
-  const items = baggageItems(base);
-  const item = items.find(({ id }) => id === itemId);
-  if (!item) return state;
-  const selection = flea.baggageSelection;
-  if (selection.includes(itemId)) {
-    return { ...state, base: updateStage5(base, {}), flea: { ...flea, baggageSelection: selection.filter((id) => id !== itemId) } };
-  }
-  const used = boxVolume(flea.items) + boxVolume(items.filter(({ id }) => selection.includes(id)));
-  if (packingBlock(base, used, item)) return state;
-  return { ...state, base: updateStage5(base, {}), flea: { ...flea, baggageSelection: [...selection, itemId] } };
 }
 
 function giveBirthdayFlowers(state: Stage7State): Stage7State {
@@ -324,10 +266,10 @@ function chooseLife(state: Stage7State, choice: LifeChoice): Stage7State {
   const day = calendar.day;
   let nextBase = base;
   if (id === 'intro') {
-    nextBase = applyStage5(base, { type: 'meetNeighbor', expectedRevision: base.base.game.revision }, state.flea.items);
+    nextBase = applyStage5(base, { type: 'meetNeighbor', expectedRevision: base.base.game.revision });
     if (nextBase === base) return state;
   }
-  if (choice === 'giveCamera' && item) nextBase = settleSales(base, [{ item, price: null }], state.flea.items);
+  if (choice === 'giveCamera' && item) nextBase = settleSales(base, [{ item, price: null }]);
   if (choice === 'reschedule') {
     if (!life.promise) return state;
     return { ...state, base: updateStage5(base, {}), life: { ...life, last: choice, promise: { ...life.promise, due: day + 1 } } };
@@ -398,7 +340,7 @@ function tourOffer(state: Stage7State) {
   const stop = state.tourStop ?? 1;
   const nextPrice = nextAuctionEconomy(state.base).openingBid(game.tier, game.offerSeeds[game.tier], game.lotNumber + 1);
   const loaded = state.base.cargo.length > 0;
-  const canDeliver = !loaded || (game.phase === 'reveal' && finishCargo(state.base, false, state.flea.items) !== null);
+  const canDeliver = !loaded || (game.phase === 'reveal' && finishCargo(state.base, false) !== null);
   const possible = stop < 3 && game.bank - (state.paidBalance ?? 0) >= nextPrice && canDeliver &&
     (game.phase === 'result' || game.phase === 'reveal' || game.phase === 'inspection' && state.round?.bids.at(-1) !== 'player');
   return { stop, nextPrice, possible };
@@ -407,9 +349,14 @@ function tourOffer(state: Stage7State) {
 function previousTourCargo(state: Stage7State) {
   const game = state.base.base.game;
   const first = state.tourUnloading;
-  return first && game.phase === 'reveal' ? state.base.items.filter(item =>
+  return first && game.phase === 'reveal' ? state.base.items.filter((item): item is typeof item & { lotNumber: number } =>
     item.lotNumber !== null && item.lotNumber >= first && item.lotNumber < game.lotNumber &&
     !(item.id === 'owned-1-bicycle' && transportFor(state.base).model === 'scooter')) : [];
+}
+
+function carriedSalePrice(item: ReturnType<typeof previousTourCargo>[number]) {
+  const originalId = item.id.slice(`owned-${item.lotNumber}-`.length);
+  return instantSalePrice(item.estimate.max, item.lotNumber, originalId);
 }
 
 function nextGarageOnTour(state: Stage7State): Stage7State {
@@ -423,7 +370,7 @@ function nextGarageOnTour(state: Stage7State): Stage7State {
     : reduce(closed, { type: game.phase === 'reveal' ? 'parkLot' : 'nextLot', expectedRevision: revision });
   if (parked.base.base.game.phase !== 'hub' || parked === closed) return state;
   const base = applyStage5({ ...parked.base, room: null }, { type: 'enterAuction', tier: game.tier,
-    expectedRevision: parked.base.base.game.revision }, state.flea.items);
+    expectedRevision: parked.base.base.game.revision });
   if (base.base.game.phase !== 'inspection') return state;
   return { ...parked, base, calendar: state.calendar, tourStop: state.tourStop === 2 ? 3 : 2,
     ...(state.base.lotEdition >= 18 ? { tourRosterSeed: state.tourRosterSeed ?? game.lotSeed ?? 0 } : {}) };
@@ -469,11 +416,11 @@ export function applyCommand(state: Stage7State, command: Stage7Command): Stage7
 
 function profileBlockedForAid(state:Stage7State) {
   return state.recoveryWeek === weekOf(state.calendar.day) || state.base.items.length > 0 ||
-    state.base.listings.length > 0 || state.flea.items.length > 0 || state.base.opening !== null || state.base.base.relationshipOpen;
+    state.base.listings.length > 0 || state.base.opening !== null || state.base.base.relationshipOpen;
 }
 
 function reduce(state: Stage7State, command: Stage7Command): Stage7State {
-  const { base, calendar, flea, paidVisit, familyDate } = state;
+  const { base, calendar, paidVisit, familyDate } = state;
   const profile = base.base;
   if (profile.game.revision !== command.expectedRevision) return state;
   const game = profile.game;
@@ -488,7 +435,7 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
     const carried = previousTourCargo(state);
     if (command.type === 'instantSale') {
       const item = carried.find(entry => entry.id === command.itemId);
-      if (item) return { ...state, base: settleSales(base, [{ item, price: instantSalePrice(item.estimate.max) }], flea.items) };
+      if (item) return { ...state, base: settleSales(base, [{ item, price: carriedSalePrice(item) }]) };
     } else if (carried.length && !base.cargo.includes(command.itemId)) {
       const cargo = getView(state).screen;
       if (cargo.phase === 'cargo' && cargo.items.find(item => item.id === command.itemId)?.blocked) return state;
@@ -564,7 +511,7 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
       if (needed > 0) return {...state,recoveryWeek:week,base:updateStage5(base,{},game.bank + needed)};
     }
     if (game.phase !== 'recovery' || game.bank >= game.lot.openingBid || state.recoveryWeek === week ||
-      base.items.length || base.listings.length || flea.items.length) return state;
+      base.items.length || base.listings.length) return state;
     const { jobUnlocked: _job, ...rest } = state;
     return { ...rest, recoveryWeek: week, base: { ...base, job: 0, jobIncorrect: false, base: { ...profile,
       relationshipOpen: false, game: { ...game, phase: 'inspection', bank: game.lot.openingBid + (state.paidBalance ?? 0), revision: game.revision + 1 } } } };
@@ -598,15 +545,6 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
   if (paidVisit?.open) {
     if (command.type !== 'closeVisitPhoto') return state;
     return { ...state, base: updateStage5(base, {}), paidVisit: { ...paidVisit, open: false } };
-  }
-
-  if (flea.visit) {
-    if (flea.visit.phase === 'offer' && command.type === 'confirmFleaVisit') return confirmFleaVisit(state);
-    if ((flea.visit.phase === 'offer' && command.type === 'cancelFleaVisit') ||
-        (flea.visit.phase === 'receipt' && command.type === 'closeFleaReceipt')) {
-      return { ...state, base: updateStage5(base, {}), flea: { ...flea, visit: null } };
-    }
-    return state;
   }
 
   if (command.type === 'sleep' || command.type === 'wakeUp' || command.type === 'waitUntilNextPeriod') {
@@ -667,7 +605,7 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
     return { ...state, base: { ...inbox, base: { ...inbox.base, relationshipOpen: false } },
       life: { ...life, recommendedWeek: weekOf(calendar.day) } };
   }
-  if ((command.type === 'discardItem' || command.type === 'packForFlea' || command.type === 'publish') &&
+  if ((command.type === 'discardItem' || command.type === 'publish') &&
       state.life?.displayId === command.itemId) return state;
   const parkedLots = state.parkedLots ?? [];
   if (command.type === 'parkLot') {
@@ -706,29 +644,6 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
       return { ...state, base: updateStage5(base, {}), paidVisit: { ...paidVisit, open: true } };
     case 'closeVisitPhoto':
       return state;
-    case 'openFleaVisit':
-      if (base.room !== 'home' || !fleaMorning(calendar) || !flea.items.length) return state;
-      return { ...state, base: updateStage5(base, {}), flea: { ...flea, visit: { phase: 'offer' } } };
-    case 'cancelFleaVisit':
-    case 'confirmFleaVisit':
-    case 'closeFleaReceipt':
-      return state;
-    case 'packForFlea':
-    case 'unpackFlea':
-      return packAtHome(state, command);
-    case 'toggleFleaBaggage':
-      return toggleBaggageBox(state, command.itemId);
-    case 'toggleCargo':
-      if (flea.baggageSelection.includes(command.itemId)) return state;
-      break;
-    case 'finishCargo':
-      if (flea.baggageSelection.length) {
-        const delivery = finishCargo(base, command.leaveRemaining, flea.items, flea.baggageSelection);
-        if (!delivery) return state;
-        return { ...state, base: delivery.base,
-          flea: { ...flea, items: [...flea.items, ...delivery.packed], baggageSelection: [] } };
-      }
-      break;
   }
   const visit = visitActivity(command);
   const waits = command.type === 'waitForBuyer';
@@ -737,7 +652,7 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
   const fromRoom = game.phase === 'hub' && !profile.relationshipOpen && base.room !== null;
   const source = fromRoom && (command.type === 'openRelationship' || command.type === 'spend' && visit)
     ? { ...base, room: null } : base;
-  const next = applyStage5(source, command, flea.items);
+  const next = applyStage5(source, command);
   if (next === source) return state;
   if (command.type === 'upgradeTransport' && state.fleet && next.transport) {
     const transport = next.transport;
@@ -781,9 +696,7 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
 }
 
 export function getView(state: Stage7State): Stage7View {
-  const { base, calendar, flea, familyDate } = state;
-  const candidates = base.room === 'garage' ? base.items : baggageItems(base);
-  const used = boxVolume(flea.items) + boxVolume(candidates.filter(({ id }) => flea.baggageSelection.includes(id)));
+  const { base, calendar, familyDate } = state;
   const { game, relationshipStep: step } = base.base;
   const economy = economyFor(base);
   const vehicle = vehicleFor(base);
@@ -837,7 +750,7 @@ export function getView(state: Stage7State): Stage7View {
     return { ...homeScreen, car: { ...homeScreen.car, used }, items: [
       ...homeScreen.items.map(item => !item.selected && !item.tutorialDelivery && used + item.size > homeScreen.car.limit
         ? { ...item, blocked: 'В транспорте нет места.' } : item),
-      ...carried.map(item => ({ ...item, selected: true, blocked: null, instantPrice: instantSalePrice(item.estimate.max) })),
+      ...carried.map(item => ({ ...item, selected: true, blocked: null, instantPrice: carriedSalePrice(item) })),
     ] };
   })() : homeScreen;
   return {
@@ -849,7 +762,7 @@ export function getView(state: Stage7State): Stage7View {
       o.id === 'cinema' || o.id === 'restaurant' || o.id === 'theater'
         ? {...o, statusGain:o.statusGain + cityBonus(state,o.statusGain).bonus} : o)} } : {}),
     vehicle, phone: phoneView(state), jobUnlocked: state.jobUnlocked === true,
-    recoveryReason: base.items.length || base.listings.length || flea.items.length ? 'Продайте имеющиеся вещи на рынке.'
+    recoveryReason: base.items.length || base.listings.length ? 'Продайте имеющиеся вещи на рынке.'
       : state.recoveryWeek === weekOf(calendar.day) ? 'Помощь снова доступна в следующий игровой понедельник.' : null,
     auctionBank:earned,
     grantAvailableInShop: Boolean(state.paidBalance) && game.phase === 'hub' && !profileBlockedForAid(state) &&
@@ -859,7 +772,7 @@ export function getView(state: Stage7State): Stage7View {
     sellerReviews: base.reviews ?? [],
     ...(state.personalCar ? { personalCar: state.personalCar } : {}),
     personalOffer: personalCarOffer(state.personalCar, game.status, game.bank, hasCityVisit(state)),
-    ...(calendar.period !== 'night' && !state.paidVisit?.open && !flea.visit && (base.room === 'home' || base.room === 'car' || base.room === 'market')
+    ...(calendar.period !== 'night' && !state.paidVisit?.open && (base.room === 'home' || base.room === 'car' || base.room === 'market')
       ? { showroom: showroomView(showroomContext(state)) } : {}),
     life: {
       score: lifeScore(life), canOpen: canOpenRelationship(game.status), ...(life.last ? { last: life.last } : {}),
@@ -889,14 +802,6 @@ export function getView(state: Stage7State): Stage7View {
       ...familyDate, affection: familyDate.outcome === 'celebrated' ? 1 : familyDate.outcome === 'missed' ? -1 : 0,
       price: economy.flowerPrice, advancesStory: step === 'met', step, status: game.status,
       nextGoal: getRelationshipGoal(game, step, economy),
-    },
-    flea: {
-      items: flea.items.map((item) => ({ id: item.id, name: item.name, size: item.size, estimate: fleaEstimate(item),
-        canReturn: returnable(base, item) })),
-      packing: candidates.map((item) => ({ id: item.id, selected: flea.baggageSelection.includes(item.id),
-        blocked: flea.baggageSelection.includes(item.id) ? null : packingBlock(base, used, item) })),
-      used, limit: fleaCapacity, canVisit: base.room === 'home' && fleaMorning(calendar) && flea.items.length > 0,
-      visit: flea.visit,
     },
   };
 }

@@ -2,6 +2,7 @@ import { jobStations, prologueFrames, roomNames } from '../game/stage5-contract'
 import type { Stage5Command } from '../game/stage5-contract';
 import { applyCommand, houseLimit, projectedExcess, capacityLimit, economyFor, jewelryLimit, migrateStage4, openCargoItems, stage6Defaults, storageUsage, transportBlock, transportLoad, vehicleFor } from '../game/stage5-engine';
 import { trailerIds, transportModels } from '../game/transport';
+import { fleaCapacity } from '../game/stage7-flea';
 import type { TransportState } from '../game/transport';
 import type { OwnedItem, Stage5State } from '../game/stage5-engine';
 import { areIds, exactKeys, isMoney, isRecord, loadSnapshot, writeSnapshot } from './save';
@@ -66,7 +67,7 @@ export function isStage5State(value: unknown, boxed: readonly OwnedItem[] = [], 
     typeof review.text === 'string' && [1, 2, 3, 4, 5].some(stars => stars === review.stars)))) return false;
   const { base, opening, room, legacyLot, items, cargo, listings, deals, lastSale, lastDeal, job, jobIncorrect,
     lotEdition, capacityUpgrades, baggageArrived, transport } = value;
-  if (typeof legacyLot !== 'boolean' || (lotEdition !== 5 && lotEdition !== 6 && lotEdition !== 7 && !(modern && (lotEdition === 12 || lotEdition === 13 || lotEdition === 14 || lotEdition === 15 || lotEdition === 16 || lotEdition === 17 || lotEdition === 18))) ||
+  if (typeof legacyLot !== 'boolean' || (lotEdition !== 5 && lotEdition !== 6 && lotEdition !== 7 && !(modern && (lotEdition === 12 || lotEdition === 13 || lotEdition === 14 || lotEdition === 15 || lotEdition === 16 || lotEdition === 17 || lotEdition === 18 || lotEdition === 19))) ||
       typeof baggageArrived !== 'boolean' || !areIds(capacityUpgrades, ['garage', 'car', 'shelves']) ||
       (transport !== undefined && !isTransport(transport)) ||
       !isStage4State(base, economyFor({ legacyLot, lotEdition }), true)) return false;
@@ -118,7 +119,7 @@ export function isStage5State(value: unknown, boxed: readonly OwnedItem[] = [], 
   const legacyLimit = capacityLimit(capacityUpgrades, 'garage');
   const checked = value as unknown as Stage5State;
   const fits = modern
-    ? isMoney(value.legacyExcess) && value.legacyExcess <= Math.max(0, legacyLimit - houseLimit(checked))
+    ? isMoney(value.legacyExcess) && value.legacyExcess <= Math.max(0, legacyLimit - houseLimit(checked)) + fleaCapacity
       && projectedExcess(checked, legacySizes) === value.legacyExcess
     : storageUsage(stored, false) <= legacyLimit;
   return shippable && fits && storageUsage(stored, true) <= jewelryLimit;

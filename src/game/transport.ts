@@ -43,7 +43,7 @@ export function hasBonusAuction(transport: TransportState): boolean {
 
 type Offer = { id: TransportUpgrade; label: string; price: number; next: TransportState };
 const replacement: Partial<Record<TransportModel, Offer>> = {
-  scooter: { id: 'restoreZhiguli', label: 'Поставить Жигули на ход', price: 3000, next: { model: 'zhiguli' } },
+  scooter: { id: 'restoreZhiguli', label: 'Поставить Жигули на ход', price: 15000, next: { model: 'zhiguli' } },
   zhiguli: { id: 'buyPickup', label: 'Купить старый пикап', price: 65000, next: { model: 'pickup' } },
   pickup: { id: 'buyVan', label: 'Купить грузовой фургон', price: 180000, next: { model: 'van' } },
   van: { id: 'buyHeavy', label: 'Купить тяжёлый пикап с прицепом', price: 690000, next: { model: 'heavy', engine: 0, trailer: 0 } },

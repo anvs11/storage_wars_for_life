@@ -29,7 +29,6 @@ export interface CalendarView extends CalendarState {
   readonly outing: string | null;
   readonly remainingOutings: number;
   readonly bonusAuction?: 'available' | 'used';
-  readonly nextMarket: { readonly weekday: 'Суббота' | 'Воскресенье'; readonly daysAway: number };
 }
 
 export function outingAvailable(period: Period): period is OutingPeriod {
@@ -48,17 +47,8 @@ export function finishOuting(calendar: CalendarState): CalendarState {
 export function getCalendarView(calendar: CalendarState): CalendarView {
   const { day, period } = calendar;
   const weekdayIndex = (day - 1) % weekdays.length;
-  const morning = period === 'morning';
-  let nextMarket: CalendarView['nextMarket'];
-  if (weekdayIndex < 5 || (weekdayIndex === 5 && morning)) {
-    nextMarket = { weekday: 'Суббота', daysAway: 5 - weekdayIndex };
-  } else if (weekdayIndex === 5 || morning) {
-    nextMarket = { weekday: 'Воскресенье', daysAway: 6 - weekdayIndex };
-  } else {
-    nextMarket = { weekday: 'Суббота', daysAway: 6 };
-  }
   return {
-    ...calendar, weekday: weekdays[weekdayIndex]!, time: periodTimes[period], nextMarket,
+    ...calendar, weekday: weekdays[weekdayIndex]!, time: periodTimes[period],
     outing: outingAvailable(period) ? outingNames[period] : null,
     remainingOutings: Math.max(0, outingPeriods.length - periods.indexOf(period)),
   };

@@ -74,17 +74,7 @@ const enter = { type: 'enterAuction', tier: 'ordinary' } as const;
 const wait = { type: 'waitUntilNextPeriod' } as const;
 const sleep = { type: 'sleep' } as const;
 const wake = { type: 'wakeUp' } as const;
-const openFlea = { type: 'openFleaVisit' } as const;
-const confirmFlea = { type: 'confirmFleaVisit' } as const;
 const restaurant = { type: 'spend', offerId: 'restaurant' } as const;
-
-function fleaOffer(storage: SaveStorage, funds = 0, status = 0): Stage7State {
-  const garage = setup(storage, funds, status);
-  let state = play(storage, garage,
-    ...['home-kettle', 'home-lamp', 'home-tools'].map((itemId) => ({ type: 'packForFlea', itemId }) as const), home);
-  for (let day = 1; day < 6; day++) state = play(storage, state, wait, wait, wait, sleep, wake);
-  return play(storage, state, openFlea);
-}
 
 it('читает v1–v3 и переводит деньги ровно один раз при продолжении старых торгов', () => {
   const tour = actStage2(newStage2(), { type: 'skipStory', expectedRevision: 0 });
@@ -100,7 +90,7 @@ it('читает v1–v3 и переводит деньги ровно один 
     expect(write(storage)).toEqual({ ok: true });
     const migrated = loadCurrent(storage);
     expect(getView(migrated)).toMatchObject({ screen: { phase: 'bidding', bank: 10000, nextBidAmount: 3000 },
-      calendar: { day: 1, period: 'morning' }, familyDate: null, paidVisit: null, flea: { items: [] } });
+      calendar: { day: 1, period: 'morning' }, familyDate: null, paidVisit: null });
     const homeAgain = play(storage, migrated, { type: 'pass' }, { type: 'nextLot' });
     expect(getView(homeAgain)).toMatchObject({ screen: { phase: 'home', bank: 10000 }, calendar: { period: 'afternoon' } });
     expect(JSON.parse(storage.getItem(SAVE_KEY)!).version, `v${index + 1}`).toBe(13);
@@ -118,7 +108,7 @@ it('сохраняет генератор открытого лота v4 до з
   expect(migrated.base.lotEdition).toBe(5);
   expect(migrated.calendar).toEqual({ day: 1, period: 'morning' });
   const next = play(storage, migrated, { type: 'pass' }, { type: 'nextLot' }, hub, enter);
-  expect(next.base.lotEdition).toBe(18);
+  expect(next.base.lotEdition).toBe(19);
   expect(next.calendar.period).toBe('afternoon');
 });
 
@@ -138,7 +128,7 @@ it('переносит профиль v5 с улучшением, отклико
   const migrated = loadCurrent(storage);
   expect(migrated.base).toEqual(nextMorning.base);
   expect(getView(migrated)).toMatchObject({ screen: { phase: 'cargo', bank: 28000, boxes: [], car: { used: 1, limit: 8 } },
-    calendar: { day: 1, period: 'morning' }, familyDate: { step: 'met', affection: 0, status: 23 }, flea: { items: [] } });
+    calendar: { day: 1, period: 'morning' }, familyDate: { step: 'met', affection: 0, status: 23 } });
   const finished = play(storage, migrated, { type: 'finishCargo', leaveRemaining: true });
   expect(finished.base.items.some(({ id }) => id === 'owned-1-tool')).toBe(true);
   expect(finished.calendar.period).toBe('afternoon');
@@ -184,17 +174,16 @@ it('восстанавливает оплаченный чемодан v5 и р�
   const restored = loadCurrent(storage);
   expect(getView(restored)).toMatchObject({ screen: { phase: 'baggageArrival', bank: 600 }, calendar: { period: 'morning' } });
   const garage = play(storage, restored, { type: 'receiveBaggage' }, { type: 'openBox', boxId: 'suitcase' },
-    { type: 'toggleFleaBaggage', itemId: 'suitcase-find' }, { type: 'finishCargo', leaveRemaining: false });
-  expect(garage.flea.items).toHaveLength(1);
+    { type: 'toggleCargo', itemId: 'suitcase-find' }, { type: 'finishCargo', leaveRemaining: false });
+  expect(garage.base.items.some(item => item.id.endsWith("suitcase-find"))).toBe(true);
   expect(getView(garage)).toMatchObject({ screen: { bank: 600 }, calendar: { period: 'morning', remainingOutings: 3 } });
 });
 
 it.each([
-  ['барахолка', SAVE_KEY, confirmFlea], ['барахолка', BACKUP_KEY, confirmFlea],
   ['ресторан', SAVE_KEY, restaurant], ['ресторан', BACKUP_KEY, restaurant],
 ] as const)('на операции %s переживает отказ записи в %s', (_label, blockedKey, action) => {
   const storage = memory();
-  const before = action.type === 'confirmFleaVisit' ? fleaOffer(storage) : play(storage, setup(storage, 3000, 18), hub);
+  const before = play(storage, setup(storage, 3000, 18), hub);
   const command = commandFor(before, action);
   const primary = storage.getItem(SAVE_KEY);
   const locked: SaveStorage = { ...storage, setItem(key, value) {
@@ -206,37 +195,52 @@ it.each([
   const restored = loadCurrent(storage);
   expect(restored).toEqual(before);
   const committed = play(storage, restored, action);
-  expect(getView(committed)).toMatchObject({ screen: { bank: action.type === 'confirmFleaVisit' ? 1996 : 400 },
+  expect(getView(committed)).toMatchObject({ screen: { bank: 400 },
     calendar: { period: 'afternoon', remainingOutings: 2 } });
   expect(applySavedCommand(locked, committed, command)).toEqual({ kind: 'ignored', state: committed });
   expect(loadCurrent(storage)).toEqual(committed);
 });
 
-it('отклоняет сохранение с невозможным временем, неверной выручкой или двумя владельцами одного ID', () => {
+function saturdayProfile(storage: SaveStorage) {
+  let state = play(storage, setup(storage, 5000), home);
+  for (let day = 1; day < 6; day++) state = play(storage, state, wait, wait, wait, sleep, wake);
+  return state;
+}
+
+it('возвращает вещи из старой коробки в гараж даже без свободных мест', () => {
   const storage = memory();
-  const offer = fleaOffer(storage);
-  const sold = play(storage, offer, confirmFlea);
-  const receipt = sold.flea.visit;
-  if (receipt?.phase !== 'receipt') throw new Error('Ожидается рыночная квитанция');
-  const pending = offer.flea.items[0]!;
-  const soldLine = receipt.sold[0]!;
-  for (const invalid of [
-    { ...offer, calendar: { day: 13, period: 'morning' } },
-    { ...offer, calendar: { day: 6, period: 'afternoon' } },
-    { ...offer, base: { ...offer.base, items: [pending] } },
-    { ...offer, base: { ...offer.base, listings: [{ id: 'foreign', itemId: pending.id, price: 1, offer: null }] } },
-    { ...sold, flea: { ...sold.flea, visit: { ...receipt, revenue: receipt.revenue + 1 } } },
-    { ...sold, flea: { ...sold.flea, visit: { ...receipt, bankBefore: 1 } } },
-    { ...sold, flea: { ...sold.flea, visit: { ...receipt, sold: [{ ...soldLine, size: 4 }, ...receipt.sold.slice(1)] } } },
-    { ...sold, flea: { ...sold.flea, items: [...sold.flea.items, pending] } },
-  ]) {
-    storage.setItem(SAVE_KEY, JSON.stringify({ version: 6, state: invalid }));
-    expect(load(storage)).toEqual({ kind: 'recovered', state: offer, message: 'Восстановлено предыдущее сохранение.' });
-  }
-  const { bankBefore, ...old } = receipt;
-  const legacyReceipt = { ...old, sold: old.sold.map(({ size, ...item }) => item) };
-  storage.setItem(SAVE_KEY, JSON.stringify({ version: 6, state: { ...sold, base: legacyBase(sold.base), flea: { ...sold.flea, visit: legacyReceipt } } }));
-  expect(load(storage)).toMatchObject({ kind: 'loaded', state: { flea: { visit: legacyReceipt } } });
+  const ready = saturdayProfile(storage);
+  const items = Array.from({ length: 8 }, (_, index) => ({ ...ready.base.items[0]!, id: 'existing-' + index }));
+  const boxed = { ...ready.base.items[0]!, id: 'old-box-item' };
+  const old = { ...ready, base: { ...ready.base, items }, calendar: { day: 6, period: 'morning' },
+    flea: { ...ready.flea, items: [boxed], visit: { phase: 'offer' } },
+  };
+  storage.setItem(SAVE_KEY, JSON.stringify({ version: 13, state: old }));
+  const restored = loadCurrent(storage);
+  expect(restored.base.items).toEqual([...items, boxed]);
+  expect(restored.base.legacyExcess).toBe(1);
+  expect(restored.flea).toMatchObject({ items: [], visit: null });
+  expect(restored.base.base.game.bank).toBe(5000);
+  expect(save(storage, restored)).toEqual({ ok: true });
+  expect(loadCurrent(storage)).toEqual(restored);
+});
+
+it('сохраняет выручку старой поездки и возвращает только непроданные вещи', () => {
+  const storage = memory();
+  const ready = play(storage, saturdayProfile(storage), wait);
+  const [sold, remaining] = ready.base.items;
+  if (!sold || !remaining) throw new Error('Expected legacy items');
+  const old = { ...ready, base: { ...ready.base, items: ready.base.items.slice(2), lastSale: { name: sold.name, price: 600 } },
+    calendar: { day: 6, period: 'afternoon' }, flea: { ...ready.flea, items: [remaining],
+      visit: { phase: 'receipt', day: 6, revenue: 600, bankBefore: 4400,
+        sold: [{ id: sold.id, name: sold.name, price: 600, size: sold.size }] },
+    },
+  };
+  storage.setItem(SAVE_KEY, JSON.stringify({ version: 13, state: old }));
+  const restored = loadCurrent(storage);
+  expect(restored.base.items).toEqual([...old.base.items, remaining]);
+  expect(restored.base.base.game.bank).toBe(5000);
+  expect(restored.flea.visit).toBeNull();
 });
 
 it('оставляет прежний экран и банк при отказе проверки новой ревизии', () => {

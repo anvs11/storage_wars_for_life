@@ -1,4 +1,4 @@
-import { stage12Economy, stage13Economy } from './stage6-auctions';
+import { stage12Economy, stage13Economy, stage18Economy } from './stage6-auctions';
 import { expect, it } from 'vitest';
 import { BACKUP_KEY, SAVE_KEY } from '../platform/save';
 import { save as saveStage5 } from '../platform/stage5-save';
@@ -76,10 +76,16 @@ const leaveNeighbor = { type: 'returnToHub' } as const;
 const lifeChoice = (choice: LifeChoice) => ({ type: 'chooseLife', choice } as const);
 const phoneChoice = (choice: PhoneChoice, target?: number) => ({ type: 'phone', choice, ...(target === undefined ? {} : { target }) } as const);
 
-for (const [tier, openingBid] of [['selected', 8000], ['antique', 30000]] as const) {
+for (const [tier, openingBid, requiredStatus] of [['selected', 8000, 15], ['antique', 30000, 30]] as const) {
   it(`quotes the actual ${tier} entry and enforces the last ruble`, () => {
+    const below = play(reload(funded(openingBid, requiredStatus - 1)), auctions);
+    const locked = getView(below).screen;
+    if (locked.phase !== 'hub') throw new Error(locked.phase);
+    expect(locked.nextUnlock?.requiredStatus).toBe(requiredStatus);
+    expect(locked.auctions.find(a => a.tier === tier)).toMatchObject({ requiredStatus, availability: 'statusLocked' });
+    expect(send(below, { type: 'enterAuction', tier })).toBe(below);
     for (const bank of [openingBid - 1, openingBid]) {
-      const state = funded(bank, 40);
+      const state = funded(bank, requiredStatus);
       const hub = play({ ...state, base: { ...state.base, legacyExcess: 0 } }, auctions);
       const screen = getView(hub).screen;
       if (screen.phase !== 'hub') throw new Error(screen.phase);
@@ -91,6 +97,13 @@ for (const [tier, openingBid] of [['selected', 8000], ['antique', 30000]] as con
       else {
         const game = reload(entered).base.base.game;
         expect(game).toMatchObject({ phase: 'inspection', lot: { openingBid } });
+        if (game.phase !== 'inspection' || game.lotSeed === null) throw new Error(game.phase);
+        const oldLot = stage18Economy.lot(tier, game.lotSeed, game.lotNumber);
+        const oldStatus = tier === 'selected' ? 8 : 18;
+        const savedEarlier: Stage7State = { ...entered, base: { ...entered.base, lotEdition: 18, base: {
+          ...entered.base.base, relationshipOpen: false, game: { ...game, status: oldStatus, lot: oldLot },
+        } } };
+        expect(reload(savedEarlier).base.base.game).toMatchObject({ phase: 'inspection', status: oldStatus });
       }
     }
   });
@@ -434,7 +447,7 @@ it('продаёт личные машины после городского в�
 
 it('везёт велосипед отдельно от сумки скутера и ремонтирует седан один раз', () => {
   const fresh = play(newGame(64), { type: 'skipStory' });
-  const garage = { ...fresh, base: { ...funded(6000).base, transport: fresh.base.transport! } };
+  const garage = { ...fresh, base: { ...funded(18000).base, transport: fresh.base.transport! } };
   expect(getView(garage).vehicle).toEqual({ model: 'scooter', capacity: 2 });
   const beforeFirstAuction = play(garage, { type: 'navigate', room: 'car' });
   expect(send(beforeFirstAuction, { type: 'upgradeTransport', upgrade: 'restoreZhiguli' })).toBe(beforeFirstAuction);
@@ -448,6 +461,10 @@ it('везёт велосипед отдельно от сумки скутер�
   expect(delivered.base.items.map(item => item.id)).toContain('owned-1-bicycle');
 
   const car = play(delivered, { type: 'navigate', room: 'car' });
+  const game = car.base.base.game;
+  if (game.phase !== 'hub') throw Error(game.phase);
+  const short = { ...car, base: { ...car.base, base: { ...car.base.base, relationshipOpen: false, game: { ...game, bank: 14999 } } } };
+  expect(send(short, { type: 'upgradeTransport', upgrade: 'restoreZhiguli' })).toBe(short);
   const command = { type: 'upgradeTransport', upgrade: 'restoreZhiguli', expectedRevision: revision(car) } as const;
   const repaired = reload(applyCommand(car, command));
   expect(getView(repaired)).toMatchObject({ vehicle: { model: 'zhiguli', capacity: 4 }, screen: { phase: 'car', bank: 1000 } });
@@ -558,12 +575,11 @@ it('сохраняет купленный лот и тратит утро пос
 
 it('проводит с понедельника до следующей субботы и восстанавливает сон после загрузки', () => {
   let state = play(starter(), home);
-  expect(getView(state).calendar.nextMarket).toEqual({ weekday: 'Суббота', daysAway: 5 });
   for (let day = 1; day <= 12; day++) {
     expect(getView(state).calendar).toMatchObject({ day, period: 'morning', remainingOutings: 3 });
-    if (day === 6) expect(getView(state).calendar).toMatchObject({ weekday: 'Суббота', nextMarket: { daysAway: 0 } });
-    if (day === 7) expect(getView(state).calendar).toMatchObject({ weekday: 'Воскресенье', nextMarket: { daysAway: 0 } });
-    if (day === 8) expect(getView(state).calendar).toMatchObject({ weekday: 'Понедельник', nextMarket: { daysAway: 5 } });
+    if (day === 6) expect(getView(state).calendar).toMatchObject({ weekday: 'Суббота' });
+    if (day === 7) expect(getView(state).calendar).toMatchObject({ weekday: 'Воскресенье' });
+    if (day === 8) expect(getView(state).calendar).toMatchObject({ weekday: 'Понедельник' });
     const evening = play(state, wait, wait, wait);
     expect(getView(evening).calendar).toMatchObject({ day, period: 'evening', remainingOutings: 0 });
     expect(send(evening, wait)).toBe(evening);
@@ -713,11 +729,6 @@ it('переносит незавершённые торги v5 в утро и �
   expect(play(bidding, pass, homeFromLot).calendar).toEqual({ day: 1, period: 'afternoon' });
 });
 
-const openFlea = { type: 'openFleaVisit' } as const;
-const confirmFlea = { type: 'confirmFleaVisit' } as const;
-const closeFlea = { type: 'closeFleaReceipt' } as const;
-const kitchenItems = ['home-kettle', 'home-lamp', 'home-tools'] as const;
-const pack = (itemId: string) => ({ type: 'packForFlea', itemId } as const);
 
 function reachMorning(state: Stage7State, day: number): Stage7State {
   if (state.base.room !== 'home') state = play(state, home);
@@ -810,99 +821,6 @@ it('добавляет дату к сохранённому эпилогу v5 и
   expect(load(storage)).toMatchObject({ kind: 'loaded', state: { calendar: { day: 6 }, familyDate: { day: 14, outcome: 'pending' } } });
 });
 
-it('продаёт две вещи из трёх на seed 64 и сохраняет выручку, остаток, исход торгов и дневной выезд', () => {
-  const packed = play(funded(3350), ...kitchenItems.map(pack), home);
-  expect(send(packed, openFlea)).toBe(packed);
-  const saturday = reachMorning(packed, 6);
-  expect(saturday.flea.seed).toBe(1434197262);
-  const offered = reload(play(saturday, openFlea));
-  expect(getView(offered).flea.items[0]?.estimate).toEqual({ min: 980, max: 2280 });
-  expect(send(offered, wait)).toBe(offered);
-  const cancelled = play(offered, { type: 'cancelFleaVisit' });
-  expect(cancelled.calendar).toEqual(saturday.calendar);
-  expect(cancelled.flea).toEqual(saturday.flea);
-  expect(cancelled.base.base.game.bank).toBe(3350);
-
-  const retry = play(cancelled, openFlea);
-  const storage = memory();
-  expect(save(storage, retry)).toEqual({ ok: true });
-  const command = { ...confirmFlea, expectedRevision: revision(retry) };
-  const locked = { ...storage, setItem(key: string, value: string) {
-    if (key === SAVE_KEY) throw new Error('Отказ записи');
-    storage.setItem(key, value);
-  } };
-  expect(applySavedCommand(locked, retry, command)).toMatchObject({ kind: 'failed', state: retry });
-  expect(load(storage)).toEqual({ kind: 'loaded', state: retry });
-  const committed = applySavedCommand(storage, retry, command);
-  expect(committed.kind).toBe('saved');
-  expect(committed.state).toEqual(play(retry, confirmFlea));
-  expect(load(storage)).toEqual({ kind: 'loaded', state: committed.state });
-  const sold = committed.state;
-  expect(getView(sold)).toMatchObject({ screen: { bank: 5346 }, calendar: { day: 6, period: 'afternoon', remainingOutings: 2 },
-    flea: { items: [{ id: 'home-lamp' }], visit: { phase: 'receipt', revenue: 1996,
-      sold: [{ id: 'home-kettle', price: 1480 }, { id: 'home-tools', price: 516 }] } } });
-  expect(applySavedCommand(storage, sold, command).kind).toBe('ignored');
-  const returned = play(sold, closeFlea);
-  expect(send(returned, openFlea)).toBe(returned);
-  const afterMarket = play(returned, auctions, enter);
-  const withoutMarket = play(reload(saturday), wait, auctions, enter);
-  const playedLot = afterMarket.base.base.game;
-  const baselineLot = withoutMarket.base.base.game;
-  if (playedLot.phase !== 'inspection' || baselineLot.phase !== 'inspection') throw new Error('Ожидается дневной осмотр');
-  expect(playedLot.lot).toEqual(baselineLot.lot);
-  expect(playedLot.offerSeeds).toEqual(baselineLot.offerSeeds);
-});
-
-it.each([[21, 0, 0], [1, 3, 2637]])('на seed %i фиксирует %i продаж на воскресной барахолке', (seed, count, revenue) => {
-  const start = play(newGame(seed), { type: 'skipStory' }, home);
-  const empty = reachMorning(start, 7);
-  expect(send(empty, openFlea)).toBe(empty);
-  const garage = play(empty, { type: 'navigate', room: 'garage' }, ...kitchenItems.map(pack), home);
-  const receipt = reload(play(garage, openFlea, confirmFlea));
-  expect(getView(receipt)).toMatchObject({ screen: { bank: revenue }, calendar: { weekday: 'Воскресенье', remainingOutings: 2 },
-    flea: { visit: { phase: 'receipt', revenue } } });
-  expect(receipt.flea.visit?.phase === 'receipt' && receipt.flea.visit.sold.length).toBe(count);
-  expect(receipt.flea.items).toHaveLength(kitchenItems.length - count);
-});
-
-it('соблюдает объём коробки и гаража и сохраняет ID при возврате вещи', () => {
-  const cargo = play(funded(3350), auctions, enter, { type: 'bid' }, { type: 'bid' }, { type: 'toggleCargo', itemId: 'bicycle' });
-  expect(send(cargo, { type: 'toggleFleaBaggage', itemId: 'bicycle' })).toBe(cargo);
-  const garage = play(cargo, { type: 'finishCargo', leaveRemaining: true });
-  const bike = garage.base.items.find(({ id }) => id === 'owned-1-bicycle')!;
-  const packed = reload(play(garage, pack(bike.id)));
-  expect(packed.flea.items).toEqual([bike]);
-  expect(getView(packed).flea.used).toBe(3);
-  expect(getView(play(packed, pack('home-kettle'))).flea.used).toBe(4);
-  const extra = Array.from({ length: 5 }, (_, index) => ({ ...packed.base.items[0]!, id: `extra-${index}` }));
-  const full = reload({ ...packed, base: { ...packed.base, items: [...packed.base.items, ...extra] } });
-  const unpack = { type: 'unpackFlea', itemId: bike.id } as const;
-  expect(getView(play(full, unpack)).screen).toMatchObject({ garage: { used: 8 } });
-  const unpacked = reload(play(packed, unpack));
-  expect(unpacked.base.items.at(-1)).toEqual(bike);
-  expect(unpacked.flea.items).toHaveLength(0);
-});
-
-it('сохраняет 15 занятых мест в коробке, отказывает шестнадцатой вещи и выдаёт квитанцию', () => {
-  const upgraded = play(funded(11000), { type: 'buyCapacity', target: 'garage' });
-  const extra = Array.from({ length: 13 }, (_, index) => ({
-    ...upgraded.base.items[0]!, id: `flea-spare-${index}`,
-  }));
-  const stocked: Stage7State = { ...upgraded, base: { ...upgraded.base, items: [...upgraded.base.items, ...extra] } };
-  const firstBatch = reload(play(stocked, ...stocked.base.items.slice(0, 8).map(({ id }) => pack(id))));
-  const full = reload(play(firstBatch, ...firstBatch.base.items.slice(0, 7).map(({ id }) => pack(id))));
-  const spare = full.base.items[0]!;
-  expect(getView(full).flea).toMatchObject({ limit: 15, used: 15,
-    packing: [{ id: spare.id, blocked: 'В коробке не хватает места.' }],
-  });
-  expect(send(full, pack(spare.id))).toBe(full);
-  const paid = reload(play(reachMorning(full, 6), openFlea, confirmFlea));
-  const receipt = paid.flea.visit;
-  if (receipt?.phase !== 'receipt') throw new Error('Нужна квитанция барахолки');
-  expect(receipt.sold.length + paid.flea.items.length).toBe(15);
-  expect(getView(paid).screen.bank).toBe(receipt.revenue);
-});
-
 it('открывает отдельный экран Жигулей и сохраняет купленный фургон', () => {
   const car = reload(play(funded(24000), { type: 'navigate', room: 'home' }, { type: 'navigate', room: 'car' }));
   expect(getView(car)).toMatchObject({ screen: { phase: 'car', vehicle: { model: 'zhiguli', capacity: 4 } } });
@@ -916,43 +834,17 @@ it('открывает отдельный экран Жигулей и сохр�
   expect(getView(loaded).screen).toMatchObject({ phase: 'cargo', car: { limit: 8 } });
 });
 
-it('упаковывает находку из чемодана даже при полном гараже и сохраняет её себестоимость', () => {
-  const start = funded(5000);
-  const extra = Array.from({ length: 5 }, (_, index) => ({ ...start.base.items[0]!, id: `spare-${index}` }));
-  const full = { ...start, base: { ...start.base, items: [...start.base.items, ...extra] } };
-  const lobby = play(full, auctions);
-  const oldAirport = { ...lobby, base: actStage5(lobby.base,{type:'callAirport',expectedRevision:revision(lobby)}) };
-  const bag = play(oldAirport, { type: 'buyBaggage' }, { type: 'receiveBaggage' },
-    { type: 'openBox', boxId: 'suitcase' });
-  const garageSelection = { type: 'toggleCargo', itemId: 'suitcase-find' } as const;
-  const boxSelection = { type: 'toggleFleaBaggage', itemId: 'suitcase-find' } as const;
-  expect(send(bag, garageSelection)).toBe(bag);
-  const selected = reload(play(bag, boxSelection));
-  expect(selected.flea.baggageSelection).toEqual(['suitcase-find']);
-  expect(send(selected, garageSelection)).toBe(selected);
-  const packed = reload(play(selected, { type: 'finishCargo', leaveRemaining: false }));
-  expect(packed.base.items).toEqual(full.base.items);
-  expect(packed.calendar.period).toBe('morning');
-  expect(packed.flea.baggageSelection).toHaveLength(0);
-  const item = packed.flea.items[0]!;
-  expect(item.id).toMatch(/suitcase-find$/);
-  expect(packed.base.deals).toMatchObject([{ baggageId: item.baggageId, cost: 2400, revenue: 0 }]);
-});
-
-it('отзывает старый отклик и закрывает лот после объявления и барахолки с одной выплатой рейтинга', () => {
+it('отзывает старый отклик и закрывает лот после продажи и отказа от оставшейся вещи', () => {
   const garage = play(funded(25000), { type: 'buyCapacity', target: 'car' }, auctions, enter, { type: 'bid' }, { type: 'bid' },
     { type: 'openBox', boxId: 'box' }, { type: 'toggleCargo', itemId: 'bicycle' }, { type: 'toggleCargo', itemId: 'tool' },
     { type: 'finishCargo', leaveRemaining: false });
   const tool = 'owned-1-tool';
   const bike = 'owned-1-bicycle';
   const market = play(garage, { type: 'navigate', room: 'market' }, { type: 'publish', itemId: tool, price: 550 });
-  const blocked = play(market, { type: 'navigate', room: 'garage' });
-  expect(send(blocked, pack(tool))).toBe(blocked);
-  const waiting = play(blocked, { type: 'navigate', room: 'market' }, { type: 'waitForBuyer' });
+  const waiting = play(market, { type: 'waitForBuyer' });
   const listing = waiting.base.listings[0]!;
   if (!listing.offer) throw new Error('Ожидается отклик на инструмент');
-  const updated = play(waiting, { type: 'cancelListing', listingId: listing.id }, { type: 'navigate', room: 'garage' }, pack(tool),
-    { type: 'navigate', room: 'inbox' });
+  const updated = play(waiting, { type: 'cancelListing', listingId: listing.id }, { type: 'navigate', room: 'inbox' });
   expect(send(updated, { type: 'acceptOffer', listingId: listing.id, offerId: listing.offer.id })).toBe(updated);
   let listed = play(updated, { type: 'navigate', room: 'market' }, { type: 'publish', itemId: bike, price: 3500 });
   for (let day = 2; !listed.base.listings[0]?.offer && day <= 5; day++) {
@@ -964,15 +856,10 @@ it('отзывает старый отклик и закрывает лот по
     { type: 'acceptOffer', listingId: bikeListing.id, offerId: bikeOffer.id }));
   expect(partial.base.deals).toEqual([{ lotNumber: 1, cost: 3000, revenue: bikeOffer.price }]);
   expect(partial.base.base.game.status).toBe(0);
-  const saturday = reachMorning(partial, 6);
-  const received = reload(play(saturday, openFlea, confirmFlea));
-  expect(received.flea.items).toHaveLength(0);
-  const visit = received.flea.visit;
-  if (visit?.phase !== 'receipt') throw new Error('Ожидается квитанция');
-  expect(visit.sold[0]?.id).toBe(tool);
-  expect(received.base.deals).toHaveLength(0);
-  expect(received.base.lastDeal).toMatchObject({ lotNumber: 1, receipt: { revenue: bikeOffer.price + visit.revenue, purchasePrice: 3000 } });
-  expect(received.base.base.game.status).toBe(2);
+  const discarded = reload(play(partial, { type: 'navigate', room: 'garage' }, { type: 'discardItem', itemId: tool }));
+  expect(discarded.base.deals).toHaveLength(0);
+  expect(discarded.base.lastDeal).toMatchObject({ lotNumber: 1, receipt: { revenue: bikeOffer.price, purchasePrice: 3000 } });
+  expect(discarded.base.base.game.status).toBe(bikeOffer.price > 3000 ? 2 : 0);
 });
 
 it('читает v6 с одним календарём и отклоняет повтор одного ID в двух местах', () => {
@@ -985,31 +872,13 @@ it('читает v6 с одним календарём и отклоняет п�
   expect(load(storage).kind).toBe('damaged');
 });
 
-it('сохраняет состояние и затраты на ремонт при упаковке и продаже', () => {
-  const initial = funded(5000);
-  const game = initial.base.base.game;
-  if (game.phase !== 'hub' || initial.base.base.relationshipOpen) throw new Error('Ожидается гараж');
-  const kettle = { ...initial.base.items[0]!, lotNumber: 1, value: 300,
-    estimate: { min: 150, max: 400 }, condition: 'damaged' as const };
-  const damaged: Stage7State = { ...initial, base: {
-    ...initial.base, base: { ...initial.base.base, game: { ...game, lotNumber: 1 } }, items: [kettle],
-    deals: [{ lotNumber: 1, cost: 1000, revenue: 0 }],
-  } };
-  const repaired = play(damaged, { type: 'repairItem', itemId: kettle.id });
-  const packed = reload(play(repaired, pack(kettle.id)));
-  expect(packed.flea.items).toEqual(repaired.base.items);
-  expect(packed.flea.items[0]).toMatchObject({ condition: 'good', value: 4300 });
-  const receipt = reload(play(reachMorning(packed, 6), openFlea, confirmFlea));
-  expect(receipt.base.lastDeal).toMatchObject({ repairCost: 500, receipt: { purchasePrice: 1500, revenue: 3182, profit: 1682 } });
-});
-
 it('продаёт запасной скутер один раз и сохраняет рабочий автомобиль после загрузки', () => {
   const market = { type: 'navigate', room: 'market' } as const;
   const sale = { type: 'sellVehicle', target: { category: 'work', model: 'scooter' } } as const;
   const start = play(funded(100000), home, auctions, enter, pass, homeFromLot,
     { type: 'buyVehicle', target: { category: 'work', model: 'pickup' }, tradeIn: false }, market);
   const sold = reload(play(start, sale));
-  expect(sold.base.base.game.bank).toBe(start.base.base.game.bank + 14400);
+  expect(sold.base.base.game.bank).toBe(start.base.base.game.bank + 7000);
   expect(send(sold, sale)).toBe(sold);
   expect(sold.fleet?.work.some(entry => entry.model === 'scooter')).toBe(false);
 });
@@ -1178,15 +1047,16 @@ it('при полном гараже доставляет велосипед и 
   expect(getView(delivered).screen).toMatchObject({ garage: { used: 8, limit: 8 } });
   const bike = delivered.base.items.find(item => item.name === 'Велосипед')!;
   expect(bike.size).toBe(3);
-  const boxed = reload(play(delivered, pack(bike.id)));
-  expect(getView(boxed).screen).toMatchObject({ garage: { used: 8 } });
-  expect(getView(reload(play(boxed, { type: 'unpackFlea', itemId: bike.id }))).screen).toMatchObject({ garage: { used: 8 } });
+
 });
 
 it('после покупки дома помнит результат приглашения через загрузку', () => {
   const known = play(lifeProfile(), auctions, neighbor, lifeChoice('talk'), leaveNeighbor, home);
   const moved = reload(play(known, { type: 'buyHouse', level: 2 }));
   expect(getView(moved).phone.houseVisit).toBe('ring');
+  const postponed = reload(play(moved, phoneChoice('laterHome')));
+  expect(getView(postponed).phone.houseVisit).toBe('later');
+  expect(getView(play(postponed, phoneChoice('pickUpHouse'))).phone.houseVisit).toBe('talk');
   const call = play(moved, phoneChoice('pickUpHouse'));
   expect(getView(reload(play(call, phoneChoice('declineHome')))).phone.houseVisit).toBe('declined');
   const invited = reload(play(call, phoneChoice('inviteHome')));
@@ -1422,12 +1292,12 @@ it('продолжает открытый гараж версии 13 и оста
   if (restored.kind !== 'loaded') throw new Error(restored.kind);
   expect(restored.state.base.base.game).toEqual(old.base.base.game);
   const next = play(restored.state, pass, homeFromLot, auctions, enter);
-  expect(next.base.lotEdition).toBe(18);
+  expect(next.base.lotEdition).toBe(19);
   expect(save(storage, next).ok).toBe(true);
   expect(storage.getItem(SAVE_KEY + '.before-v11')).toBe(raw);
 });
 
-it('продаёт находки сразу за половину верхней оценки и учитывает выручку в квитанции', () => {
+it('фиксирует цену моментальной продажи и учитывает выручку в квитанции', () => {
   let bought = buy(play(reload(funded(200000)), auctions));
   const initial = getView(bought).screen;
   if (initial.phase !== 'cargo') throw Error(initial.phase);
@@ -1441,9 +1311,13 @@ it('продаёт находки сразу за половину верхне�
   let revenue = 0;
   for (const item of cargo.items) {
     const command = { type: 'instantSale', itemId: item.id, expectedRevision: revision(bought) } as const;
-    const payout = Math.floor(item.estimate.max / 2);
-    expect(item.instantPrice).toBe(payout);
-    const loaded = play(bought, { type: 'toggleCargo', itemId: item.id });
+    const payout = item.instantPrice!;
+    expect(payout).toBeGreaterThanOrEqual(Math.floor(item.estimate.max * 0.2));
+    expect(payout).toBeLessThanOrEqual(Math.floor(item.estimate.max * 0.3));
+    const loaded = reload(play(bought, { type: 'toggleCargo', itemId: item.id }));
+    expect(getView(loaded).screen).toMatchObject({ items: expect.arrayContaining([
+      expect.objectContaining({ id: item.id, selected: true, instantPrice: payout }),
+    ]) });
     expect(applyCommand(loaded, command)).toBe(loaded);
     bought = reload(play(loaded, { type: 'instantSale', itemId: item.id }));
     expect(bought.base.cargo).not.toContain(item.id);
@@ -1455,6 +1329,22 @@ it('продаёт находки сразу за половину верхне�
   expect(getView(bought).screen).toMatchObject({ items: [] });
   const done = reload(play(bought, { type: 'finishCargo', leaveRemaining: false }));
   expect(done.base.lastDeal?.receipt).toMatchObject({ revenue, profit: revenue - initial.purchasePrice });
+});
+
+it('сохраняет выручку от старой моментальной продажи в открытом лоте', () => {
+  const state = buy(play(reload(funded(6000)), auctions));
+  const game = state.base.base.game;
+  if (game.phase !== 'reveal') throw Error(game.phase);
+  const snapshot: Stage7State = { ...state, base: { ...state.base, base: { ...state.base.base, relationshipOpen: false,
+    game: { ...game, bank: game.bank + 2500, instantSoldIds: ['bicycle'] },
+  } } };
+  const open = reload(play(reload(snapshot), { type: 'openBox', boxId: 'box' }));
+  const cargo = getView(open).screen;
+  if (cargo.phase !== 'cargo') throw Error(cargo.phase);
+  expect(cargo.revenue).toBe(2500);
+  expect(cargo.items.map(({ id }) => id)).toEqual(['tool']);
+  const sold = reload(play(open, { type: 'instantSale', itemId: 'tool' }));
+  expect(getView(sold).screen).toMatchObject({ revenue: 2500 + cargo.items[0]!.instantPrice! });
 });
 
 it.each([0, 1])('ширма с %i находками выглядит одинаково до удаления и открывается один раз', (count) => {

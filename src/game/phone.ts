@@ -113,7 +113,7 @@ export function relationshipTier(phone: PhoneState): string {
 
 export function phoneAvailable(state: Stage7State): boolean {
   return state.base.opening === null && state.base.base.game.phase === 'hub' &&
-    !state.base.base.relationshipOpen && state.calendar.period !== 'night' && !state.paidVisit?.open && !state.flea.visit;
+    !state.base.base.relationshipOpen && state.calendar.period !== 'night' && !state.paidVisit?.open;
 }
 
 function change(phone: PhoneState, effect: Partial<Scores>): PhoneState {
@@ -349,7 +349,7 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
         price !== Math.round(item.value * 1.2) && price !== specialistQuote(channel, phone, item.value))) return state;
       const orders = { ...phone.specialOrders };
       delete orders[channel];
-      return { ...state, base: command.choice === 'specialSale' ? settleSales(base, sales, state.flea.items) : updateStage5(base, {}),
+      return { ...state, base: command.choice === 'specialSale' ? settleSales(base, sales) : updateStage5(base, {}),
         phone: { ...phone, specialOrders: orders, specialistDay: { ...phone.specialistDay, [channel]: day } } };
     }
     case 'finishScene': {
@@ -387,7 +387,7 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
     case 'inviteHome':
     case 'declineHome':
     case 'laterHome':
-      if (phone.houseVisit !== 'talk') return state;
+      if (phone.houseVisit !== 'talk' && !(command.choice === 'laterHome' && phone.houseVisit === 'ring')) return state;
       next = { ...phone, ...(command.choice === 'inviteHome' ? { homeInvitationDay: day } : {}), houseVisit: command.choice === 'inviteHome' ? 'invited' : command.choice === 'laterHome' ? 'later' : 'declined' };
       break;
     case 'visitHome':
@@ -513,7 +513,7 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
       if (!order || command.target !== order.id || day > order.due) return state;
       const item = suitableItem(state, order.itemId);
       if (!item || !Number.isSafeInteger(game.bank + order.price)) return state;
-      return { ...state, phone: rest, base: settleSales(base, [{ item, price: order.price }], state.flea.items) };
+      return { ...state, phone: rest, base: settleSales(base, [{ item, price: order.price }]) };
     }
   }
   return { ...state, phone: next, base: updateStage5(base, {}) };

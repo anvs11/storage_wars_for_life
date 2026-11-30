@@ -82,9 +82,12 @@ export function isGarageSnapshot(
 
   const purchasedInventory = () => {
     const inventory = getSavedInventory(value, lot, cargoMode ? lot.screenId : undefined);
-    const instant = Object.hasOwn(value, 'instantSoldIds');
-    if (!inventory || (instant && (!cargoMode || !areIds(value.instantSoldIds, inventory.unsoldIds)))) return false;
-    return exactKeys(value, [...inventoryKeys, 'purchasePrice', ...(instant ? ['instantSoldIds'] : [])]) &&
+    if (!inventory) return false;
+    const instantKeys = ['instantSoldIds', 'quickSoldIds'].filter(key => Object.hasOwn(value, key));
+    const instantIds = instantKeys.flatMap(key => Array.isArray(value[key]) ? value[key] : []);
+    if (instantKeys.length && (!cargoMode || !instantKeys.every(key => Array.isArray(value[key])) ||
+        !areIds(instantIds, inventory.unsoldIds))) return false;
+    return exactKeys(value, [...inventoryKeys, 'purchasePrice', ...instantKeys]) &&
       (inventory.hasRemaining || cargoMode) && bank >= inventory.revenue;
   };
 

@@ -7,7 +7,7 @@ export function sellerIdentity() {
   const image = element('img', '');
   image.src = portrait;
   image.alt = 'Портрет героя';
-  row.append(image, element('strong', '', 'Вячеслав'));
+  row.append(image, element('strong', '', 'Артём'));
   return row;
 }
 

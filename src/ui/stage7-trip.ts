@@ -3,6 +3,7 @@ import { outingNames } from '../game/stage7-calendar';
 import type { CalendarView } from '../game/stage7-calendar';
 import type { VisitRecord, VisitVenue } from '../game/stage7-events';
 import type { VehicleView } from '../game/stage5-contract';
+import type { HouseLevel } from '../game/houses';
 import { personalCars, type PersonalCar } from '../game/personal-cars';
 import type { Stage7Dispatch } from '../game/stage7-engine';
 import cinema from './assets/stage7-visit-cinema.jpg';
@@ -11,6 +12,7 @@ import restaurant from './assets/stage7-visit-restaurant.jpg';
 import theater from './assets/stage7-visit-theater.jpg';
 import { actionButton, addFact, bankFor, element, replaceScreen, rubles } from './dom';
 import { personalCarPicture, vehiclePicture } from './vehicle';
+import { createYardScene, yards } from './yards';
 import './stage7-trip.css';
 
 const duration = 5000;
@@ -27,7 +29,8 @@ export const photos = {
 export function mountPaidVisit(
   root: HTMLElement,
   record: VisitRecord,
-  scene: { bank: number; revision: number; calendar: CalendarView; relationship: boolean; vehicle: VehicleView; personalCar?: PersonalCar },
+  scene: { bank: number; revision: number; calendar: CalendarView; relationship: boolean; house: HouseLevel;
+    vehicle: VehicleView; personalCar?: PersonalCar },
   dispatch: Stage7Dispatch,
   animate: boolean,
 ): void {
@@ -45,6 +48,7 @@ export function mountPaidVisit(
     header.append(title, bankFor(bank));
 
     const backdrop = element('div', 'stage7__visit-backdrop');
+    backdrop.style.setProperty('--visit-yard', `url("${yards[scene.house].image}")`);
     const figure = element('figure', 'stage7__visit-photo');
     const image = element('img', '');
     image.src = src;
@@ -82,21 +86,40 @@ export function mountPaidVisit(
   const title = element('h1', 'garage__title', eventName);
   title.tabIndex = -1;
   header.append(title, bankFor(bank));
-  const backdrop = element('div', 'stage7__travel-stage');
+  const personal = record.car ?? scene.personalCar;
+  const { model, trailer } = scene.vehicle;
+  const { scene: backdrop, restoring, rightParked } = createYardScene(scene.house, model, trailer, personal, personal ? 'personal' : 'work');
+  backdrop.classList.add('stage7__travel-stage');
+  backdrop.dataset.tripVehicle = personal ? 'personal' : model;
   backdrop.setAttribute('aria-hidden', 'true');
   backdrop.style.setProperty('--trip-duration', `${duration}ms`);
+  const door = element('div', 'stage7__travel-door');
   const actor = element('div', 'stage7__traveler');
   actor.append(element('span', 'stage7__traveler-legs'));
-  const model = record.car ?? scene.personalCar;
-  const car = model ? personalCarPicture(model) : vehiclePicture(scene.vehicle.model, scene.vehicle.trailer);
-  car.classList.add('stage7__travel-car');
-  backdrop.append(actor, car, element('div', 'stage7__travel-dusk'));
+  const car = element('div', 'yard-car stage7__travel-car');
+  if (personal) {
+    car.classList.add('yard-car--personal');
+    car.append(personalCarPicture(personal));
+  } else {
+    car.dataset.workCar = model;
+    car.append(vehiclePicture(model, trailer));
+  }
+  if (!rightParked && (personal || restoring)) {
+    const parked = element('div', 'yard-car');
+    const parkedModel = restoring ? 'zhiguli' : model;
+    parked.dataset.workCar = parkedModel;
+    parked.append(vehiclePicture(parkedModel, restoring ? undefined : trailer));
+    backdrop.append(parked);
+  }
+  backdrop.append(door, actor, car, element('div', 'stage7__travel-dusk'));
 
   const timer = window.setTimeout(finish, duration);
   function finish(): void {
     window.clearTimeout(timer);
     if (root.contains(screen)) showPhoto();
   }
-  screen.append(header, backdrop, actionButton('Пропустить поездку', 'garage__button', finish));
+  const controls = element('div', 'stage7__travel-controls');
+  controls.append(actionButton('Пропустить поездку', 'garage__button', finish));
+  screen.append(header, backdrop, controls);
   replaceScreen(root, screen, title);
 }

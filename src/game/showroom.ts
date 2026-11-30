@@ -57,7 +57,7 @@ export function showroomCard(context: ShowroomContext, target: VehicleTarget) {
   const vehicle = work ?? offer?.next ?? (target.category === 'work' ? { model: 'scooter' } as const : undefined);
   return {
     target, price, owned, active, tradeIn, blocked,
-    resale: Math.round(price * 0.6),
+    resale: target.category === 'work' && target.model === 'scooter' ? 7000 : Math.round(price * 0.6),
     saleBlock: target.category === 'work' && fleet.work.length === 1 ? 'Нужен ещё один рабочий транспорт для поездок.'
       : target.model === 'heavy' && ownedTrailers(fleet).length ? 'Этот тягач используется с твоими прицепами.' : null, fullMissing: Math.max(0, price - bank),
     tradeMissing: Math.max(0, price - tradeIn - bank),

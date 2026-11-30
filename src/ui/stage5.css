@@ -24,7 +24,7 @@
 .yard-hero .yard-scene { width: min(100%, calc(150svh - 5rem)); container-type: inline-size; }
 .yard-footer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 .yard-footer button { pointer-events: auto; }
-.yard-footer [data-screen-focus="auctions"] { position: absolute; right: 3%; bottom: 4%; border-radius: 3rem; min-height: 44px; padding-inline: clamp(.8rem,3vw,2.5rem); background: linear-gradient(#ffe1a2,#f4ae44); color: #241907; border: 2px solid #ffe2a7; box-shadow: 0 3px 12px #33200bbe; }
+.yard-footer [data-screen-focus="auctions"] { position: absolute; right: 3%; bottom: 4%; border-radius: 3rem; min-height: clamp(50px,5vw,58px); padding-inline: clamp(1.05rem,3.4vw,2.8rem); font-size: clamp(1rem,1.5vw,1.18rem); background: linear-gradient(#ffe1a2,#f4ae44); color: #241907; border: 2px solid #ffe2a7; box-shadow: 0 3px 12px #33200bbe; }
 .stage5__stack,
 .stage5__layout,
 .stage5__market,
@@ -368,3 +368,4 @@
 .cargo-item-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
 .cargo-item-header button { min-width: 44px; min-height: 44px; flex: none; }
 .loaded-item-photo { display: block; width: 6rem; height: 5rem; object-fit: contain; }
+.cargo-instant-price { display: block; color: var(--amber); }

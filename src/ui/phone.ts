@@ -27,6 +27,10 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
   const dialog = element('dialog', 'game-phone');
   dialog.setAttribute('aria-labelledby', 'game-phone-title');
   root.after(dialog);
+  const incoming = element('aside', 'incoming-call');
+  incoming.hidden = true;
+  incoming.setAttribute('aria-label', 'Входящий звонок');
+  dialog.before(incoming);
   let view: Stage7View;
   let app: App = 'home';
   let leisureTab: 'Город' | 'Дома' | 'Улучшения' = 'Город';
@@ -45,6 +49,52 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
     }
   }
   window.setInterval(refreshClock, 1000);
+
+  function ringFor(phone: Stage7View['phone']) {
+    if (phone.session || phone.houseVisit === 'talk') return undefined;
+    if (phone.houseVisit === 'ring') return { house: true } as const;
+    const call = phone.call;
+    if (call && call.due !== null && !call.hidden) return { house: false, id: call.id } as const;
+    return undefined;
+  }
+
+  function respondToRing(accept: boolean) {
+    const ring = ringFor(view.phone);
+    if (!ring || accept && !ring.house && !view.phone.canAnswer) return;
+    const choice = ring.house ? accept ? 'pickUpHouse' : 'laterHome' : accept ? 'answer' : 'skipCall';
+    dispatch({ type: 'phone', choice, ...(!ring.house ? { target: ring.id } : {}), expectedRevision: view.screen.revision });
+    if (accept && !dialog.open && (view.phone.session || view.phone.houseVisit === 'talk')) {
+      app = 'conversation';
+      discussion = false;
+      pendingSale = false;
+      render();
+      dialog.showModal();
+      dialog.querySelector<HTMLElement>('#game-phone-title')?.focus();
+    } else if (!accept && !dialog.open && incoming.hidden) {
+      root.querySelector<HTMLElement>('.game-phone-trigger')?.focus({ preventScroll: true });
+    }
+  }
+
+  const incomingPortrait = element('img', 'incoming-call__portrait');
+  incomingPortrait.src = neighborAvatar;
+  incomingPortrait.alt = '';
+  const caller = element('div', 'incoming-call__caller');
+  caller.setAttribute('role', 'status');
+  caller.append(element('strong', '', 'Василиса'), element('span', '', 'Входящий звонок'));
+  function callButton(label: string, accept: boolean) {
+    const button = actionButton('', 'incoming-call__button ' + (accept ? 'incoming-call__button--accept' : 'incoming-call__button--skip'),
+      () => respondToRing(accept));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.dataset.phoneKey = accept ? 'banner-answer' : 'banner-skip';
+    const handset = element('span', '', '📞︎');
+    handset.setAttribute('aria-hidden', 'true');
+    button.append(handset);
+    return button;
+  }
+  const decline = callButton('Пропустить звонок', false);
+  const accept = callButton('Ответить на звонок', true);
+  incoming.append(incomingPortrait, caller, decline, accept);
 
   function render(focus?: string) {
     const { phone, calendar, screen } = view;
@@ -96,7 +146,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
     const portrait = () => {
       const image = element('img', 'game-phone__portrait');
       image.src = neighborAvatar;
-      image.alt = 'Соседка';
+      image.alt = 'Василиса';
       return image;
     };
     const note = (line: string) => stack.append(element('p', 'game-phone__note', line));
@@ -183,14 +233,14 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
       identity.append(sellerIdentity());
       stack.append(identity);
       if (phone.houseVisit) {
-        if (phone.houseVisit === 'ring' || phone.houseVisit === 'later') stack.append(send(phone.houseVisit === 'ring' ? 'Соседка звонит по поводу переезда' : 'Перезвонить насчёт новоселья', 'pickUpHouse'));
+        if (phone.houseVisit === 'ring' || phone.houseVisit === 'later') stack.append(send(phone.houseVisit === 'ring' ? 'Василиса звонит по поводу переезда' : 'Перезвонить насчёт новоселья', 'pickUpHouse'));
         if (phone.houseVisit === 'talk') stack.append(button('Продолжить разговор о новоселье', 'resume-house', () => { open('conversation'); }));
-        if (phone.houseVisit === 'invited') stack.append(send('Встретить соседку дома', 'visitHome', screen.phase === 'home'));
-        if (phone.houseVisit === 'missed') note('Соседка: «Вчера я ждала приглашения зайти. В следующий раз напиши, если планы поменяются».');
-        if (phone.houseVisit === 'visited') note('Соседка: «Спасибо за новоселье. Теперь, когда ты пишешь из дома, я представляю, где ты сидишь».');
-        if (phone.houseVisit === 'declined') note('Соседка: «Договорились. Расскажешь про новый дом, когда обживёшься».');
+        if (phone.houseVisit === 'invited') stack.append(send('Встретить Василису дома', 'visitHome', screen.phase === 'home'));
+        if (phone.houseVisit === 'missed') note('Василиса: «Вчера я ждала приглашения зайти. В следующий раз напиши, если планы поменяются».');
+        if (phone.houseVisit === 'visited') note('Василиса: «Спасибо за новоселье. Теперь, когда ты пишешь из дома, я представляю, где ты сидишь».');
+        if (phone.houseVisit === 'declined') note('Василиса: «Договорились. Расскажешь про новый дом, когда обживёшься».');
       }
-      if (phone.call && !phone.call.hidden) stack.append(button('Входящий звонок от соседки', 'incoming', () => open('calls'), true));
+      if (phone.call && !phone.call.hidden) stack.append(button('Входящий звонок от Василисы', 'incoming', () => open('calls'), true));
       if (phone.meeting) stack.append(button('Запланированная встреча', 'agenda', () => open('meetings')));
       const apps = element('nav', 'game-phone__apps');
       apps.setAttribute('aria-label', 'Приложения');
@@ -219,7 +269,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
     }
     for (const c of phone.conversations) {
       if (app !== 'contacts' || c.channel === 'neighbor') continue;
-      const speaker = { neighbor: 'Соседка', antique: 'Антиквар', tools: 'Мастер по технике', premium: 'Лера' }[c.channel];
+      const speaker = { neighbor: 'Василиса', antique: 'Антиквар', tools: 'Мастер по технике', premium: 'Лера' }[c.channel];
       const avatar = portrait();
       const index = { antique:10, tools:12, premium:11 }[c.channel];
       avatar.src = new URL(`./assets/social-${index}.webp`,import.meta.url).href;
@@ -248,7 +298,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
     }
     if (app === 'chat') {
       if (!phone.known) {
-        note(phone.canMeetNeighbor ? 'Соседка дома. Можно зайти познакомиться.' : 'Знакомство откроется при 8 очках социального рейтинга.');
+        note(phone.canMeetNeighbor ? 'Василиса дома. Можно зайти познакомиться.' : 'Знакомство откроется при 8 очках социального рейтинга.');
         const meet = button('Познакомиться', 'meet', () => {
           dialog.close();
           dispatch({ type: 'openRelationship', expectedRevision: revision });
@@ -258,7 +308,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
         if (phone.canMeetNeighbor && meet.disabled) note('Открой телефон во дворе или между торгами.');
         stack.append(meet);
       } else {
-        stack.append(portrait(), element('strong', '', 'Соседка'));
+        stack.append(portrait(), element('strong', '', 'Василиса'));
         const history = element('div', 'game-phone__chat');
         history.setAttribute('aria-label', 'Переписка с соседкой');
         const bubble = (text: string, outgoing = false) =>
@@ -323,9 +373,9 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
         const incoming = element('div', 'game-phone__call');
         const avatar = portrait();
         avatar.setAttribute('aria-hidden', 'true');
-        incoming.append(avatar, element('strong', '', 'Соседка'), element('p', 'game-phone__note', text));
+        incoming.append(avatar, element('strong', '', 'Василиса'), element('p', 'game-phone__note', text));
         stack.append(incoming);
-        note(due === null ? 'Звонок будет доступен после возвращения.' : `Соседка ждёт звонка до конца дня ${due}.`);
+        note(due === null ? 'Звонок будет доступен после возвращения.' : `Василиса ждёт звонка до конца дня ${due}.`);
         stack.append(send(hidden ? 'Перезвонить' : 'Ответить', 'answer', phone.canAnswer && due !== null, id, true));
         if (!phone.canAnswer) note('Вы уже поговорили сегодня. Можно договориться о звонке на завтра.');
         if (!hidden) stack.append(send('Пропустить звонок', 'skipCall', due !== null, id));
@@ -333,14 +383,14 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
         stack.append(send('Предупредить, что занят', 'declineCall', due !== null, id));
       } else {
         note(phone.known ? 'Пропущенных звонков нет.' : 'Познакомься с соседкой, чтобы ей позвонить.');
-        stack.append(send('Позвонить соседке', 'call', phone.canCall, undefined, true));
+        stack.append(send('Позвонить Василисе', 'call', phone.canCall, undefined, true));
         if (phone.canBook && phone.canDrive) stack.append(send('Позвонить и предложить поездку к реке', 'bookDrive'));
       }
     }
     if (app === 'conversation') {
       const houseCall = phone.houseVisit === 'talk' && !phone.session;
       const caller = element('div', 'game-phone__live-call');
-      caller.append(portrait(), element('strong', '', 'Соседка'), element('p', '', 'На связи'));
+      caller.append(portrait(), element('strong', '', 'Василиса'), element('p', '', 'На связи'));
       caller.setAttribute('aria-live','polite');
       stack.append(caller);
       stack.setAttribute('aria-live', 'polite');
@@ -435,7 +485,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
           'Для новой встречи нужны дружеские отношения и свободный день.');
     }
     if (app === 'contacts') {
-      if (phone.known) stack.append(portrait(), element('strong','','Соседка · ' + phone.tier), button('Написать', 'neighbor-chat', () => open('chat')),
+      if (phone.known) stack.append(portrait(), element('strong','','Василиса · ' + phone.tier), button('Написать', 'neighbor-chat', () => open('chat')),
         button('Позвонить', 'neighbor-call', () => open('calls')), button('Пригласить домой', 'neighbor-home', () => open('meetings')));
       for (const event of phone.motorEvents.filter(event => event.unlocked)) {
         stack.append(send(event.title + (event.visited ? ' · знакомство состоялось' : ' · ' + rubles(event.fee)),
@@ -466,7 +516,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
       feedback.setAttribute('role', 'alert');
       stack.append(feedback);
     }
-    dialog.replaceChildren(status, header, panel);
+    dialog.replaceChildren(...(incoming.hidden ? [] : [incoming]), status, header, panel);
     refreshClock();
     if (app === 'chat' || app === 'conversation') {
       const chat = panel.querySelector('.game-phone__chat, .game-phone__transcript');
@@ -476,6 +526,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
   }
 
   dialog.addEventListener('close', () => {
+    if (!dialog.open) dialog.before(incoming);
     pendingSale = false;
     error = '';
     if (!leaving) root.querySelector<HTMLElement>('.game-phone-trigger')?.focus({ preventScroll: true });
@@ -495,9 +546,15 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
       const newNotification = previousCount !== undefined && count > previousCount;
       previousCount = count;
       if (!view.phone.available || view.paidVisit?.open || view.screen.phase === 'relationship') {
+        incoming.hidden = true;
+        dialog.before(incoming);
         if (dialog.open) dialog.close();
         return;
       }
+      const ring = ringFor(view.phone);
+      incoming.hidden = ring === undefined;
+      accept.disabled = ring?.house === false && !view.phone.canAnswer;
+      if (!dialog.open) dialog.before(incoming);
       const marketProfile = root.querySelector('.market-profile');
       if (marketProfile) marketProfile.append(actionButton('Защита от негативных отзывов','garage__button',()=>{
         app = 'profile';

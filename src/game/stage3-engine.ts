@@ -13,6 +13,7 @@ import type { AuctionOpponentView, AuctionTier, OfferId, Stage3Command, Stage3Sc
 
 export interface GameEconomy {
   readonly openBidding?: boolean;
+  readonly auctionStatus?: Readonly<Record<AuctionTier, number>>;
   readonly openingBid: (tier: AuctionTier, seed: number, lotNumber: number) => number;
   readonly lot: (tier: AuctionTier, seed: number, lotNumber: number) => GarageLot<Stage3Scene>;
   readonly advancePrice: (price: number) => number;
@@ -89,7 +90,8 @@ export function migrateStage2(state: Stage2State): Stage3State {
 type HubView = Extract<Stage3View, { phase: 'hub' }>;
 
 function auctionEntry(tier: AuctionTier, state: BetweenLots & Stage3Progress, economy: GameEconomy): HubView['auctions'][number] {
-  const { title, requiredStatus } = auctions[tier];
+  const { title } = auctions[tier];
+  const requiredStatus = economy.auctionStatus?.[tier] ?? auctions[tier].requiredStatus;
   const openingBid = economy.openingBid(tier, state.offerSeeds[tier], state.lotNumber + 1);
   const common = { tier, title, requiredStatus, openingBid };
   if (state.status < requiredStatus) return { ...common, availability: 'statusLocked' };

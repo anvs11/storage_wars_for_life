@@ -1,105 +1,130 @@
-.stage7__travel-stage, .stage7__visit-backdrop {
-  border-radius: .8rem;
-  background: #283337 url('./assets/stage5-yard.jpg') center / cover no-repeat;
-}
-
-.stage7__travel-stage {
-  position: relative;
-  isolation: isolate;
+.yard-scene.stage7__travel-stage {
+  width: min(100%, 93svh);
   overflow: hidden;
-  aspect-ratio: 3 / 2;
-  max-height: 62vh;
+  border-radius: .8rem;
+  --trip-door-x: 15%;
+  --trip-door-ground: 46%;
+  --trip-car-x: var(--work-parking);
+  --trip-car-ground: var(--parking-ground);
+  --trip-drive: -150vw;
 }
+.stage7__travel-stage[data-yard-level="2"] { --trip-door-x: 16.5%; --trip-door-ground: 45%; }
+.stage7__travel-stage[data-yard-level="3"] { --trip-door-x: 16%; --trip-door-ground: 49%; }
+.stage7__travel-stage[data-yard-level="4"] { --trip-door-x: 22%; --trip-door-ground: 50%; }
+.stage7__travel-stage[data-yard-level="5"] { --trip-door-x: 37%; --trip-door-ground: 47%; }
 
-.stage7__travel-dusk {
+.stage7__travel-stage[data-trip-vehicle="personal"] {
+  --trip-car-x: var(--personal-parking);
+  --trip-car-ground: var(--personal-ground);
+  --trip-drive: 150vw;
+}
+.stage7__travel-stage[data-trip-vehicle="scooter"] {
+  --trip-car-x: var(--scooter-parking, 28%);
+  --trip-car-ground: var(--scooter-ground, 42%);
+}
+.stage7__travel-stage[data-trip-vehicle="scooter"][data-yard-level="2"],
+.stage7__travel-stage[data-trip-vehicle="scooter"][data-yard-level="3"] {
+  --scooter-parking: 22%; --scooter-ground: 32%;
+}
+.stage7__travel-stage[data-trip-vehicle="scooter"][data-yard-level="4"] {
+  --scooter-parking: 12%; --scooter-ground: 25%;
+}
+.stage7__travel-stage.yard-scene--rig[data-trip-vehicle="heavy"] {
+  --trip-car-x: 73%; --trip-car-ground: 21%;
+}
+.stage7__travel-stage .yard-car { cursor: default; min-width: 0; min-height: 0; }
+.stage7__travel-controls { width: min(100%, 93svh); margin: .75rem auto 0; display: flex; justify-content: flex-end; }
+
+.stage7__travel-door {
   position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(#1a214f88, #131b36ab 65%, #181b30bd);
-  animation: stage7-trip-dusk var(--trip-duration) linear both;
+  left: var(--trip-door-x);
+  bottom: var(--trip-door-ground);
+  width: 4.5%;
+  height: 13%;
+  translate: -50% 0;
+  background: linear-gradient(95deg, #21150c, #3e2918);
+  clip-path: polygon(0 5%, 95% 0, 100% 100%, 0 94%);
+  animation: stage7-door var(--trip-duration) linear both;
 }
-
 .stage7__traveler {
   position: absolute;
   z-index: 1;
-  bottom: 19%;
-  width: 4%;
-  height: 24%;
+  left: var(--trip-door-x);
+  bottom: var(--trip-door-ground);
+  width: 3%;
+  height: 13%;
+  translate: -50% 0;
+  filter: drop-shadow(2px 3px 2px #1a1517a6);
   animation: stage7-traveler var(--trip-duration) linear both;
 }
-
 .stage7__traveler::before, .stage7__traveler::after, .stage7__traveler-legs {
   content: '';
   position: absolute;
   display: block;
 }
-
 .stage7__traveler::before {
   top: 0;
-  left: 26%;
-  width: 48%;
-  height: 21%;
+  left: 28%;
+  width: 44%;
+  height: 23%;
   border-radius: 45%;
-  background: #967361;
+  background: linear-gradient(#31251d 28%, #ba8f71 29%);
 }
-
 .stage7__traveler::after {
   inset: 20% 12% 37%;
   border-radius: 25% 23% 16% 20%;
   background: linear-gradient(100deg, #202c35, #40545a);
 }
-
 .stage7__traveler-legs {
   inset: 56% 18% 0;
   background: linear-gradient(90deg, #202529 42%, transparent 42% 57%, #2c3136 57%);
   transform-origin: top;
-  animation: stage7-walk .3s ease-in-out infinite alternate;
+  animation: stage7-walk .25s ease-in-out infinite alternate;
 }
-
 .stage7__travel-car {
+  animation: stage7-car var(--trip-duration) ease-in both;
+}
+.stage7__travel-dusk {
   position: absolute;
-  z-index: 2;
-  left: 52%;
-  bottom: 16%;
-  width: 27%;
-  height: auto;
-  filter: drop-shadow(0 5px 4px #171614);
-  animation: stage7-car var(--trip-duration) ease-in-out both;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: #121b1c;
+  animation: stage7-trip-dusk var(--trip-duration) linear both;
 }
-
+@keyframes stage7-door {
+  0%, 23%, 100% { opacity: 0; }
+  8%, 16% { opacity: .8; }
+}
 @keyframes stage7-traveler {
-  0% { left: 22%; opacity: 0; }
-  5% { left: 23%; opacity: 1; }
-  26% { left: 58%; opacity: 1; }
-  30%, 85% { left: 59%; opacity: 0; }
-  88% { left: 58%; opacity: 1; }
-  100% { left: 23%; opacity: 1; }
+  0% { opacity: 0; }
+  9% { opacity: 1; transform: scale(.85); }
+  19% { bottom: calc(var(--trip-door-ground) - 5%); }
+  46% { opacity: 1; left: var(--trip-car-x); bottom: calc(var(--trip-car-ground) + 4%); transform: scale(1.15); }
+  54%, 100% { opacity: 0; left: var(--trip-car-x); bottom: calc(var(--trip-car-ground) + 9%); transform: scale(.78); }
 }
-
 @keyframes stage7-walk {
-  from { transform: skewX(-9deg); }
-  to { transform: skewX(9deg); }
+  from { transform: skewX(-10deg); }
+  to { transform: skewX(10deg); }
 }
-
 @keyframes stage7-car {
-  0%, 29% { transform: translateX(0) scaleX(-1); }
-  50% { transform: translateX(230%) scaleX(-1); }
-  70% { transform: translateX(230%); }
-  86%, 100% { transform: translateX(0); }
+  0%, 55% { translate: 0; }
+  100% { translate: var(--trip-drive); }
 }
-
 @keyframes stage7-trip-dusk {
-  0%, 47% { opacity: 0; }
-  75%, 100% { opacity: 1; }
+  0%, 87% { opacity: 0; }
+  100% { opacity: 1; }
 }
 
 .stage7__visit-backdrop {
   display: grid;
+  border-radius: .8rem;
+  background: #283337 center / cover no-repeat;
   grid-template-columns: minmax(0, 1fr) minmax(14rem, .72fr);
   align-items: center;
   gap: clamp(1.2rem, 4vw, 3.4rem);
   padding: clamp(1.15rem, 5vw, 4rem);
-  background-image: linear-gradient(#131e30a6, #182331d9), url('./assets/stage5-yard.jpg');
+  background-image: linear-gradient(#131e30a6, #182331d9), var(--visit-yard);
 }
 
 .stage7__visit-photo {

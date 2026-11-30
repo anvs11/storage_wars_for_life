@@ -1,7 +1,6 @@
 import type { Capacity, GarageItemView, Stage5Command, Stage5Dispatch, Stage5View } from '../game/stage5-contract';
 import { breakageChance, marketOffers } from '../game/market-dialogue';
 import type { roomNames } from '../game/stage5-contract';
-import type { FleaView, Stage7Dispatch } from '../game/stage7-engine';
 import door from './assets/story-door.jpg';
 import rain from './assets/story-rain.jpg';
 import keys from './assets/story-keys-zhiguli.jpg';
@@ -25,7 +24,7 @@ import travelCamera from './assets/stage6-travel-camera.png';
 import { actionButton, addFact, bankFor, element, replaceScreen, rubles } from './dom';
 import { garageScenes } from './garage-scenes';
 import { personalCarPicture, vehicleName, vehiclePicture } from './vehicle';
-import { parkedPhoto, yards } from './yards';
+import { createYardScene, yards } from './yards';
 import { yardHotspot } from './yard-hotspots';
 import { houseLevel } from '../game/houses';
 import { personalCars } from '../game/personal-cars';
@@ -40,7 +39,7 @@ type Action = WithoutRevision<Stage5Command>;
 const frames = {
   eviction: { title: 'За порогом', copy: 'Тебя выставили из дома. Сумка осталась на мокром крыльце, а идти пока некуда.', image: door, alt: 'Герой с сумкой выходит за дверь, родители остаются внутри.', next: 'Выйти на улицу' },
   rain: { title: 'Ливень', copy: 'Дорогая машина влетела в лужу и обдала тебя водой. Она скрылась за поворотом. Через дорогу ещё горит свет в баре.', image: rain, alt: 'Вода из-под колёс машины окатывает героя.', next: 'Зайти в бар' },
-  call: { title: 'Неизвестный номер', copy: 'Телефон зазвонил у барной стойки. Нотариус объяснил, что бабушка переехала и оформила на тебя дарственную. Тебе достались её дом, гараж и старенькие чёрные Жигули.', image: bar, alt: 'Герой у барной стойки, рядом звонит телефон.', next: 'Забрать ключи' },
+  call: { title: 'Неизвестный номер', copy: 'Телефон зазвонил у барной стойки. «Артём? Это нотариус». Бабушка переехала и оформила на тебя дарственную. Тебе достались её дом, гараж и старенькие чёрные Жигули.', image: bar, alt: 'Герой у барной стойки, рядом звонит телефон.', next: 'Забрать ключи' },
   keys: { title: 'Теперь здесь твой дом', copy: 'Теперь у тебя ключи от дома, гаража и бабушкиных Жигулей. В гараже остались вещи, которые можно продать, чтобы собрать деньги на торги.', image: keys, alt: 'Нотариус передаёт связку ключей. Позади дом, гараж и машина.', next: 'Войти в гараж' },
 } as const;
 
@@ -72,12 +71,7 @@ function itemFacts(item: GarageItemView): HTMLDListElement {
   return facts;
 }
 
-export interface FleaControls {
-  readonly data: FleaView;
-  readonly dispatch: Stage7Dispatch;
-}
-
-export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5Dispatch, flea?: FleaControls): void {
+export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5Dispatch): void {
   const previous = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
   const previousKey = previous?.dataset.screenFocus;
   function send(action: Action): void {
@@ -89,23 +83,6 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
     button.dataset.screenFocus = key;
     return button;
   }
-
-  function packControl(item: GarageItemView, baggage = false): HTMLElement | null {
-    const entry = flea?.data.packing.find(({ id }) => id === item.id);
-    if (!flea || !entry) return null;
-    const label = entry.selected ? 'Убрать из коробки' : 'На барахолку';
-    const button = actionButton(label, buttonClass, () => flea.dispatch({
-      type: baggage ? 'toggleFleaBaggage' : 'packForFlea', expectedRevision: view.revision, itemId: item.id,
-    }));
-    button.setAttribute('aria-label', `${label}: ${item.name}`);
-    button.disabled = entry.blocked !== null;
-    const row = element('div', 'stage5__stack');
-    row.append(button);
-    if (entry.blocked) row.append(element('p', 'hub__reason', entry.blocked));
-    return row;
-  }
-
-  const packed = (id: string) => flea?.data.packing.some((item) => item.id === id && item.selected) ?? false;
 
   const screen = element('section', view.phase === 'home' ? 'garage stage5 stage5--home' : 'garage stage5');
   const label = view.phase === 'opening' ? frames[view.frame].title
@@ -173,6 +150,11 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
     }
 
     const loaded = element('details', 'garage__panel cargo-loaded');
+    function instantSale(item: GarageItemView, price: number, focus: string) {
+      const button = control('Моментальная продажа', { type: 'instantSale', itemId: item.id }, focus);
+      button.append(element('strong', 'cargo-instant-price', rubles(price)));
+      return button;
+    }
     const loadedCount = view.items.filter(item => item.selected).length;
     loaded.append(element('summary', '', `В транспорте · ${loadedCount}`));
     if (previousKey?.startsWith('unload:')) loaded.open = true;
@@ -182,8 +164,7 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
         const photo = itemPicture(item);
         if (photo) { photo.classList.add('loaded-item-photo'); card.append(photo); }
         card.append(element('h3', 'garage__heading', item.name), element('p', 'hub__detail', item.clue), itemFacts(item));
-        if (item.instantPrice !== undefined) card.append(control(`Моментальная продажа · ${rubles(item.instantPrice)}`,
-          { type: 'instantSale', itemId: item.id }, `unload:${item.id}`));
+        if (item.instantPrice !== undefined) card.append(instantSale(item, item.instantPrice, `unload:${item.id}`));
         loaded.append(card);
         continue;
       }
@@ -198,7 +179,7 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
         const move = control(item.selected ? view.baggage ? 'Оставить в чемодане' : 'Убрать из машины'
           : view.baggage ? 'В гараж' : item.tutorialDelivery ? 'Отправить в гараж бесплатно' : 'Забрать домой',
           { type: 'toggleCargo', itemId: item.id }, `cargo:${item.id}`, !item.selected);
-        move.disabled = item.blocked !== null || packed(item.id);
+        move.disabled = item.blocked !== null;
         move.setAttribute('aria-label', `${move.textContent}: ${item.name}`);
         const dismiss = actionButton('×', buttonClass, () => dialog.close());
         dismiss.setAttribute('aria-label', 'Закрыть карточку');
@@ -218,18 +199,15 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
         const actions = element('div', 'garage__controls');
         actions.append(move);
         if (item.instantPrice !== undefined) {
-          actions.append(control(`Моментальная продажа · ${rubles(item.instantPrice)}`,
-            { type: 'instantSale', itemId: item.id }, `instant-sale:${item.id}`));
+          actions.append(instantSale(item, item.instantPrice, `instant-sale:${item.id}`));
         }
         details.append(actions);
-        const pack = view.baggage ? packControl(item, true) : null;
-        if (pack) details.append(pack);
         dialog.showModal();
         heading.focus();
       });
       pick.dataset.screenFocus = `pick:${item.id}`;
       pick.setAttribute('aria-label', `Осмотреть: ${item.name}`);
-      if (item.selected || packed(item.id)) pick.dataset.loaded = '';
+      if (item.selected) pick.dataset.loaded = '';
       if (picture && inScene) pick.append(picture);
       const label = element('span', 'cargo-target__label', item.name);
       pick.append(label);
@@ -277,9 +255,9 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
     if (view.jewelry) panel.append(element('p', 'stage5__capacity', capacityLabel('Шкатулка', view.jewelry)));
     screen.append(dialog);
     if (!view.baggage && (view.screenId || view.boxes.length || view.items.some(({ selected }) => !selected))) {
-      panel.append(element('p', 'hub__detail', 'Рассмотри оставшиеся вещи или продай их на месте за половину верхней оценки.'));
+      panel.append(element('p', 'hub__detail', 'Моментальная продажа приносит 20–30% от верхней оценки. Сумма указана для каждой вещи.'));
     }
-    if (view.screenId || view.boxes.length || view.items.some(({ id, selected }) => !selected && !packed(id))) {
+    if (view.screenId || view.boxes.length || view.items.some(({ selected }) => !selected)) {
       if (view.baggage) {
         const confirm = element('details', 'garage__panel stage5__confirm');
         confirm.append(element('summary', '', 'Оставить остальные вещи'),
@@ -288,8 +266,7 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
         panel.append(confirm);
       }
     } else {
-      const label = view.items.some(({ id }) => packed(id)) ? 'Сохранить находки'
-        : view.baggage ? 'Сохранить вещи в гараже' : 'Отвезти груз домой';
+      const label = view.baggage ? 'Сохранить вещи в гараже' : 'Отвезти груз домой';
       panel.append(control(label, { type: 'finishCargo', leaveRemaining: false }, 'finish', true));
     }
     layout.append(left, panel);
@@ -311,7 +288,7 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
     } else panel.append(control('Получить оплату', { type: 'claimJob' }, 'claim', true));
     screen.append(panel);
   } else {
-    mountRoomContents(screen, view, control, send, packControl);
+    mountRoomContents(screen, view, control, send);
   }
   if (view.phase === 'market' && previous?.hasAttribute('data-market-edit') && previousKey) {
     const form = screen.querySelector(`[data-screen-focus="${CSS.escape(previousKey)}"]`);
@@ -343,8 +320,7 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
 
 type Control = (label: string, action: Action, key: string, primary?: boolean) => HTMLButtonElement;
 
-function mountRoomContents(screen: HTMLElement, view: RoomView, button: Control, send: (action: Action) => void,
-  pack?: (item: GarageItemView) => HTMLElement | null): void {
+function mountRoomContents(screen: HTMLElement, view: RoomView, button: Control, send: (action: Action) => void): void {
   const header = screen.querySelector('.garage__header')!;
   if (view.phase !== 'home') {
     header.prepend(button('Во двор', { type: 'navigate', room: 'home' }, 'home'));
@@ -352,25 +328,14 @@ function mountRoomContents(screen: HTMLElement, view: RoomView, button: Control,
 
   if (view.phase === 'home') {
     const level = houseLevel(view.house, view.workshop, Boolean(view.homeImproved));
-    const { image, alt } = yards[level];
-    const photo = art(image, alt);
-    const yardScene = element('div', 'yard-scene');
-    yardScene.dataset.yardLevel = String(level);
-    yardScene.append(photo);
+    const model = view.vehicle?.model ?? 'zhiguli';
+    const trailer = view.vehicle?.trailer;
+    const { scene: yardScene, restoring, leftParked, rightParked } = createYardScene(level, model, trailer, view.personalCar);
     const house = yardHotspot(level, 'home');
     house.dataset.openHouseShowroom = '';
     const garage = yardHotspot(level, 'garage', () => send({ type: 'navigate', room: 'garage' }));
     garage.dataset.screenFocus = 'garage';
     yardScene.append(house, garage);
-    const model = view.vehicle?.model ?? 'zhiguli';
-    const restoring = model === 'scooter' && !view.personalCar;
-    const leftParked = parkedPhoto(level, restoring ? 'scooter' : view.personalCar);
-    const trailer = view.vehicle?.trailer;
-    const rightModel = trailer != null ? `rig-${trailer}` : restoring ? 'zhiguli' : model;
-    const rightParked = restoring || model !== 'scooter' ? parkedPhoto(level, rightModel) : undefined;
-    yardScene.classList.toggle('yard-scene--rig', trailer != null);
-    if (leftParked) yardScene.style.setProperty('--left-bay', `url("${leftParked}")`);
-    if (rightParked) yardScene.style.setProperty('--right-bay', `url("${rightParked}")`);
     const car = button('', { type: 'navigate', room: 'car' }, 'yard-car');
     car.className = 'yard-car';
     car.dataset.workCar = model;
@@ -406,7 +371,7 @@ function mountRoomContents(screen: HTMLElement, view: RoomView, button: Control,
     }
     const hero = element('div', 'yard-hero');
     const footer = element('div', 'yard-footer');
-    hero.style.setProperty('--yard-backdrop', `url("${image}")`);
+    hero.style.setProperty('--yard-backdrop', `url("${yards[level].image}")`);
     const auction = button('К торгам', { type: 'navigate', room: 'auctions' }, 'auctions', true);
     const gavel = element('i', 'auction-call__gavel yard-gavel');
     gavel.setAttribute('aria-hidden', 'true');
@@ -417,7 +382,7 @@ function mountRoomContents(screen: HTMLElement, view: RoomView, button: Control,
     hero.append(header, yardScene);
     screen.append(hero);
   }
-  if (view.phase === 'garage') renderGarage(screen, view, button, send, pack);
+  if (view.phase === 'garage') renderGarage(screen, view, button, send);
   if (view.phase === 'car' && view.vehicle) {
     const panel = element('div', 'vehicle-tuning');
     for (const offer of view.vehicle.model === 'heavy' ? view.transportOffers ?? [] : []) {
@@ -451,7 +416,7 @@ function mountRoomContents(screen: HTMLElement, view: RoomView, button: Control,
   }
 }
 
-function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send: (action: Action) => void, pack?: (item: GarageItemView) => HTMLElement | null): void {
+function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send: (action: Action) => void): void {
   const storage = element('section', 'garage-storage');
   storage.append(element('p', 'stage5__capacity', capacityLabel('Гараж', view.garage)));
   if (view.jewelry) storage.append(element('p', 'stage5__capacity', capacityLabel('Шкатулка', view.jewelry)));
@@ -487,8 +452,6 @@ function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send
     details.replaceChildren(heading);
     if (graphic) details.append(graphic);
     details.append(element('p', 'stage5__copy', item.clue), itemFacts(item), publish, discard);
-    const packing = pack?.(item);
-    if (packing) details.append(packing);
     if (item.repair) {
       const quote = item.repair;
       const workshop = element('details', 'stage5__confirm');

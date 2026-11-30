@@ -46,7 +46,8 @@ export type Stage2State<Scene extends string = Stage2Scene> = Profile & (
           readonly leaderId: string;
           readonly lastPlayerBid: number;
         }
-      | (InventoryProgress & { readonly phase: 'reveal'; readonly purchasePrice: number; readonly instantSoldIds?: readonly ItemId[] })
+      | (InventoryProgress & { readonly phase: 'reveal'; readonly purchasePrice: number;
+          readonly instantSoldIds?: readonly ItemId[]; readonly quickSoldIds?: readonly ItemId[] })
       | (InventoryProgress & { readonly phase: 'result'; readonly receipt: SoldReceipt | PassedReceipt })
     ))
 );

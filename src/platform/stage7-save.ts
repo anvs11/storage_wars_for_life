@@ -12,7 +12,7 @@ import { scheduleFamilyDate } from '../game/stage7-family';
 import type { FamilyDate } from '../game/stage7-family';
 import { baggageItems, boxVolume, fleaCapacity, fleaMorning, initialFlea } from '../game/stage7-flea';
 import type { FleaReceipt, FleaSale } from '../game/stage7-flea';
-import { economyFor, projectedExcess, transportFor } from '../game/stage5-engine';
+import { economyFor, jewelryLimit, openCargoItems, projectedExcess, storageUsage, transportFor } from '../game/stage5-engine';
 import { hasBonusAuction, trailerIds, transportModels } from '../game/transport';
 import type { TransportState } from '../game/transport';
 import type { Fleet } from '../game/showroom';
@@ -318,7 +318,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
     const seen = new Set<number>();
     for (const parked of parkedLots) {
       if (!isRecord(parked) || !isRecord(parked.game) || parked.game.phase !== 'reveal' ||
-          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13 || parked.lotEdition === 14 || parked.lotEdition === 15 || parked.lotEdition === 16 || parked.lotEdition === 17 || parked.lotEdition === 18))) ||
+          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13 || parked.lotEdition === 14 || parked.lotEdition === 15 || parked.lotEdition === 16 || parked.lotEdition === 17 || parked.lotEdition === 18 || parked.lotEdition === 19))) ||
           !isStage3State(parked.game,
             economyFor({ legacyLot: parked.legacyLot, lotEdition: parked.lotEdition }), true)) return null;
       const { lotNumber, revision } = (parked as unknown as ParkedLot).game;
@@ -362,26 +362,47 @@ function resizeInventory(state: Stage7State | null): Stage7State | null {
   };
 }
 
-function decode(serialized: string | null): Stage7State | null {
+function decodeWithFlea(serialized: string | null): Stage7State | null {
   if (serialized === null) return null;
   try {
     const value: unknown = JSON.parse(serialized);
     if (isRecord(value)) {
       if (value.version === version || value.version === 12) return readStage7(value.state, fleaCapacity, false, true);
       if (value.version === 11 || value.version === 10 || value.version === 9) {
-        return resizeInventory(readStage7(value.state, fleaCapacity, false, true, true));
+        return readStage7(value.state, fleaCapacity, false, true, true);
       }
-      if (value.version === 8) return resizeInventory(upgradeStorage(readStage7(value.state)));
-      if (value.version === 7) return resizeInventory(upgradeStorage(readStage7(value.state, fleaCapacity, true)));
-      if (value.version === 6) return resizeInventory(upgradeStorage(readStage7(value.state, 4, true)));
+      if (value.version === 8) return upgradeStorage(readStage7(value.state));
+      if (value.version === 7) return upgradeStorage(readStage7(value.state, fleaCapacity, true));
+      if (value.version === 6) return upgradeStorage(readStage7(value.state, 4, true));
     }
     const previous = decodeStage5(serialized);
     if (!previous) return null;
     const migrated = migrateStage5(previous);
-    return resizeInventory(upgradeStorage(previous.base.relationshipStep === 'unmet' ? migrated : { ...migrated, phone: initialPhone(migrated) }));
+    return upgradeStorage(previous.base.relationshipStep === 'unmet' ? migrated : { ...migrated, phone: initialPhone(migrated) });
   } catch {
     return null;
   }
+}
+
+function decode(serialized: string | null): Stage7State | null {
+  const state = resizeInventory(decodeWithFlea(serialized));
+  if (!state || (!state.flea.items.length && !state.flea.visit && !state.flea.baggageSelection.length)) return state;
+  const { base, flea } = state;
+  const game = base.base.game;
+  const selected = game.phase === 'reveal' || game.phase === 'baggageInventory'
+    ? openCargoItems(game).filter(item => base.cargo.includes(item.id)) : [];
+  let jewelry = storageUsage([...base.items, ...selected], true);
+  const returned = flea.items.map((item): OwnedItem => {
+    if (item.position !== 'jewelryBox') return item;
+    if (jewelry + item.size > jewelryLimit) return { ...item, position: 'shelf' };
+    jewelry += item.size;
+    return item;
+  });
+  const restored = { ...base, items: [...base.items, ...returned], legacyExcess: 0 };
+  return {
+    ...state, base: { ...restored, legacyExcess: projectedExcess(restored) },
+    flea: { ...flea, items: [], baggageSelection: [], visit: null },
+  };
 }
 
 export function load(storage: SaveStorage): LoadResult<Stage7State> {
