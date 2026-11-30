@@ -39,7 +39,7 @@ function firstTip(state: Stage7State, view: Stage7View): Tip | null {
   if (lot === 0 && screen.phase === 'hub' && calendar.outing) {
     const ordinary = screen.auctions.find(auction => auction.tier === 'ordinary');
     if (ordinary?.availability === 'ready') return { title: 'Первый выезд', body: `Обычный гараж начинается с ${rubles(ordinary.openingBid)}. Осмотр бесплатный.` };
-    return { title: 'Сначала нужен капитал', body: 'Продай вещи из гаража или возьми заказ на сортировку после просмотра рекламы.' };
+    return { title: 'Сначала нужен капитал', body: 'Продай вещи из гаража на доске объявлений. Бесплатные монеты доступны в магазине.' };
   }
   if (lot <= 2 && (screen.phase === 'inspection' || screen.phase === 'bidding')) {
     const item = screen.visibleItems.find(find => find.canInspect);

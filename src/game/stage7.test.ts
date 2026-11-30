@@ -611,7 +611,9 @@ it('списывает выезд за кино и ужин, сохраняет 
   const dinner = play(cinema, closePhoto, { type: 'inviteToDinner' });
   expect(getView(dinner)).toMatchObject({ screen: { bank: 7650, status: 24, step: 'dinnerVisited' }, calendar: { period: 'lateAfternoon' } });
   const hub = play(dinner, closePhoto, { type: 'returnToHub' });
-  const baggage = reload(play(hub, { type: 'callAirport' }, { type: 'buyBaggage' }, { type: 'receiveBaggage' },
+  expect(send(hub,{type:'callAirport'})).toBe(hub);
+  const oldAirport = { ...hub, base: actStage5(hub.base,{type:'callAirport',expectedRevision:revision(hub)}) };
+  const baggage = reload(play(oldAirport, { type: 'buyBaggage' }, { type: 'receiveBaggage' },
     { type: 'openBox', boxId: 'suitcase' }, { type: 'toggleCargo', itemId: 'suitcase-find' }, { type: 'finishCargo', leaveRemaining: false }));
   expect(getView(baggage)).toMatchObject({ screen: { phase: 'garage', bank: 5250 }, calendar: { period: 'lateAfternoon' } });
 });
@@ -703,7 +705,7 @@ it('переносит незавершённые торги v5 в утро и �
   expect(load(storage)).toEqual({ kind: 'loaded', state: migrated });
   const expectedRevision = revision(migrated);
   expect(applySavedCommand(storage, migrated, { type: 'pass', expectedRevision }).kind).toBe('saved');
-  expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(12);
+  expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(13);
   expect(JSON.parse(storage.getItem(BACKUP_KEY)!).version).toBe(5);
   storage.setItem(SAVE_KEY, JSON.stringify({ version: 6, state: { ...bidding, calendar: { day: 1, period: 'evening' } } }));
   expect(load(storage)).toMatchObject({ kind: 'recovered', state: migrated });
@@ -917,7 +919,9 @@ it('упаковывает находку из чемодана даже при 
   const start = funded(5000);
   const extra = Array.from({ length: 5 }, (_, index) => ({ ...start.base.items[0]!, id: `spare-${index}` }));
   const full = { ...start, base: { ...start.base, items: [...start.base.items, ...extra] } };
-  const bag = play(full, auctions, { type: 'callAirport' }, { type: 'buyBaggage' }, { type: 'receiveBaggage' },
+  const lobby = play(full, auctions);
+  const oldAirport = { ...lobby, base: actStage5(lobby.base,{type:'callAirport',expectedRevision:revision(lobby)}) };
+  const bag = play(oldAirport, { type: 'buyBaggage' }, { type: 'receiveBaggage' },
     { type: 'openBox', boxId: 'suitcase' });
   const garageSelection = { type: 'toggleCargo', itemId: 'suitcase-find' } as const;
   const boxSelection = { type: 'toggleFleaBaggage', itemId: 'suitcase-find' } as const;
@@ -1208,7 +1212,7 @@ it('поднимает v9 без задних поздравлений и хра
   expect(getView(migrated.state).phone.houseVisit).toBeUndefined();
   expect(save(store, migrated.state).ok).toBe(true);
   expect(store.getItem(SAVE_KEY + '.before-v10')).toBe(old);
-  expect(JSON.parse(store.getItem(SAVE_KEY)!).version).toBe(12);
+  expect(JSON.parse(store.getItem(SAVE_KEY)!).version).toBe(13);
 });
 
 it('возвращает во двор до ставки и после принятой ставки с тем же банком и следующим номером лота', () => {
@@ -1369,7 +1373,7 @@ it('продолжает открытый гараж версии 13 и оста
   if (restored.kind !== 'loaded') throw new Error(restored.kind);
   expect(restored.state.base.base.game).toEqual(old.base.base.game);
   const next = play(restored.state, pass, homeFromLot, auctions, enter);
-  expect(next.base.lotEdition).toBe(16);
+  expect(next.base.lotEdition).toBe(17);
   expect(save(storage, next).ok).toBe(true);
   expect(storage.getItem(SAVE_KEY + '.before-v11')).toBe(raw);
 });
@@ -1514,4 +1518,63 @@ it('ограничивает бонусные видео тремя за игр�
   const next = reload(play(reachMorning(state, 8), {...claim, week:1}));
   expect(next.videoWallet).toEqual({ coins:4000, count:1, week:1 });
   expect(next.base.base.game.bank).toBe(9000);
+});
+
+it('сохраняет поездку из приложения досуга во дворе после одной оплаты', () => {
+  const yard = play(funded(450), home);
+  const click = { type:'spend', offerId:'diner', expectedRevision:revision(yard) } as const;
+  const paid = reload(applyCommand(yard, click));
+  expect(paid.base.base.game.bank).toBe(0);
+  expect(paid.paidVisit?.record.spent).toBe(450);
+  expect(paid.calendar.period).toBe('afternoon');
+  expect(applyCommand(paid, click)).toBe(paid);
+});
+
+it('разделяет недельный лимит монет и снятие выбранного отзыва', () => {
+  const yard = play(funded(0), home);
+  const review = { buyer:'Иван', item:'Лампа', stars:1 as const, text:'Не работает' };
+  let current:Stage7State = {...yard,base:{...yard.base,reviews:Array.from({length:4},()=>review)}};
+  for (const index of [0,1,2]) current = reload(play(current,{type:'excludeReview',index}));
+  expect(send(current,{type:'excludeReview',index:3})).toBe(current);
+  expect(current.base.reviews?.filter(r=>r.excluded)).toHaveLength(3);
+  expect(reload(play(current,{type:'creditVideo',week:0})).base.base.game.bank).toBe(1000);
+});
+
+it('выдаёт только недостающий капитал в пустом гараже без SDK', () => {
+  const yard = funded(100);
+  const state = reload(play({...yard,base:{...yard.base,items:[]}},auctions,enter));
+  const restored = reload(play(state,{type:'recoverCapital'}));
+  expect(restored.base.base.game).toMatchObject({phase:'inspection',bank:2000});
+  expect(send(restored,{type:'recoverCapital'})).toBe(restored);
+});
+
+it('сохраняет пакеты по токену и отделяет оплату досуга от ставки', async () => {
+  const { entitlement } = await import('./purchases');
+  const yard = play(funded(0), home);
+  const receipt = { productID:'coins_25000',purchaseToken:'test-coins',day:1 } as const;
+  const richer = reload(play(yard,{type:'grantPurchase',receipt}));
+  expect(richer.base.base.game.bank).toBe(25000);
+  expect(send(richer,{type:'grantPurchase',receipt})).toBe(richer);
+  const hub = play(richer,auctions);
+  expect(send(hub,enter)).toBe(hub);
+  const spent = reload(play(hub,{type:'spend',offerId:'diner'}));
+  expect(spent.paidBalance).toBe(24550);
+  const covered = reload(play(yard,{type:'grantPurchase',receipt:{...receipt,productID:'review_protection_7d'}}));
+  expect(entitlement(covered.receipts!,'review_protection_7d',7)).toBe(true);
+  expect(entitlement(covered.receipts!,'review_protection_7d',8)).toBe(false);
+  const quiet = reload(play(yard,{type:'grantPurchase',receipt:{...receipt,productID:'remove_forced_ads'}}));
+  expect(entitlement(quiet.receipts!,'remove_forced_ads',100)).toBe(true);
+});
+
+it('переносит неизрасходованные платные деньги и срок прав через новый пролог',async()=>{
+  const { restartProfile,purchaseDay } = await import('./stage7-engine');
+  let current = play(funded(0),home);
+  for (const productID of ['coins_25000','review_protection_7d','remove_forced_ads'] as const) {
+    current = play(current,{type:'grantPurchase',receipt:{productID,purchaseToken:productID,day:1}});
+  }
+  const reset = reload(restartProfile(reachMorning(current,4)));
+  expect(purchaseDay(reset)).toBe(4);
+  const garage = reload(play(reset,{type:'skipStory'}));
+  expect(garage.base.base.game.bank).toBe(25000);
+  expect(garage.receipts).toEqual(current.receipts);
 });

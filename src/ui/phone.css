@@ -152,3 +152,15 @@
 .game-phone [data-phone-key^="callMood"], .game-phone [data-phone-key^="callTopic"], .game-phone [data-phone-key^="callPlan"] { background:var(--amber); text-align:left; }
 
 .game-phone__transcript { display:grid; gap:.4rem; max-height:30dvh; overflow:auto; padding:.25rem; }
+
+.game-phone__apps [data-phone-key="leisure"] .game-phone__icon { background: linear-gradient(150deg,#ffde95,#d18a57); color:#352419; }
+.leisure-card { display:grid; grid-template-columns: minmax(70px,32%) 1fr; background:#243630; color:#fff5df; border-radius:14px; overflow:hidden; }
+.leisure-card img { width:100%; height:100%; object-fit:cover; }
+.leisure-card > div { min-width:0; padding:.7rem; }
+.leisure-card h4,.leisure-card p { margin:0 0 .4rem; }
+.leisure-card p { font-size:.85rem; color:#e9d7b3; }
+.leisure-card button { width:100%; min-height:44px; white-space:normal; }
+.leisure-tabs { display:grid; grid-template-columns:1fr 1fr 1.3fr; gap:3px; padding:3px; background:#d9dfd6; border-radius:12px; }
+.leisure-tabs .garage__button { min-width:0; padding:.3rem; font-size:.88rem; border:0; background:transparent; color:#33483b; }
+.leisure-tabs .garage__button[aria-pressed=true] { background:#fff9e9; box-shadow:0 1px 4px #203c302d; }
+.leisure-interior { width:100%; height:8rem; border-radius:.75rem; object-fit:cover; }

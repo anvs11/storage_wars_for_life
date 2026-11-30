@@ -176,7 +176,7 @@ function conversations(state: Stage7State, phone: PhoneState, known: boolean) {
   });
 }
 function specialistOffer(state: Stage7State, channel: 'tools' | 'antique') {
-  const pattern = channel === 'tools' ? /дрель|тиски|радио|колонка|ключей|усилитель|уровень/i : /ваза|керамика|сервиз|часы|подсвечник|кольцо|ожерелье|серьги|бинокль|фотокамера|звонок портье|секстант|музыкальная шкатулка|бронзовая цапля/i;
+  const pattern = channel === 'tools' ? /дрель|тиски|радио|колонка|ключ|рубанок|усилитель|уровень/i : /ваза|керамика|сервиз|часы|подсвечник|кольцо|ожерелье|серьги|бинокль|фотоаппарат|фотокамера|звонок портье|секстант|музыкальная шкатулка|бронзовая цапля/i;
   const items = state.base.items.filter(i => pattern.test(i.name) && i.condition === 'good' &&
     !state.base.listings.some(l => l.itemId === i.id) && i.id !== state.life?.promise?.itemId && i.id !== state.life?.displayId);
   return items.filter(i => i.value > 0).slice(0, channel === 'tools' ? 2 : 1);
@@ -218,6 +218,7 @@ export function phoneView(state: Stage7State) {
   const level = houseLevel(state.base.house, state.base.workshop, game.assets.includes('home'));
   const deferred = phone.relationshipLog?.at(-1);
   const paused = deferred?.day === day && (deferred.choice === 'relationshipLater' || deferred.choice === 'stayFriends');
+  const rated = state.base.reviews?.filter(r=>!r.excluded) ?? [];
   const activities = homeActivities.map((activity, index) => ({ ...activity, index, unlocked: activity.level <= level,
     ready: activity.cost <= game.bank && !phone.homeHistory?.some(entry => entry.activity === index && day - entry.day < 3) }));
   function baseHomeReady() {
@@ -250,8 +251,8 @@ export function phoneView(state: Stage7State) {
     }),
     houseVisit: phone.houseVisit, available: phoneAvailable(state), known, canMeetNeighbor: game.status >= 8,
     score: relationshipScore(phone), tier: relationshipTier(phone), status: game.status,
-    sellerRating: state.base.reviews?.length
-      ? (state.base.reviews.reduce((sum, { stars }) => sum + stars, 0) / state.base.reviews.length).toFixed(1).replace('.', ',') : null,
+    sellerRating: rated.length
+      ? (rated.reduce((sum, { stars }) => sum + stars, 0) / rated.length).toFixed(1).replace('.', ',') : null,
     neighborHistory: (phone.replies ?? []).flatMap(reply => {
       const scene = sceneById.get(reply.scene);
       if (!scene || reply.viaCall || ['antique', 'tools', 'premium'].includes(scene.group)) return [];

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { initialRound, offerAt } from './open-bidding';
 import { draw } from './random';
 import { findSize, instantSalePrice } from './stage5-engine';
-import { advanceGaragePrice, stage6AuctionPricing, stage15Economy, stage16Economy } from './stage6-auctions';
+import { advanceGaragePrice, stage6AuctionPricing, stage15Economy, stage17Economy } from './stage6-auctions';
 
 for (const tier of ['ordinary', 'selected', 'antique'] as const) {
   it(`measures signed returns for repeat ${tier} auctions`, () => {
@@ -10,8 +10,8 @@ for (const tier of ['ordinary', 'selected', 'antique'] as const) {
     const count = 1200;
     for (let i = 1; i <= count; i++) {
       const seed = draw(Math.imul(i, 2654435761)).word;
-      const lot = stage16Economy.lot(tier, seed, 2);
-      expect(lot.openingBid).toBe(stage16Economy.openingBid(tier, seed, 2));
+      const lot = stage17Economy.lot(tier, seed, 2);
+      expect(lot.openingBid).toBe(stage17Economy.openingBid(tier, seed, 2));
       if (tier !== 'ordinary') {
         expect(lot.openingBid).toBe(tier === 'selected' ? 8000 : 30000);
         expect(stage15Economy.openingBid(tier, seed, 2)).toBe(tier === 'selected' ? 6500 : 14000);
@@ -51,4 +51,27 @@ for (const tier of ['ordinary', 'selected', 'antique'] as const) {
     expect(positive / wins).toBeLessThanOrEqual(0.80);
     expect(positive / wins).toBeGreaterThan(blindPositive / count);
   });
+}
+
+for (const [tier, percent] of [['ordinary',3], ['selected',5], ['antique',7]] as const) {
+  it(`draws one collectible per winning roll for ${tier}`, () => {
+    let rare = 0;
+    const values:number[] = [];
+    const jewelry = new Map<string,number>();
+    for (let i = 1; i <= 100000; i++) {
+      const lot = stage17Economy.lot(tier, Math.imul(i, 2654435761) >>> 0, 4);
+      const contents = [...lot.visibleFinds, ...lot.boxes.flatMap(box=>box.contents)];
+      values.push(contents.reduce((sum,item)=>sum + item.salePrice,0));
+      const jewels = contents.filter(item => 'storage' in item && item.storage === 'jewelryBox');
+      const count = jewels.length;
+      for (const jewel of jewels) jewelry.set(jewel.name,(jewelry.get(jewel.name) ?? 0) + 1);
+      if (count > 1) throw Error('Два украшения в одном лоте');
+      rare += count;
+    }
+    values.sort((a,b)=>a-b);
+    console.info({ tier, rare, count:values.length, min:values[0], max:values.at(-1),
+      median:(values[49999]! + values[50000]!)/2, mean:Math.round(values.reduce((sum,v)=>sum+v,0)/values.length),
+      jewelry:Object.fromEntries(jewelry) });
+    expect(Math.abs(rare / 1000 - percent)).toBeLessThan(0.3);
+  }, 30000);
 }

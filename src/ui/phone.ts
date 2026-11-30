@@ -1,6 +1,10 @@
+import { showRewardedVideo } from '../platform/yandex-ads';
 import neighborAvatar from './assets/neighbor-avatar.webp';
 
 import { personalCars } from '../game/personal-cars';
+import { photos } from './stage7-trip';
+import { isVenue } from '../game/stage7-events';
+import { offerMessage } from './hub';
 import riverside from './assets/visit-riverside.webp';
 import { closingChoices, contactStatus } from '../game/phone';
 import type { PhoneChoice } from '../game/phone';
@@ -11,20 +15,22 @@ import { actionButton, element, rubles } from './dom';
 import './phone.css';
 import { sellerIdentity, sellerProfile } from './seller-profile';
 
-type App = 'home' | 'chat' | 'calls' | 'conversation' | 'meetings' | 'contacts' | 'profile';
-const names: Record<App, string> = { home: 'Телефон', chat: 'Личные сообщения', calls: 'Звонки', conversation: 'Разговор', meetings: 'Встречи', contacts: 'Контакты', profile: 'Профиль' };
+type App = 'leisure' | 'home' | 'chat' | 'calls' | 'conversation' | 'meetings' | 'contacts' | 'profile';
+const names: Record<App, string> = { leisure: 'Досуг и улучшения', home: 'Телефон', chat: 'Личные сообщения', calls: 'Звонки', conversation: 'Разговор', meetings: 'Встречи', contacts: 'Контакты', profile: 'Профиль' };
 const playerLines: Partial<Record<PhoneChoice, string>> = {
   reply: 'Спасибо, что спросила. Расскажу, когда увидимся.', text: 'Привет! Как твой день?',
   call: 'Есть минутка поговорить?', answer: 'Привет, теперь могу говорить.',
   declineCall: 'Сегодня не получится созвониться.', apologize: 'Прости, что не предупредил.',
 };
 
-export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
+export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchReview = showRewardedVideo) {
   const dialog = element('dialog', 'game-phone');
   dialog.setAttribute('aria-labelledby', 'game-phone-title');
   root.after(dialog);
   let view: Stage7View;
   let app: App = 'home';
+  let leisureTab: 'Город' | 'Дома' | 'Улучшения' = 'Город';
+  let watchingReview = false;
   let error = '';
   let pendingSale = false;
   let previousCount: number | undefined;
@@ -102,11 +108,75 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
         dispatch({type:'phone', choice:'finishScene', channel:c.channel, sceneId, target, expectedRevision:revision}))));
     }
 
+    if (app === 'leisure') {
+      stack.append(element('p', 'game-phone__summary', `Банк · ${rubles(screen.bank)}   ·   Рейтинг ${phone.status}`));
+      const tabs = element('nav','leisure-tabs');
+      tabs.setAttribute('aria-label','Разделы досуга');
+      for (const name of ['Город','Дома','Улучшения'] as const) {
+        const tab = button(name,'leisure-' + name, () => { leisureTab = name; render('leisure-' + name); });
+        tab.setAttribute('aria-pressed',String(leisureTab === name));
+        tabs.append(tab);
+      }
+      stack.append(tabs);
+      if (leisureTab === 'Город') {
+      for (const offer of view.leisure?.offers ?? []) {
+        if (!isVenue(offer.id)) continue;
+        const card = element('article', 'leisure-card');
+        const image = element('img', '');
+        image.src = photos[offer.id].src;
+        image.alt = '';
+        const info = element('div', '');
+        const reason = offerMessage(offer) || (!calendar.outing ? 'Доступно утром' : '');
+        const visit = button(reason || 'Пойти одному', offer.id, () =>
+          dispatch({ type: 'spend', offerId: offer.id, expectedRevision: revision }));
+        visit.disabled = Boolean(reason);
+        info.append(element('h4', '', offer.title), element('p', '', `${rubles(offer.price)} · +${offer.statusGain} к рейтингу`), visit);
+        card.append(image, info);
+        stack.append(card);
+      }
+      }
+      if (leisureTab === 'Дома') {
+      const interior = element('img','leisure-interior');
+      interior.src = new URL(`./assets/home-interior-${view.life.home.level}.webp`, import.meta.url).href;
+      interior.alt = 'Ваш дом';
+      stack.append(interior);
+      stack.append(element('h3', '', 'Дома и вместе'), button('Пригласить на встречу', 'invite', () => open('meetings')));
+      for (const activity of phone.activities.filter(a=>a.unlocked)) {
+        const invite = send(`${activity.title} · ${rubles(activity.cost)}`, 'bookHome',
+          !phone.meeting && phone.canBook && activity.ready && outingAvailable(calendar.period),activity.index);
+        stack.append(invite);
+      }
+      if (view.leisure?.allowedActions.includes('openRelationship')) stack.append(button('История с соседями', 'story', () => {
+        dispatch({ type: 'openRelationship', expectedRevision: revision });
+      }));
+      else if (view.leisure?.relationship.nextGoal) note('Знакомство с соседями откроется при рейтинге 8.');
+      }
+      if (leisureTab === 'Улучшения') stack.append(element('h3', '', 'Улучшения'), button('Выбрать дом', 'houses', () => go('home','[data-open-house-showroom]')),
+        button('Транспорт и автосалон', 'vehicles', () => go('car')));
+    }
     if (app === 'profile') {
       const summary = element('section', 'game-phone__summary');
       summary.append(element('p', '', `Социальный рейтинг · ${phone.status} · Престиж имущества · ${phone.prestige}`),
         element('p', '', `Банк · ${rubles(screen.bank)}`));
       stack.append(sellerProfile(view.sellerReviews), summary);
+      stack.append(element('h3','','Защита от негативных отзывов'));
+      const negative = view.sellerReviews.some(r => r.stars <= 3 && !r.excluded);
+      note(negative ? `Удалений за видео осталось: ${view.reviewRemaining} из 3.` : 'Отрицательных отзывов нет.');
+      view.sellerReviews.forEach((r,index) => {
+        if (r.stars > 3 || r.excluded) return;
+        const remove = button(`Убрать за видео · ${r.buyer} · ${r.item} · ${r.stars}/5`, 'review-' + index, async () => {
+          if (watchingReview) return;
+          watchingReview = true;
+          remove.disabled = true;
+          const result = await watchReview();
+          watchingReview = false;
+          if (result === 'rewarded') dispatch({type:'excludeReview',index,expectedRevision:revision});
+          else error = result === 'closed' ? 'Просмотр завершён без изменения рейтинга.' : 'Видео сейчас недоступно.';
+          if (dialog.open) render('title');
+        });
+        remove.disabled = !view.reviewRemaining || watchingReview;
+        stack.append(remove);
+      });
     }
     if (app === 'home') {
       const identity = button('', 'profile-header', () => open('profile'));
@@ -134,6 +204,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
       }
       tile(phone.unread ? `Личные сообщения (${phone.unread})` : 'Личные сообщения', 'chat', '✉', () => open('chat'));
       tile('Звонки', 'calls', '☎', () => open('calls'));
+      tile('Досуг и улучшения', 'leisure', '☀', () => open('leisure'));
       tile('Встречи', 'meetings', '◷', () => open('meetings'));
       tile('Контакты', 'contacts', '◎', () => open('contacts'));
       const canAuction = outingAvailable(calendar.period) || calendar.bonusAuction === 'available';
@@ -141,7 +212,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
       tile('Доска объявлений', 'market', '▤', () => go('market'));
       tile(view.marketUnread ? `По сделкам (${view.marketUnread})` : 'По сделкам', 'inbox', '▣', () => go('inbox'));
       tile('Мой транспорт', 'car', '▱', () => go('car'));
-      tile('Автосалон', 'showroom', '↔', () => go('car', '.owned-transport [data-open-showroom]'));
+
       tile('Шоурум домов', 'house', '⌂', () => go('home', '[data-open-house-showroom]'));
       tile('Профиль', 'profile', '◎', () => open('profile'));
       stack.append(apps);
@@ -423,10 +494,16 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch) {
       const count = Number(view.phone.houseVisit === 'ring') + view.marketUnread + view.phone.unread + Number(Boolean(view.phone.call && !view.phone.call.hidden));
       const newNotification = previousCount !== undefined && count > previousCount;
       previousCount = count;
-      if (!view.phone.available) {
+      if (!view.phone.available || view.paidVisit?.open || view.screen.phase === 'relationship') {
         if (dialog.open) dialog.close();
         return;
       }
+      const marketProfile = root.querySelector('.market-profile');
+      if (marketProfile) marketProfile.append(actionButton('Защита от негативных отзывов','garage__button',()=>{
+        app = 'profile';
+        render('title');
+        dialog.showModal();
+      }));
       const onYard = view.screen.phase === 'home';
       const trigger = actionButton(onYard ? '' : 'Телефон', 'game-phone-trigger', () => {
         app = view.phone.session || view.phone.houseVisit === 'talk' ? 'conversation' : 'home';

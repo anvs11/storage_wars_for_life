@@ -1,3 +1,4 @@
+import { validReceipt, entitlement, type Receipt } from './purchases';
 import { finishOuting, getCalendarView, outingAvailable } from './stage7-calendar';
 import type { CalendarState, CalendarView } from './stage7-calendar';
 import { baggageItems, boxVolume, fleaCapacity, fleaEstimate, fleaMorning, initialFlea, packingBlock, returnable, sellAtFlea } from './stage7-flea';
@@ -47,6 +48,11 @@ export interface Stage7State {
   readonly flea: FleaState;
   readonly paidVisit: VisitPhoto | null;
   readonly familyDate: FamilyDate | null;
+  readonly priorPurchaseDays?: number;
+  readonly paidBalance?: number;
+  readonly receipts?: readonly Receipt[];
+  readonly recoveryWeek?: number;
+  readonly reviewAllowance?: { week: number; count: number };
   readonly videoWallet?: { coins: number; week: number; count: number };
   readonly jobUnlocked?: true;
   readonly parkedLots?: readonly ParkedLot[];
@@ -63,12 +69,12 @@ type CalendarAction = 'waitUntilNextPeriod' | 'sleep' | 'wakeUp';
 type FleaNavigation = 'openFleaVisit' | 'cancelFleaVisit' | 'confirmFleaVisit' | 'closeFleaReceipt';
 type FleaPacking = 'packForFlea' | 'unpackFlea' | 'toggleFleaBaggage';
 type PhotoAction = 'openVisitPhoto' | 'closeVisitPhoto';
-type SimpleAction = 'nextGarageOnTour' | 'leaveAuction' | 'startAuction' | 'auctionTick' | 'skipAsk' | CalendarAction | FleaNavigation | PhotoAction | 'giveBirthdayFlowers' | 'authorizeJob' | 'parkLot'
+type SimpleAction = 'recoverCapital' | 'nextGarageOnTour' | 'leaveAuction' | 'startAuction' | 'auctionTick' | 'skipAsk' | CalendarAction | FleaNavigation | PhotoAction | 'giveBirthdayFlowers' | 'authorizeJob' | 'parkLot'
   | 'displayTurntable' | 'retrieveTurntable' | 'openReferral';
 
 type Command = Stage5Command | PhoneCommand | {
   [Action in SimpleAction]: { readonly type: Action; readonly expectedRevision: number };
-}[SimpleAction] | { type: 'creditVideo'; week: number; expectedRevision: number } | {
+}[SimpleAction] | { type:'grantPurchase'; receipt:Receipt; expectedRevision:number } | { type:'excludeReview'; index:number; expectedRevision:number } | { type: 'creditVideo'; week: number; expectedRevision: number } | {
   [Action in FleaPacking]: { readonly type: Action; readonly expectedRevision: number; readonly itemId: string };
 }[FleaPacking] | { readonly type: 'resumeLot'; readonly expectedRevision: number; readonly lotNumber: number }
   | { readonly type: 'chooseLife'; readonly expectedRevision: number; readonly choice: LifeChoice }
@@ -89,6 +95,10 @@ export interface Stage7View {
     participants: readonly { id: string; name: string; out: boolean; amount: number | undefined }[] };
   readonly screen: Stage5View;
   readonly jobUnlocked: boolean;
+  readonly recoveryReason: string | null;
+  readonly reviewRemaining: number;
+  readonly auctionBank: number;
+  readonly grantAvailableInShop: boolean;
   readonly parkedLots: readonly { lotNumber: number; purchasePrice: number }[];
   readonly canParkLot: boolean;
   readonly vehicle: VehicleView;
@@ -103,6 +113,7 @@ export interface Stage7View {
   readonly life: LifeView;
   readonly phone: ReturnType<typeof phoneView>;
   readonly marketUnread: number;
+  readonly leisure?: Extract<Stage5View, {phase:'hub'}>;
   readonly sellerReviews: NonNullable<Stage5State['reviews']>;
 }
 
@@ -352,17 +363,23 @@ function maintainLife(state: Stage7State, next: Stage7State): Stage7State {
   return next;
 }
 
+function cityBonus(before:Stage7State, baseGain:number) {
+  const car = before.personalCar;
+  const carried = before.cityBonusTenths ?? 0;
+  const level = houseLevel(before.base.house, before.base.workshop, before.base.base.game.assets.includes('home'));
+  const carPercent = car ? carBenefits[car].percent : 0;
+  const tenths = level === 1 ? carried + baseGain * carPercent / 10 : cityRewardBonus(baseGain, level, carPercent) * 10;
+  const bonus = Math.floor(tenths / 10);
+  return {bonus, carried, level, tenths};
+}
+
 function withCityBonus(before: Stage7State, next: Stage7State): Stage7State {
   const car = before.personalCar;
   const visit = next.paidVisit;
   if (!visit || visit.record === before.paidVisit?.record || !isCityVisit(visit.record.venue)) return next;
   const baseGain = visit.record.statusGain;
-  const carried = before.cityBonusTenths ?? 0;
-  const level = houseLevel(before.base.house, before.base.workshop, before.base.base.game.assets.includes('home'));
+  const {bonus, carried, level, tenths} = cityBonus(before,baseGain);
   if (!car && level === 1) return next;
-  const carPercent = car ? carBenefits[car].percent : 0;
-  const tenths = level === 1 ? carried + baseGain * carPercent / 10 : cityRewardBonus(baseGain, level, carPercent) * 10;
-  const bonus = Math.floor(tenths / 10);
   const base = next.base;
   const game = base.base.game;
   if (game.phase !== 'hub' || !Number.isSafeInteger(game.status + bonus)) return before;
@@ -379,7 +396,7 @@ function tourOffer(state: Stage7State) {
   const nextPrice = nextAuctionEconomy(state.base).openingBid(game.tier, game.offerSeeds[game.tier], game.lotNumber + 1);
   const loaded = state.base.cargo.length > 0;
   const canDeliver = !loaded || (game.phase === 'reveal' && finishCargo(state.base, false, state.flea.items) !== null);
-  const possible = stop < 3 && game.bank >= nextPrice && canDeliver &&
+  const possible = stop < 3 && game.bank - (state.paidBalance ?? 0) >= nextPrice && canDeliver &&
     (game.phase === 'result' || game.phase === 'reveal' || game.phase === 'inspection' && !state.round);
   return { stop, nextPrice, possible };
 }
@@ -400,17 +417,47 @@ function nextGarageOnTour(state: Stage7State): Stage7State {
   return { ...parked, base, calendar: state.calendar, tourStop: state.tourStop === 2 ? 3 : 2 };
 }
 
+export function purchaseDay(state:Stage7State): number {
+  return state.calendar.day + (state.priorPurchaseDays ?? 0);
+}
+
+export function restartProfile(previous?:Stage7State): Stage7State {
+  const fresh = newGame();
+  if (!previous?.receipts?.length) return fresh;
+  return {...fresh, receipts:previous.receipts, priorPurchaseDays:purchaseDay(previous) - 1,
+    paidBalance:previous.paidBalance ?? 0};
+}
+
 export function applyCommand(state: Stage7State, command: Stage7Command): Stage7State {
   let next = maintainPhone(state, maintainLife(state, reduce(state, command)), command);
   if (state.tourStop && next !== state && next.base.base.game.phase === 'hub') {
     const { tourStop, ...finished } = next;
     next = finished;
   }
+  if (state.base.opening !== null && next.base.opening === null && state.paidBalance) {
+    next = {...next, base:updateStage5(next.base,{},next.base.base.game.bank + state.paidBalance)};
+  }
+  if (state.paidBalance && next.base.base.game.bank < state.base.base.game.bank &&
+    !(state.base.base.game.phase === 'inspection' && next.base.base.game.phase === 'reveal')) {
+    const spent = state.base.base.game.bank - next.base.base.game.bank;
+    next = { ...next, paidBalance:Math.max(0,state.paidBalance - spent) };
+  }
   next = withCityBonus(state, next);
+  if (next.base.reviews !== state.base.reviews && command.type === 'acceptOffer' &&
+    entitlement(state.receipts ?? [], 'review_protection_7d', purchaseDay(state))) {
+    const reviews = next.base.reviews ?? [];
+    const last = reviews.at(-1);
+    if (last && last.stars <= 3) next = { ...next, base:{ ...next.base, reviews:[...reviews.slice(0,-1), {...last, excluded:true}] } };
+  }
   if (next === state || next.base.legacyExcess === undefined) return next;
   const excess = projectedExcess(next.base);
   if (excess > next.base.legacyExcess) return state;
   return excess === next.base.legacyExcess ? next : { ...next, base: { ...next.base, legacyExcess: excess } };
+}
+
+function profileBlockedForAid(state:Stage7State) {
+  return state.recoveryWeek === weekOf(state.calendar.day) || state.base.items.length > 0 ||
+    state.base.listings.length > 0 || state.flea.items.length > 0 || state.base.opening !== null || state.base.base.relationshipOpen;
 }
 
 function reduce(state: Stage7State, command: Stage7Command): Stage7State {
@@ -420,6 +467,10 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
   const game = profile.game;
   if (command.auctionRef && (game.phase !== 'inspection' || base.lotEdition < 12 ||
     game.lotNumber !== command.auctionRef.lotNumber || (state.round?.bids.length ?? 0) !== command.auctionRef.offerIndex)) return state;
+  const earned = game.bank - (state.paidBalance ?? 0);
+  if (command.type === 'enterAuction' && state.paidBalance && game.phase === 'hub' &&
+    nextAuctionEconomy(base).openingBid(command.tier, game.offerSeeds[command.tier],game.lotNumber + 1) > earned) return state;
+  if (command.type === 'callAirport') return state;
   if (command.type === 'nextGarageOnTour') return nextGarageOnTour(state);
   if (base.lotEdition >= 12 && game.phase === 'inspection') {
     const round = state.round ?? initialRound;
@@ -433,7 +484,7 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
       return reduce(passed, { type: 'nextLot', expectedRevision: passed.base.base.game.revision });
     }
     if (command.type === 'startAuction') return state.round ? state : record(initialRound);
-    if (command.type === 'bid') return !round.skipped && offer.ask <= game.bank && offer.leader !== 'player' ? bid('player') : state;
+    if (command.type === 'bid') return !round.skipped && offer.ask <= earned && offer.leader !== 'player' ? bid('player') : state;
     if (command.type === 'skipAsk') return !round.skipped && offer.leader !== 'player' ? record({ ...round, skipped: true }) : state;
     if (command.type === 'pass' && offer.leader === 'player') return state;
     if (command.type === 'auctionTick') {
@@ -462,10 +513,41 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
   }
   if (command.type === 'phone') return applyPhone(state, command);
   if (command.type === 'confirmMoveIn' && relationshipTier(phoneFor(state)) !== 'Близкие отношения') return state;
+  if (command.type === 'grantPurchase') {
+    const r = command.receipt;
+    if (game.phase !== 'hub' || !validReceipt(r) || r.day !== purchaseDay(state) ||
+      state.receipts?.some(existing => existing.purchaseToken === r.purchaseToken)) return state;
+    const amount = {coins_25000:25000, coins_70000:70000, coins_150000:150000, remove_forced_ads:0, review_protection_7d:0}[r.productID];
+    if (!Number.isSafeInteger(game.bank + amount)) return state;
+    return {...state, ...(amount ? {paidBalance:(state.paidBalance ?? 0) + amount} : {}), receipts:[...(state.receipts ?? []), r], base:updateStage5(base,{}, game.bank + amount)};
+  }
+  if (command.type === 'recoverCapital') {
+    const week = weekOf(calendar.day);
+    if (game.phase === 'hub' && state.paidBalance && !profileBlockedForAid(state)) {
+      const needed = nextAuctionEconomy(base).openingBid('ordinary',game.offerSeeds.ordinary,game.lotNumber + 1) - earned;
+      if (needed > 0) return {...state,recoveryWeek:week,base:updateStage5(base,{},game.bank + needed)};
+    }
+    if (game.phase !== 'recovery' || game.bank >= game.lot.openingBid || state.recoveryWeek === week ||
+      base.items.length || base.listings.length || flea.items.length) return state;
+    const { jobUnlocked: _job, ...rest } = state;
+    return { ...rest, recoveryWeek: week, base: { ...base, job: 0, jobIncorrect: false, base: { ...profile,
+      relationshipOpen: false, game: { ...game, phase: 'inspection', bank: game.lot.openingBid + (state.paidBalance ?? 0), revision: game.revision + 1 } } } };
+  }
+  if (command.type === 'excludeReview') {
+    const reviews = base.reviews ?? [];
+    const selected = reviews[command.index];
+    const week = weekOf(calendar.day);
+    const count = state.reviewAllowance?.week === week ? state.reviewAllowance.count : 0;
+    if (game.phase !== 'hub' || !Number.isSafeInteger(command.index) || !selected || selected.excluded ||
+      selected.stars > 3 || count >= 3) return state;
+    return { ...state, reviewAllowance: { week, count: count + 1 }, base: updateStage5(base, {
+      reviews: reviews.map((review, i) => i === command.index ? { ...review, excluded: true } : review),
+    }) };
+  }
   if (command.type === 'creditVideo') {
     const { week } = command;
     const wallet = state.videoWallet;
-    if (base.room !== 'home' || game.phase !== 'hub' || !Number.isSafeInteger(week) || week !== weekOf(state.calendar.day)) return state;
+    if (game.phase !== 'hub' || paidVisit?.open || base.opening !== null || !Number.isSafeInteger(week) || week !== weekOf(state.calendar.day)) return state;
     const count = wallet?.week === week ? wallet.count : 0;
     const coins = (wallet?.coins ?? 0) + 1000;
     if (count >= 3 || !Number.isSafeInteger(coins) || !Number.isSafeInteger(game.bank + 1000)) return state;
@@ -616,7 +698,9 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
   const waits = command.type === 'waitForBuyer';
   const bonusEntry = command.type === 'enterAuction' && canUseBonusAuction(state);
   if ((command.type === 'enterAuction' || visit || waits) && !outingAvailable(calendar.period) && !bonusEntry) return state;
-  const source = command.type === 'openRelationship' && base.room === 'home' ? { ...base, room: null } : base;
+  const fromRoom = game.phase === 'hub' && !profile.relationshipOpen && base.room !== null;
+  const source = fromRoom && (command.type === 'openRelationship' || command.type === 'spend' && visit)
+    ? { ...base, room: null } : base;
   const next = applyStage5(source, command, flea.items);
   if (next === source) return state;
   if (command.type === 'upgradeTransport' && state.fleet && next.transport) {
@@ -630,7 +714,7 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
   if (visit && outingAvailable(calendar.period)) {
     const game = next.base.game;
     return {
-      ...state, base: next, calendar: finishOuting(calendar),
+      ...state, base: { ...next, room: base.room }, calendar: finishOuting(calendar),
       ...(hasCityVisit(state) || isCityVisit(visit.venue) ? { cityVisit: true } as const : {}),
       paidVisit: { open: true, record: {
         ...visit, day: calendar.day, outing: calendar.period, revision: game.revision,
@@ -673,9 +757,11 @@ export function getView(state: Stage7State): Stage7View {
   const candidate = homeImproved && !displayed ? displayCandidate(base) : null;
   const promised = base.items.find(({ id }) => id === life.promise?.itemId);
   const stage5 = getStage5View(base);
-  const screen = stage5.phase === 'hub' ? { ...stage5, offers: stage5.offers.filter(({ id }) => id !== 'home') }
+  const screen = stage5.phase === 'hub' ? { ...stage5, allowedActions:stage5.allowedActions.filter(a=>a !== 'callAirport'), offers: stage5.offers.filter(({ id }) => id !== 'home') }
     : stage5.phase === 'relationship' && relationshipTier(phoneFor(state)) !== 'Близкие отношения'
       ? { ...stage5, allowedActions: stage5.allowedActions.filter(action => action !== 'confirmMoveIn') } : stage5;
+  const leisure = game.phase === 'hub' && !base.base.relationshipOpen && base.opening === null
+    ? getStage5View({ ...base, room: null }) : undefined;
   const homeScreen = screen.phase === 'home' && state.personalCar ? { ...screen, personalCar: state.personalCar } : screen;
   let auction: Stage7View['auction'];
   let closingCall: string | undefined;
@@ -692,20 +778,33 @@ export function getView(state: Stage7State): Stage7View {
     closingCall = winner ? `Победитель — ${winner.name}. Цена ${offer.standing.toLocaleString('ru-RU')} ₽.` : 'Ставок нет. Лот остался непроданным.';
   }
   const tour = tourOffer(state);
+  const earned = game.bank - (state.paidBalance ?? 0);
   const auctionScreen = auction && homeScreen.phase === 'inspection' ? {
     ...homeScreen, nextBidAmount: auction.ask,
     allowedActions: homeScreen.allowedActions.filter(action => {
       if (action === 'pass') return auction.leader !== 'player';
-      if (action === 'bid') return auction.ask <= homeScreen.bank && auction.leader !== 'player' && !auction.skipped;
+      if (action === 'bid') return auction.ask <= earned && auction.leader !== 'player' && !auction.skipped;
       return true;
     }),
+  } : homeScreen.phase === 'hub' && state.paidBalance ? {
+    ...homeScreen, auctions:homeScreen.auctions.map(a => a.availability === 'ready' && a.openingBid > earned
+      ? {...a, availability:'fundsLocked' as const} : a),
   } : homeScreen;
   return {
     ...(tour ? { tour } : {}),
     ...(auction ? { auction } : {}), ...(closingCall ? { closingCall } : {}),
     screen: displayed && (screen.phase === 'garage' || screen.phase === 'market')
       ? { ...screen, items: screen.items.filter(({ id }) => id !== displayed.id) } : auctionScreen,
+    ...(leisure?.phase === 'hub' ? { leisure:{...leisure, offers: leisure.offers.map(o =>
+      o.id === 'cinema' || o.id === 'restaurant' || o.id === 'theater'
+        ? {...o, statusGain:o.statusGain + cityBonus(state,o.statusGain).bonus} : o)} } : {}),
     vehicle, phone: phoneView(state), jobUnlocked: state.jobUnlocked === true,
+    recoveryReason: base.items.length || base.listings.length || flea.items.length ? 'Продайте имеющиеся вещи на рынке.'
+      : state.recoveryWeek === weekOf(calendar.day) ? 'Помощь снова доступна в следующий игровой понедельник.' : null,
+    auctionBank:earned,
+    grantAvailableInShop: Boolean(state.paidBalance) && game.phase === 'hub' && !profileBlockedForAid(state) &&
+      nextAuctionEconomy(base).openingBid('ordinary',game.offerSeeds.ordinary,game.lotNumber + 1) > earned,
+    reviewRemaining: 3 - (state.reviewAllowance?.week === weekOf(calendar.day) ? state.reviewAllowance.count : 0),
     marketUnread: base.listings.flatMap(marketOffers).filter(({ unread, closed }) => unread && !closed).length,
     sellerReviews: base.reviews ?? [],
     ...(state.personalCar ? { personalCar: state.personalCar } : {}),

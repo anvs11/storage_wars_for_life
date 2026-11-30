@@ -14,13 +14,14 @@ export function sellerIdentity() {
 export function sellerProfile(reviews: readonly SellerReview[]) {
   const panel = element('section', 'seller-profile');
   const count = reviews.length;
-  const rating = count ? (reviews.reduce((sum, r) => sum + r.stars, 0) / count).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' ★' : 'Пока без оценок';
+  const rated = reviews.filter(r => !r.excluded);
+  const rating = rated.length ? (rated.reduce((sum, r) => sum + r.stars, 0) / rated.length).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' ★' : 'Пока без оценок';
   panel.append(sellerIdentity(), element('strong', 'seller-stats', `Продажи на Маркете · ${count === 100 ? '100+' : count}`),
     element('p', '', rating), element('h3', '', 'Отзывы покупателей'));
   if (!count) panel.append(element('p', '', 'Первый отзыв появится после продажи по объявлению.'));
   for (const r of reviews.slice(-5).reverse()) {
     const review = element('article', 'seller-review');
-    review.append(element('strong', '', `${r.buyer} · ${r.stars}/5`), element('small', '', r.item), element('p', '', r.text));
+    review.append(element('strong', '', `${r.buyer} · ${r.stars}/5`), element('small', '', r.item + (r.excluded ? ' · вне рейтинга' : '')), element('p', '', r.text));
     panel.append(review);
   }
   return panel;

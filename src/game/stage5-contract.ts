@@ -66,6 +66,7 @@ export interface ListingView {
 }
 
 export interface SellerReview {
+  readonly excluded?: true;
   readonly buyer: string;
   readonly item: string;
   readonly stars: 1 | 2 | 3 | 4 | 5;

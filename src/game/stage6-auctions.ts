@@ -3,7 +3,7 @@ import { draw, seededRandom } from './random';
 import { generateLot, opponentLimits } from './repeat-auctions';
 import type { AuctionTier, Stage3Scene } from './stage3-contract';
 import { rubleAuctionPricing, rubleEconomy } from './stage5-economy';
-import { galleryFind, everydayFor, jewelryFor, tablewareFor } from './stage6-catalog';
+import { collectionJewel, galleryFind, everydayFor, jewelryFor, tablewareFor } from './stage6-catalog';
 
 const visibleStream = 0x2144a1d9;
 const hiddenStream = 0x9e3779b9;
@@ -125,5 +125,25 @@ export const stage16Economy = {
     if (tier === 'ordinary') return lot;
     const openingBid = openingBid16(tier, seed, number);
     return { ...lot, openingBid, bidIncrement: advanceGaragePrice(openingBid) - openingBid };
+  },
+};
+
+export const collectiblePercent = { ordinary: 3, selected: 5, antique: 7 } as const;
+
+export const stage17Economy = {
+  ...stage16Economy,
+  lot(tier: AuctionTier, seed: number, number: number) {
+    const lot = stage16Economy.lot(tier, seed, number);
+    if (lot.sceneId === 'tutorial') return lot;
+    const roll = draw(seed ^ 0xaa427f08);
+    const slots = lot.boxes.flatMap(box => box.contents);
+    const selected = roll.value * 100 < collectiblePercent[tier]
+      ? slots[draw(roll.seed).word % slots.length]?.id : undefined;
+    const boxes = lot.boxes.map(box => ({ ...box, contents: box.contents.map((item, index) => {
+      if (item.id === selected) return collectionJewel(item.id, roll.word);
+      if ('storage' in item && item.storage === 'jewelryBox') return galleryFind(tier, item.id, roll.word + index);
+      return item;
+    }) }));
+    return { ...lot, boxes };
   },
 };

@@ -5,7 +5,7 @@ import { migrateStage2 } from '../game/stage3-engine';
 import { applyCommand as actStage4, migrateStage3 } from '../game/stage4-engine';
 import { rubleEconomy } from '../game/stage5-economy';
 import { getView, migrateStage5, newGame } from '../game/stage7-engine';
-import { newGame as newStage5 } from '../game/stage5-engine';
+import { applyCommand as actStage5, newGame as newStage5 } from '../game/stage5-engine';
 import type { Stage7Command, Stage7State } from '../game/stage7-engine';
 import { BACKUP_KEY, SAVE_KEY, save as saveV1 } from './save';
 import type { SaveStorage } from './save';
@@ -103,7 +103,7 @@ it('читает v1–v3 и переводит деньги ровно один 
       calendar: { day: 1, period: 'morning' }, familyDate: null, paidVisit: null, flea: { items: [] } });
     const homeAgain = play(storage, migrated, { type: 'pass' }, { type: 'nextLot' });
     expect(getView(homeAgain)).toMatchObject({ screen: { phase: 'home', bank: 10000 }, calendar: { period: 'afternoon' } });
-    expect(JSON.parse(storage.getItem(SAVE_KEY)!).version, `v${index + 1}`).toBe(12);
+    expect(JSON.parse(storage.getItem(SAVE_KEY)!).version, `v${index + 1}`).toBe(13);
   }
 });
 
@@ -118,7 +118,7 @@ it('сохраняет генератор открытого лота v4 до з
   expect(migrated.base.lotEdition).toBe(5);
   expect(migrated.calendar).toEqual({ day: 1, period: 'morning' });
   const next = play(storage, migrated, { type: 'pass' }, { type: 'nextLot' }, hub, enter);
-  expect(next.base.lotEdition).toBe(16);
+  expect(next.base.lotEdition).toBe(17);
   expect(next.calendar.period).toBe('afternoon');
 });
 
@@ -177,7 +177,9 @@ it('продолжает переговоры из inbox v5 и проводит 
 
 it('восстанавливает оплаченный чемодан v5 и разбирает его без расхода выезда', () => {
   const storage = memory();
-  const bag = play(storage, setup(storage, 3000), hub, { type: 'callAirport' }, { type: 'buyBaggage' });
+  const old = play(storage,setup(storage,3000),hub);
+  const offer = actStage5(old.base,{type:'callAirport',expectedRevision:old.base.base.game.revision});
+  const bag = { ...old, base:actStage5(offer,{type:'buyBaggage',expectedRevision:offer.base.game.revision}) };
   expect(saveV5(storage, legacyBase(bag.base))).toEqual({ ok: true });
   const restored = loadCurrent(storage);
   expect(getView(restored)).toMatchObject({ screen: { phase: 'baggageArrival', bank: 600 }, calendar: { period: 'morning' } });

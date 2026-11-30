@@ -1,3 +1,4 @@
+import { validReceipt } from '../game/purchases';
 import { homeActivities, cityRewardBonus, houseLevels } from '../game/houses';
 import type { OwnedItem } from '../game/stage5-engine';
 import { offers } from '../game/progression';
@@ -31,7 +32,7 @@ import type { LoadResult, SavedCommandResult, SaveResult, SaveStorage } from './
 import { decodeStage5, isOwned, isStage5State, isTransport } from './stage5-save';
 
 import { validRound } from '../game/open-bidding';
-const version = 12;
+const version = 13;
 const previousPeriods = ['morning', 'afternoon', 'evening', 'night'] as const;
 const minimumPeriod = (period: Period): number => period === 'lateAfternoon' ? 2 : previousPeriods.indexOf(period);
 
@@ -141,7 +142,7 @@ function isVisitPhoto(value: unknown, snapshot: CalendarSnapshot): value is Visi
   if (revision < profile.game.revision) return base.room === 'home';
   // В v6 дневная поездка переводила игрока сразу на вечер.
   const legacyEvening = outing === 'afternoon' && calendar.period === 'evening';
-  return base.room === null && profile.relationshipOpen === (together && !viaPhone) && day === calendar.day &&
+  return (base.room === null || !together) && profile.relationshipOpen === (together && !viaPhone) && day === calendar.day &&
     (calendar.period === periodAfterPayment || legacyEvening);
 }
 
@@ -273,15 +274,24 @@ function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is
 
 function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = false, modern = false, legacySizes = false): Stage7State | null {
   if (!isRecord(value)) return null;
-  const { videoWallet, tourStop, cityBonusTenths, paidVisit = null, familyDate: savedDate, jobUnlocked, parkedLots, lastAuctionNumber, bonusAuctionUsed, life, cityVisit, personalCar, fleet, phone, round, ...core } = value;
+  const { priorPurchaseDays, paidBalance, receipts, recoveryWeek, reviewAllowance, videoWallet, tourStop, cityBonusTenths, paidVisit = null, familyDate: savedDate, jobUnlocked, parkedLots, lastAuctionNumber, bonusAuctionUsed, life, cityVisit, personalCar, fleet, phone, round, ...core } = value;
   if (tourStop !== undefined && tourStop !== 2 && tourStop !== 3) return null;
+  if (receipts !== undefined && (!Array.isArray(receipts) || !receipts.every(validReceipt) ||
+    new Set(receipts.map(r => r.purchaseToken)).size !== receipts.length)) return null;
+  if (recoveryWeek !== undefined && !isMoney(recoveryWeek)) return null;
+  if (reviewAllowance !== undefined && (!isRecord(reviewAllowance) || !exactKeys(reviewAllowance,['week','count']) ||
+    !isMoney(reviewAllowance.week) || !isMoney(reviewAllowance.count) || reviewAllowance.count < 1 || reviewAllowance.count > 3)) return null;
   if (videoWallet !== undefined && (!isRecord(videoWallet) || !exactKeys(videoWallet,['week','count','coins']) ||
       !isMoney(videoWallet.week) || !isMoney(videoWallet.count) || videoWallet.count < 1 || videoWallet.count > 3 ||
       !isMoney(videoWallet.coins) || videoWallet.coins < videoWallet.count * 1000)) return null;
   if (cityBonusTenths !== undefined && (!isMoney(cityBonusTenths) || cityBonusTenths > 9)) return null;
   if (lastAuctionNumber !== undefined && !isMoney(lastAuctionNumber)) return null;
   const snapshot = readCalendarSnapshot(core, fleaLimit, lastAuctionNumber, bonusAuctionUsed === true, modern, legacySizes);
+  if (priorPurchaseDays !== undefined && (!isMoney(priorPurchaseDays) || !receipts)) return null;
+  if (paidBalance !== undefined && (!isMoney(paidBalance) || !receipts || !snapshot || snapshot.base.opening === null && paidBalance > snapshot.base.base.game.bank)) return null;
   if (!snapshot || (paidVisit !== null && !isVisitPhoto(paidVisit, snapshot))) return null;
+  if (receipts?.some(r=>r.day > snapshot.calendar.day + (priorPurchaseDays ?? 0)) || (recoveryWeek ?? 0) > weekOf(snapshot.calendar.day) ||
+    Number(reviewAllowance?.week ?? 0) > weekOf(snapshot.calendar.day)) return null;
   if (life !== undefined && !isLife(life, snapshot)) return null;
   if (phone !== undefined && (legacyPhone || !isPhone(phone, snapshot))) return null;
   const game = snapshot.base.base.game;
@@ -306,7 +316,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
     const seen = new Set<number>();
     for (const parked of parkedLots) {
       if (!isRecord(parked) || !isRecord(parked.game) || parked.game.phase !== 'reveal' ||
-          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13 || parked.lotEdition === 14 || parked.lotEdition === 15 || parked.lotEdition === 16))) ||
+          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13 || parked.lotEdition === 14 || parked.lotEdition === 15 || parked.lotEdition === 16 || parked.lotEdition === 17))) ||
           !isStage3State(parked.game,
             economyFor({ legacyLot: parked.legacyLot, lotEdition: parked.lotEdition }), true)) return null;
       const { lotNumber, revision } = (parked as unknown as ParkedLot).game;
@@ -321,7 +331,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
   if (!isFamilyDate(familyDate, snapshot)) return null;
   const reviews = snapshot.base.reviews;
   const normalized = reviews ? { ...snapshot.base, reviews: reviews.map(updateLegacyReview) } : snapshot.base;
-  const state: Stage7State = { ...snapshot, ...(videoWallet ? { videoWallet: { coins:Number(videoWallet.coins), week:Number(videoWallet.week), count:Number(videoWallet.count) } } : {}), ...(tourStop ? { tourStop } : {}), ...(cityBonusTenths !== undefined ? { cityBonusTenths } : {}), ...(round ? { round } : {}), base: normalized, paidVisit, familyDate, ...(jobUnlocked === true ? { jobUnlocked } : {}),
+  const state: Stage7State = { ...snapshot, ...(priorPurchaseDays !== undefined ? {priorPurchaseDays} : {}), ...(paidBalance !== undefined ? {paidBalance} : {}), ...(receipts ? {receipts} : {}), ...(recoveryWeek !== undefined ? { recoveryWeek } : {}), ...(reviewAllowance ? { reviewAllowance: { week:Number(reviewAllowance.week), count:Number(reviewAllowance.count) } } : {}), ...(videoWallet ? { videoWallet: { coins:Number(videoWallet.coins), week:Number(videoWallet.week), count:Number(videoWallet.count) } } : {}), ...(tourStop ? { tourStop } : {}), ...(cityBonusTenths !== undefined ? { cityBonusTenths } : {}), ...(round ? { round } : {}), base: normalized, paidVisit, familyDate, ...(jobUnlocked === true ? { jobUnlocked } : {}),
     ...(life ? { life } : {}),
     ...(car ? { personalCar: car.id } : {}), ...(cityVisit === true ? { cityVisit } : {}),
     ...(fleet ? { fleet } : {}), ...(phone ? { phone } : {}),
@@ -355,7 +365,7 @@ function decode(serialized: string | null): Stage7State | null {
   try {
     const value: unknown = JSON.parse(serialized);
     if (isRecord(value)) {
-      if (value.version === version) return readStage7(value.state, fleaCapacity, false, true);
+      if (value.version === version || value.version === 12) return readStage7(value.state, fleaCapacity, false, true);
       if (value.version === 11 || value.version === 10 || value.version === 9) {
         return resizeInventory(readStage7(value.state, fleaCapacity, false, true, true));
       }
@@ -386,7 +396,7 @@ export function save(storage: SaveStorage, state: Stage7State): SaveResult {
         let header;
         try { header = JSON.parse(old); } catch { continue; }
         if (!header || !Number.isInteger(header.version) || header.version >= version) continue;
-        const key = SAVE_KEY + (header.version === 11 ? '.before-v12' : header.version === 10 ? '.before-v11' : header.version === 9 ? '.before-v10' : '.before-v9');
+        const key = SAVE_KEY + (header.version === 12 ? '.before-v13' : header.version === 11 ? '.before-v12' : header.version === 10 ? '.before-v11' : header.version === 9 ? '.before-v10' : '.before-v9');
         if (storage.getItem(key) === null && decode(old)) storage.setItem(key, old);
       }
     } catch { return { ok: false, message: 'Не удалось сохранить резервную копию перед обновлением.' }; }

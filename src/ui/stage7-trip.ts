@@ -16,7 +16,7 @@ import './stage7-trip.css';
 const duration = 5000;
 const primary = 'garage__button garage__button--primary';
 const dinerPhoto = { src: diner, alt: 'Чашка и выпечка на столике у окна закусочной.' };
-const photos = {
+export const photos = {
   diner: dinerPhoto,
   dinerWithTip: dinerPhoto,
   cinema: { src: cinema, alt: 'Красные кресла и экран в небольшом кинозале.' },

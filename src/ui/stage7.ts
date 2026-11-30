@@ -108,19 +108,21 @@ function familyDatePanel(view: Stage7View, dispatch: Stage7Dispatch): HTMLElemen
 }
 
 export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage7Dispatch, animateVisit = false,
-  watchJobAd?: (revision: number) => void): void {
+  openShop?: () => void): void {
   const { screen, calendar, flea, paidVisit } = view;
   const lifeFocus = root.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.lifeFocus : undefined;
   const expectedRevision = screen.revision;
-  if (screen.phase === 'job' && !view.jobUnlocked) {
+  if (screen.phase === 'job') {
     const page = element('section', 'garage');
     const header = element('header', 'garage__header');
-    const title = element('h1', 'garage__title', 'Подработка в гараже');
+    const title = element('h1', 'garage__title', 'Недостаточно средств');
     title.tabIndex = -1;
     header.append(title, bankFor(screen.bank));
     const panel = element('section', 'garage__panel');
-    panel.append(element('p', '', `Оплата за сортировку — ${rubles(screen.reward)}. Для доступа к заказу посмотрите видео.`));
-    if (watchJobAd) panel.append(actionButton('Посмотреть рекламу', primary, () => watchJobAd(screen.revision)));
+    panel.append(element('p', '', `Стартовая ставка ${rubles(screen.minimumBid)}. Не хватает ${rubles(screen.reward)}.`));
+    if (openShop) panel.append(actionButton('Магазин монет', primary, openShop));
+    if (view.recoveryReason) panel.append(element('p', '', view.recoveryReason));
+    else panel.append(actionButton('Получить стартовый капитал', 'garage__button', () => dispatch({type:'recoverCapital', expectedRevision})));
     panel.append(actionButton('Вернуться домой', 'garage__button', () => dispatch({ type: 'navigate', room: 'home', expectedRevision })));
     page.append(header, panel);
     replaceScreen(root, page, title);
@@ -164,6 +166,12 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
   const transportFocus = (document.activeElement as HTMLElement | null)?.dataset.transportFocus;
   const previousAuctionFocus = (document.activeElement as HTMLElement | null)?.dataset.garageFocus;
   mountStage5(root, screen, dispatch, calendar, { data: flea, dispatch });
+  if (screen.phase === 'hub') {
+    const section = root.querySelector('.hub__section');
+    section?.querySelector('.hub__grid')?.before(element('p','hub__detail',`${vehicleName[view.vehicle.model]} · мест для груза: ${view.vehicle.capacity} · для ставок: ${rubles(view.auctionBank)}`));
+    if (openShop && screen.auctions.some(a=>a.availability === 'fundsLocked' || a.availability === 'recovery'))
+      section?.append(actionButton('Бесплатные монеты и магазин','garage__button',openShop));
+  }
   if (view.closingCall) {
     const heading = root.querySelector('.garage__panel h2');
     if (heading) heading.textContent = view.closingCall;
@@ -189,7 +197,7 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
       if (focused) start.focus({ preventScroll: true });
     } else {
       bid.textContent = leading ? 'Ваша ставка лидирует' : 'Ставка ' + rubles(auction.ask);
-      bid.disabled = leading || auction.skipped || auction.ask > screen.bank;
+      bid.disabled = leading || auction.skipped || auction.ask > view.auctionBank;
     }
     const pass = controls.querySelector<HTMLButtonElement>('[data-garage-focus="pass"]');
     const leave = actionButton('Уйти с торгов', 'garage__button', () => dispatch({ type: 'leaveAuction', expectedRevision }));
@@ -203,8 +211,8 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     skip.dataset.garageFocus = 'skipAsk';
     if (auction.running) controls.append(skip);
     if (previousAuctionFocus === 'skipAsk') (skip.disabled ? leave : skip).focus({ preventScroll: true });
-    if (auction.ask > screen.bank && !leading) {
-      controls.before(element('p', 'garage__prompt', `Для ставки нужно ${rubles(auction.ask)}, в банке ${rubles(screen.bank)}.`));
+    if (auction.ask > view.auctionBank && !leading) {
+      controls.before(element('p', 'garage__prompt', `Для ставки нужно ${rubles(auction.ask)}, для торгов доступно ${rubles(view.auctionBank)}.`));
     }
     const line = panel.querySelector('.auctioneer p');
     if (line) line.textContent = !auction.running ? `Осмотрите лот. Кто даст ${rubles(auction.ask)}?` : auction.elapsed >= 7 ? `Последний вызов · ${10 - auction.elapsed}` : `Кто даст ${rubles(auction.ask)}?`;

@@ -1,4 +1,7 @@
+import type { Payments } from './purchases';
+
 interface YandexSdk {
+  getPayments?(): Promise<Payments>;
   environment?: { i18n?: { lang?: string } };
   features?: { LoadingAPI?: { ready(): void } };
   adv: {
@@ -78,10 +81,16 @@ export async function showRewardedVideo(): Promise<Result> {
       connection.adv.showRewardedVideo({ callbacks: {
         onRewarded: () => { rewarded = true; },
         onClose: () => resolve(rewarded ? 'rewarded' : 'closed'),
-        onError: () => resolve(rewarded ? 'rewarded' : 'unavailable'),
+        onError: () => resolve('unavailable'),
       } });
     });
   } catch {
     return 'unavailable';
   }
+}
+
+export async function testPayments(): Promise<Payments | undefined> {
+  // Keep production checkout closed until signed receipts and cross-device recovery are deployed.
+  if (!import.meta.env.DEV || import.meta.env.VITE_YANDEX_TEST_PAYMENTS !== '1') return;
+  return (await loadSdk())?.getPayments?.();
 }

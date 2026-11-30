@@ -68,6 +68,11 @@ export function jewelryFor(tier: AuctionTier, id: string, seed: number): Stage6F
   return itemFor(variant, id, choice.seed, 'jewelryBox');
 }
 
+export function collectionJewel(id: string, seed: number) {
+  const roll = draw(seed);
+  return itemFor(jewelry[Math.floor(roll.value * jewelry.length)]!, id, roll.seed, 'jewelryBox');
+}
+
 export function everydayFor(id: string, seed: number): Stage6Find | null {
   const choice = draw(seed);
   if (choice.value >= 0.16) return null;
