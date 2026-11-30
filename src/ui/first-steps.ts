@@ -66,6 +66,7 @@ function firstTip(state: Stage7State, view: Stage7View): Tip | null {
 }
 
 export function mountFirstSteps(root: HTMLElement, state: Stage7State, view: Stage7View, dismiss: () => void): void {
+  if (view.auction || root.querySelector('.tour-curtain')) return;
   const tip = firstTip(state, view);
   if (!tip) return;
   const panel = element('aside', 'first-step');

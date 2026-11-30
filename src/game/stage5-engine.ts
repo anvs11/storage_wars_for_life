@@ -6,7 +6,7 @@ import type { Stage4State } from './stage4-engine';
 import { applyCommand as applyBase, getView as baseView, newGame as newBase } from './stage4-engine';
 import { migrateLot, migrateReceipt, migratedEconomy, rubleEconomy, toRubles } from './stage5-economy';
 import type { GarageItemView, ListingView, MarketOffer, Room, Stage5Command, Stage5View, SaleView, SellerReview } from './stage5-contract';
-import { stage17Economy, stage16Economy, stage15Economy, stage14Economy, stage13Economy, stage12Economy, firstAuctionEconomy, stage6Economy } from './stage6-auctions';
+import { stage18Economy, stage17Economy, stage16Economy, stage15Economy, stage14Economy, stage13Economy, stage12Economy, firstAuctionEconomy, stage6Economy } from './stage6-auctions';
 import { marketOffers, newMarketOffer, reviewFor, updateMarketOffer } from './market-dialogue';
 import { prologueFrames } from './stage5-contract';
 import { describeVehicle, hasBonusAuction, requiresLongBed, transportOffers } from './transport';
@@ -32,7 +32,7 @@ export interface Stage5State {
   readonly opening: typeof prologueFrames[number] | null;
   readonly room: Room | null;
   readonly legacyLot: boolean;
-  readonly lotEdition: 5 | 6 | 7 | 12 | 13 | 14 | 15 | 16 | 17;
+  readonly lotEdition: 5 | 6 | 7 | 12 | 13 | 14 | 15 | 16 | 17 | 18;
   readonly legacyExcess?: number;
   readonly capacityUpgrades: readonly ('garage' | 'car' | 'shelves')[];
   readonly transport?: TransportState;
@@ -147,9 +147,9 @@ export function vehicleFor(state: TransportProfile) {
 }
 export const economyFor = (state: Pick<Stage5State, 'legacyLot' | 'lotEdition'>) =>
   state.legacyLot ? migratedEconomy : state.lotEdition === 5 ? rubleEconomy
-    : state.lotEdition === 17 ? stage17Economy : state.lotEdition === 16 ? stage16Economy : state.lotEdition === 15 ? stage15Economy : state.lotEdition === 14 ? stage14Economy : state.lotEdition === 13 ? stage13Economy : state.lotEdition === 12 ? stage12Economy : state.lotEdition === 7 ? firstAuctionEconomy : stage6Economy;
+    : state.lotEdition === 18 ? stage18Economy : state.lotEdition === 17 ? stage17Economy : state.lotEdition === 16 ? stage16Economy : state.lotEdition === 15 ? stage15Economy : state.lotEdition === 14 ? stage14Economy : state.lotEdition === 13 ? stage13Economy : state.lotEdition === 12 ? stage12Economy : state.lotEdition === 7 ? firstAuctionEconomy : stage6Economy;
 export const nextAuctionEconomy = (state: Stage5State) =>
-  state.legacyExcess !== undefined ? stage17Economy : economyFor(state);
+  state.legacyExcess !== undefined ? stage18Economy : economyFor(state);
 const occupied = (items: readonly GarageItemView[]): number => items.reduce((sum, item) => sum + item.size, 0);
 
 export function updateStage5(state: Stage5State, patch: Partial<Omit<Stage5State, 'base'>>, bank = state.base.game.bank, status = state.base.game.status): Stage5State {
@@ -313,12 +313,12 @@ function handleCargo(state: Stage5State, command: Stage5Command, boxed: readonly
   }
   if (game.phase === 'reveal' && command.type === 'instantSale') {
     const { itemId } = command;
-    if (state.cargo.includes(itemId) || !openCargoItems(game).some(item => item.id === itemId)) return state;
+    if (!openCargoItems(game).some(item => item.id === itemId)) return state;
     const item = [...game.lot.visibleFinds, ...game.lot.boxes.flatMap(box => box.contents)].find(find => find.id === itemId)!;
     const bank = game.bank + instantSalePrice(item.hint.estimatedSalePrice?.max ?? item.salePrice);
     if (!Number.isSafeInteger(bank)) return state;
     const sold = { ...game, bank, revision: game.revision + 1, instantSoldIds: [...(game.instantSoldIds ?? []), itemId] };
-    return { ...state, base: { ...state.base, relationshipOpen: false, game: sold } };
+    return { ...state, cargo: state.cargo.filter(id => id !== itemId), base: { ...state.base, relationshipOpen: false, game: sold } };
   }
   if (command.type === 'toggleCargo') {
     const cargo = cargoFor(state, game);
@@ -589,7 +589,7 @@ export function applyCommand(state: Stage5State, command: Stage5Command, boxed: 
       return state;
   }
   const edition = command.type === 'enterAuction'
-    ? state.legacyExcess !== undefined ? 17 : game.phase === 'hub' && game.lotNumber === 0 && (game.bank < 3000 || state.transport?.model === 'scooter') && command.tier === 'ordinary' ? 7 : 6
+    ? state.legacyExcess !== undefined ? 18 : game.phase === 'hub' && game.lotNumber === 0 && (game.bank < 3000 || state.transport?.model === 'scooter') && command.tier === 'ordinary' ? 7 : 6
     : state.lotEdition;
   const base = applyBase(state.base, command, command.type === 'enterAuction'
     ? economyFor({ legacyLot: false, lotEdition: edition }) : economyFor(state));
@@ -648,7 +648,7 @@ export function getView(state: Stage5State): Stage5View {
       boxes: cargo.boxes.filter(box => game.phase !== 'reveal' || box.id !== game.lot.screenId).map(({ id, name }) => ({ id, name })),
       items: cargo.items.map((item) => ({
         ...itemView(item, bank, state.workshop), selected: state.cargo.includes(item.id), blocked: cargo.blocked(item),
-        ...(game.phase === 'reveal' && !state.cargo.includes(item.id) ? { instantPrice: instantSalePrice(item.estimate.max) } : {}),
+        ...(game.phase === 'reveal' ? { instantPrice: instantSalePrice(item.estimate.max) } : {}),
         ...(isTutorialDelivery(state, game, item) ? { tutorialDelivery: true } as const : {}),
       })),
     };

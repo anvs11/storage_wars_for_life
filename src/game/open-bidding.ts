@@ -7,6 +7,13 @@ export interface OpenRound {
   readonly skipped: boolean;
 }
 export const initialRound: OpenRound = { bids: [], elapsed: 0, skipped: false };
+export const auctionCallStart = 3;
+export const auctionCloseAt = 6;
+
+export function auctionCall(elapsed: number) {
+  if (elapsed < auctionCallStart) return undefined;
+  return elapsed === auctionCallStart ? 'раз' : elapsed === auctionCallStart + 1 ? 'два' : 'три';
+}
 
 export function offerAt(lot: GarageLot<string>, seed: number, round: OpenRound, advance: (p: number) => number) {
   let ask = lot.openingBid;

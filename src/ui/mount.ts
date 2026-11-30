@@ -44,10 +44,11 @@ function mountAuction(root: HTMLElement, view: Stage3AuctionView, dispatch: Stag
 
   function flashEstimate(item: HTMLElement, estimate?: { min: number; max: number } | null): void {
     item.querySelector('.auction-estimate-float')?.remove();
-    const bubble = element('span', 'auction-estimate-float', !estimate
-      ? (Math.random() < 0.5 ? 'Это может быть что угодно' : 'Не знаю') : estimate.min === estimate.max
-      ? `Примерно ${rubles(estimate.max)}`
-      : `${rubles(estimate.min)}–${rubles(estimate.max)}`);
+    const phrases = ['Полагаю,', 'Хм, примерно', 'Думаю,', 'Максимум', 'Не более', 'Около', 'Хм,'];
+    const guess = estimate && rubles(estimate.min + Math.floor(Math.random() * (estimate.max - estimate.min + 1)));
+    const message = guess ? `${phrases[Math.floor(Math.random() * phrases.length)]} ${guess}?`
+      : Math.random() < 0.5 ? 'Это может быть что угодно' : 'Не знаю';
+    const bubble = element('span', 'auction-estimate-float', message);
     bubble.setAttribute('role', 'status');
     item.append(bubble);
     window.setTimeout(() => bubble.remove(), 1100);
@@ -145,8 +146,7 @@ function mountAuction(root: HTMLElement, view: Stage3AuctionView, dispatch: Stag
 
       if (item.hint) {
         const estimate = item.hint.estimatedSalePrice;
-        target.setAttribute('aria-label', [item.name, item.hint.text,
-          estimate && (rubles(estimate.min) + '–' + rubles(estimate.max))].filter(Boolean).join('. '));
+        target.setAttribute('aria-label', [item.name, item.hint.text].join('. '));
         if (focusKey === key && previousFocus?.getAttribute('data-inspection-pending') === 'true') flashEstimate(row, estimate);
       }
     }

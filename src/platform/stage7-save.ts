@@ -31,7 +31,7 @@ import { areIds, BACKUP_KEY, exactKeys, isMoney, isRecord, loadSnapshot, SAVE_KE
 import type { LoadResult, SavedCommandResult, SaveResult, SaveStorage } from './save';
 import { decodeStage5, isOwned, isStage5State, isTransport } from './stage5-save';
 
-import { validRound } from '../game/open-bidding';
+import { auctionCloseAt, validRound } from '../game/open-bidding';
 const version = 13;
 const previousPeriods = ['morning', 'afternoon', 'evening', 'night'] as const;
 const minimumPeriod = (period: Period): number => period === 'lateAfternoon' ? 2 : previousPeriods.indexOf(period);
@@ -274,7 +274,9 @@ function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is
 
 function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = false, modern = false, legacySizes = false): Stage7State | null {
   if (!isRecord(value)) return null;
-  const { priorPurchaseDays, paidBalance, receipts, recoveryWeek, reviewAllowance, videoWallet, tourStop, cityBonusTenths, paidVisit = null, familyDate: savedDate, jobUnlocked, parkedLots, lastAuctionNumber, bonusAuctionUsed, life, cityVisit, personalCar, fleet, phone, round, ...core } = value;
+  const { tourRosterSeed, tourUnloading, priorPurchaseDays, paidBalance, receipts, recoveryWeek, reviewAllowance, videoWallet, tourStop, cityBonusTenths, paidVisit = null, familyDate: savedDate, jobUnlocked, parkedLots, lastAuctionNumber, bonusAuctionUsed, life, cityVisit, personalCar, fleet, phone, round, ...core } = value;
+  if (tourRosterSeed !== undefined && (!isMoney(tourRosterSeed) || tourRosterSeed > 0xffffffff || !tourStop)) return null;
+  if (tourUnloading !== undefined && (!isMoney(tourUnloading) || tourUnloading < 1 || !isMoney(lastAuctionNumber) || tourUnloading > lastAuctionNumber)) return null;
   if (tourStop !== undefined && tourStop !== 2 && tourStop !== 3) return null;
   if (receipts !== undefined && (!Array.isArray(receipts) || !receipts.every(validReceipt) ||
     new Set(receipts.map(r => r.purchaseToken)).size !== receipts.length)) return null;
@@ -306,7 +308,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
     !(fleet?.work.some(hasBonusAuction) ?? hasBonusAuction(activeWork)))) return null;
   if (round !== undefined && (!modern || snapshot.base.lotEdition < 12 || (game.phase !== 'inspection' && !(game.phase === 'result' && game.receipt.outcome === 'passed')) ||
     !validRound(round, game.lot, game.lotSeed ?? 0, game.bank, economyFor(snapshot.base).advancePrice))) return null;
-  if (game.phase === 'result' && round && (round.elapsed !== 9 || round.bids.at(-1) === 'player')) return null;
+  if (game.phase === 'result' && round && (round.elapsed < auctionCloseAt - 1 || round.bids.at(-1) === 'player')) return null;
   if (tourStop !== undefined && (snapshot.base.lotEdition < 14 || !('lot' in game) || game.lotNumber < tourStop ||
       lastAuctionNumber !== undefined || !outingAvailable(snapshot.calendar.period))) return null;
   const latestLot = lastAuctionNumber ?? game.lotNumber;
@@ -316,7 +318,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
     const seen = new Set<number>();
     for (const parked of parkedLots) {
       if (!isRecord(parked) || !isRecord(parked.game) || parked.game.phase !== 'reveal' ||
-          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13 || parked.lotEdition === 14 || parked.lotEdition === 15 || parked.lotEdition === 16 || parked.lotEdition === 17))) ||
+          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13 || parked.lotEdition === 14 || parked.lotEdition === 15 || parked.lotEdition === 16 || parked.lotEdition === 17 || parked.lotEdition === 18))) ||
           !isStage3State(parked.game,
             economyFor({ legacyLot: parked.legacyLot, lotEdition: parked.lotEdition }), true)) return null;
       const { lotNumber, revision } = (parked as unknown as ParkedLot).game;
@@ -331,7 +333,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
   if (!isFamilyDate(familyDate, snapshot)) return null;
   const reviews = snapshot.base.reviews;
   const normalized = reviews ? { ...snapshot.base, reviews: reviews.map(updateLegacyReview) } : snapshot.base;
-  const state: Stage7State = { ...snapshot, ...(priorPurchaseDays !== undefined ? {priorPurchaseDays} : {}), ...(paidBalance !== undefined ? {paidBalance} : {}), ...(receipts ? {receipts} : {}), ...(recoveryWeek !== undefined ? { recoveryWeek } : {}), ...(reviewAllowance ? { reviewAllowance: { week:Number(reviewAllowance.week), count:Number(reviewAllowance.count) } } : {}), ...(videoWallet ? { videoWallet: { coins:Number(videoWallet.coins), week:Number(videoWallet.week), count:Number(videoWallet.count) } } : {}), ...(tourStop ? { tourStop } : {}), ...(cityBonusTenths !== undefined ? { cityBonusTenths } : {}), ...(round ? { round } : {}), base: normalized, paidVisit, familyDate, ...(jobUnlocked === true ? { jobUnlocked } : {}),
+  const state: Stage7State = { ...snapshot, ...(tourRosterSeed !== undefined ? {tourRosterSeed} : {}), ...(tourUnloading ? {tourUnloading} : {}), ...(priorPurchaseDays !== undefined ? {priorPurchaseDays} : {}), ...(paidBalance !== undefined ? {paidBalance} : {}), ...(receipts ? {receipts} : {}), ...(recoveryWeek !== undefined ? { recoveryWeek } : {}), ...(reviewAllowance ? { reviewAllowance: { week:Number(reviewAllowance.week), count:Number(reviewAllowance.count) } } : {}), ...(videoWallet ? { videoWallet: { coins:Number(videoWallet.coins), week:Number(videoWallet.week), count:Number(videoWallet.count) } } : {}), ...(tourStop ? { tourStop } : {}), ...(cityBonusTenths !== undefined ? { cityBonusTenths } : {}), ...(round ? { round } : {}), base: normalized, paidVisit, familyDate, ...(jobUnlocked === true ? { jobUnlocked } : {}),
     ...(life ? { life } : {}),
     ...(car ? { personalCar: car.id } : {}), ...(cityVisit === true ? { cityVisit } : {}),
     ...(fleet ? { fleet } : {}), ...(phone ? { phone } : {}),

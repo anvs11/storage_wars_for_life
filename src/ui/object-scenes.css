@@ -366,27 +366,10 @@
   .door-scene .garage__hints { padding: .25rem .65rem; }
 }
 
-.auction-call {
-  position: absolute; top: .6rem; right: .6rem; z-index: 8; min-width: 7.5rem;
-  text-align: center; pointer-events: none; color: #fff5df; font-weight: 700;
-}
-.auction-call__steps { display: grid; }
-.auction-call__steps span, .auction-call__sold {
-  grid-area: 1 / 1; padding: .45rem .65rem; opacity: 0;
-  border-radius: .45rem; border: 1px solid #d5ae66; background: #222320f5;
-}
-.auction-call__steps span { animation: auction-count .48s steps(1, end); }
-.auction-call__steps span:nth-child(2) { animation-delay: .48s; }
-.auction-call__steps span:nth-child(3) { animation-delay: .96s; }
-.auction-call__sold {
-  position: absolute; top: 0; right: 0; width: max-content;
-  display: flex; align-items: center; gap: .6rem; animation: auction-count 1.8s 1.44s steps(1, end);
-}
-@keyframes auction-count { from { opacity: 1; } to { opacity: 0; } }
 .auction-call__gavel {
-  position: relative; width: 17px; height: 9px; border-radius: 2px;
+  position: relative; display:inline-block; width: 17px; height: 9px; margin-right: .55rem; border-radius: 2px;
   background: #e9b765; transform: rotate(34deg);
-  animation: auction-strike .31s 1.44s ease-out both;
+  animation: auction-strike .31s ease-out both;
 }
 .auction-call__gavel::after {
   content: ''; position: absolute; top: 3px; left: 6px; width: 4px; height: 15px;
@@ -398,9 +381,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .cargo-showcase img, .auction-estimate-float { animation: none; transition: none; }
-  .auction-call__steps { visibility: hidden; }
   .auction-call__gavel { animation: none; }
-  .auction-call__sold { animation-delay: 0s; }
 }
 .lot-screen-decor { position:absolute; right:9%; bottom:15%; width:27%; pointer-events:none; filter:drop-shadow(4px 6px 4px #20150988); }
 .auction-bidder__speech:empty { visibility:hidden; }
@@ -437,6 +418,8 @@
 .scene-prop--find-2 { --x: 37%; --y: 28%; --w: 19%; --depth: 2; }
 .scene-prop--container-0 { --x: 62%; --y: 24%; --w: 24%; --depth: 2; }
 .scene-prop--container-1 { --x: 75%; --y: 11%; --w: 20%; --depth: 3; }
+.scene-prop--container-2 { --x: 14%; --y: 13%; --w: 19%; --depth: 3; }
+.scene-prop--container-3 { --x: 43%; --y: 17%; --w: 16%; --depth: 2; }
 .scene-prop--slim img { transform: scaleY(.78); }
 .scene-prop--small img { width: 56%; margin-inline: auto; }
 .scene-prop--screen { --x: 60%; --y: 10%; --w: 35%; }
@@ -493,9 +476,8 @@
 .door-scene--workshop .scene-prop--container-0 { --x: 60%; --y: 12%; --w: 25%; }
 .lot-screen-decor { bottom: 23%; right: 6%; }
 @media (min-width: 960px) {
-  .auction-layout .auction-bidders { right: 10px; max-width: none; border: 0; background: none; }
-  .auction-layout .auction-bidder { width: 9.25rem; }
-  .auction-layout .auction-bidder--player { position: absolute; top: .45rem; right: .45rem; }
+  .auction-layout .auction-bidders { max-width: none; border: 0; background: none; }
+  .auction-layout .auction-bidder { width: 13rem; grid-template-columns: clamp(60px, 9vh, 98px) minmax(0, 1fr); }
 }
 
 .cargo-scene .cargo-screen {
@@ -509,3 +491,87 @@
 .cargo-scene .cargo-screen-find { --x: 76%; --y: 23%; --w: 18%; --depth: 6; }
 .cargo-loaded summary { cursor: pointer; min-height: 44px; align-content: center; }
 .cargo-loaded button { display: block; margin-top: .4rem; }
+.inspection-overlay { position:absolute; inset:0; z-index:15; background:#16231ff5; color:#fff; display:flex; flex-direction:column; justify-content:center; gap:clamp(3px,1vh,12px); padding:clamp(8px,2vw,24px); overflow:auto; }
+.inspection-overlay h2 { margin:0; }
+.inspection-guest { display:grid; grid-template-columns:clamp(36px,6vh,70px) auto 1fr; align-items:center; gap:.6rem; animation:guest-enter .35s backwards; }
+.inspection-guest img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:12%; }
+.inspection-guest span { animation:guest-enter .25s backwards; }
+@keyframes guest-enter { from { opacity:0; transform:translateX(-1rem); } }
+.inspection-overlay--open { background:transparent; pointer-events:none; overflow:hidden; }
+.inspection-overlay--open::before { content:''; position:absolute; inset:0; background:repeating-linear-gradient(#485752 0 12px,#2a3532 14px 17px); animation:garage-lift 1.1s forwards; }
+@keyframes garage-lift { to { transform:translateY(-101%); } }
+.inspection-clock,.inspection-skip { position:absolute; right:2%; }
+.inspection-clock { top:3%; border-radius:50%; background:#16231f; font-size:1.6rem; padding:.35em .65em; }
+.inspection-skip { pointer-events:auto; bottom:3%; }
+.inspection-notice { margin:auto; font-size:clamp(20px,4vw,48px); font-weight:bold; text-shadow:0 2px 4px #000; animation:inspection-notice 1.3s 1s both; }
+@keyframes inspection-notice { 0% { opacity:0; transform:translateY(20px); } 45% { opacity:1; } 100% { opacity:0; transform:translateY(-16px); } }
+.inspection-overlay--resumed::before, .inspection-overlay--resumed .inspection-notice { display:none; }
+.inspection-working::after { content:''; position:absolute; bottom:10%; left:10%; width:80%; height:5px; background:#fff4b4; border-radius:4px; transform-origin:left; animation:inspect-progress .65s linear both; }
+@keyframes inspect-progress { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+.tour-count { position:absolute; z-index:8; top:.5rem; left:50%; transform:translateX(-50%); border-radius:.6rem; padding:.25rem .8rem; background:#182622; color:white; }
+.tour-moving { overflow:hidden; pointer-events:none; }
+.tour-moving .door-picture,.tour-moving .stage5__close,.tour-moving .garage__scene { position:relative; }
+.tour-curtain { position:absolute; inset:0; z-index:30; display:grid; place-items:center; font-size:clamp(1.2rem,4vw,2.5rem); font-weight:bold; color:white; text-shadow:0 2px 5px #111; background:repeating-linear-gradient(#485752 0 12px,#2a3532 14px 17px); animation:tour-shut .6s both; }
+.tour-moving .auction-bidders { animation:tour-slide .35s forwards; }
+.tour-moving .door-picture, .tour-moving .stage5__close { animation:tour-slide .45s .65s both; }
+.tour-returning .door-picture, .tour-returning .stage5__close { animation-name:tour-return; }
+.tour-arriving { animation:tour-return .38s reverse both; }
+.tour-arriving-home { animation:tour-slide .38s reverse both; }
+@keyframes tour-shut { from {clip-path:inset(0 0 100%);} }
+@keyframes tour-slide { to {transform:translateX(-100%);} }
+@keyframes tour-return { to {transform:translateX(100%);} }
+.garage:has(.auction-layout) > .garage__header .garage__bank { margin-left:auto; }
+.auction-layout { position:relative; }
+.auction-layout > .auctioneer {
+  position:absolute; z-index:11; top:.75rem; right:.85rem; width:max-content; max-width:min(36%, 14rem);
+  color:#182623; background:#fff4db; border:1px solid #d6bd89; border-radius:12px 12px 3px 12px;
+  padding:.55rem .8rem; box-shadow:0 3px 12px #1119; pointer-events:none;
+}
+.auction-layout > .auctioneer span { color:#625137; display:block; margin:0; }
+.auction-layout > .auctioneer [role="status"] { display:block; margin:0; }
+.auction-layout > .auctioneer[data-auctioneer-state="sold"] { background:#ffdf95; }
+.tour-moving .auction-layout > .auctioneer { animation:tour-return .35s forwards; }
+@media (max-width:600px) {
+  .auction-layout > .auctioneer { top:.35rem; right:.35rem; padding:.3rem .5rem; }
+  .auction-layout > .auctioneer p { font-size:.85rem; }
+}
+.garage-padlock { position:absolute; top:46%; left:calc(50% - 15px); background:linear-gradient(115deg,#f5d789,#936b34); width:30px; height:22px; border:2px solid #514332; border-radius:4px; animation:lock-drop .35s .45s both; }
+.garage-padlock::before { content:''; position:absolute; width:13px; height:17px; left:5px; bottom:18px; border:4px solid #b9c2bf; border-bottom:0; border-radius:12px 12px 0 0; }
+.cutter-arm { position:absolute; left:12px; top:-10px; width:67px; height:6px; border-radius:3px; background:linear-gradient(to right,#4b5353 35%,#d56033 36%); transform-origin:left; animation:cut-lock .42s both; }
+.cutter-arm--lower { animation-name:cut-lock-lower; }
+@keyframes cut-lock { from {transform:rotate(-26deg);} to {transform:rotate(-4deg);} }
+@keyframes cut-lock-lower { from {transform:rotate(26deg);} to {transform:rotate(4deg);} }
+@keyframes lock-drop { to {transform:translateY(45px) rotate(25deg); opacity:0;} }
+.inspection-overlay--open::before { animation:garage-lift .65s .45s both; }
+@media (max-width:959px) {
+  .garage__layout.auction-layout { grid-template-columns:clamp(48px,10vw,84px) minmax(0,1fr); align-items:start; }
+  .auction-layout .auction-bidders { grid-column:1; grid-row:1; padding:0; background:none; border:0; z-index:9; pointer-events:none; }
+  .auction-layout .auction-bidders h2 { display:none; }
+  .auction-layout .auction-bidders ul { display:flex; flex-direction:column; gap:3px; }
+  .auction-layout .auction-bidder { position:relative; display:block; }
+  .auction-layout .auction-bidder__portrait { width:100%; height:auto; aspect-ratio:1.18; }
+  .auction-layout .auction-bidder__speech { position:absolute; top:15%; left:98%; width:max-content; max-width:100px; }
+  .auction-layout .door-scene { grid-column:2; grid-row:1; }
+  .auction-layout > .garage__panel { grid-column:1/-1; }
+  .auction-layout:has(.inspection-overlay:not(.inspection-overlay--open)) .auction-bidders { visibility:hidden; }
+  .auction-layout:has(.inspection-overlay:not(.inspection-overlay--open)) .door-scene { grid-column:1/-1; }
+}
+.auction-layout .door-picture .auction-decisions { position:absolute; inset:auto 2% 2%; z-index:10; display:flex; justify-content:space-between; flex-direction:row-reverse; gap:6px; pointer-events:none; }
+.auction-decisions button { pointer-events:auto; min-height:44px; max-width:49%; }
+.auction-layout > .garage__panel:not(:has(.garage__prompt)) { display:none; }
+.auction-layout:has(.inspection-overlay:not(.inspection-overlay--open)) .auction-bidders { visibility:hidden; }
+@media(min-width:960px) {
+  .auction-layout .auction-bidder { grid-template-columns:clamp(75px,13vh,136px) minmax(0,1fr); width:15.5rem; }
+}
+@media(max-width:600px) {
+  .door-picture .tour-count { left:2%; transform:none; font-size:.8rem; }
+  .door-picture .auction-decisions button { font-size:.8rem; padding:4px 8px; }
+}
+.scene-prop--opened-4, .scene-prop--opened-6 { --x: 16%; --y: 10%; --w: 14%; --depth: 4; }
+@media (prefers-reduced-motion: reduce) {
+  .inspection-guest, .inspection-guest span, .inspection-notice, .tour-moving .tour-curtain, .tour-moving .auction-bidders,
+  .tour-moving .door-picture, .tour-moving .stage5__close, .tour-moving .auction-layout > .auctioneer,
+  .tour-arriving, .tour-arriving-home { animation:none; }
+  .inspection-overlay--open::before, .garage-padlock { display:none; }
+  .inspection-notice { opacity:0; }
+}

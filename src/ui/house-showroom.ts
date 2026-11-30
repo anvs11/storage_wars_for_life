@@ -26,10 +26,12 @@ export function createHouseShowroom(root: HTMLElement, dispatch: Stage7Dispatch,
       const interior = element('img', 'home-interior');
       interior.src = new URL(`./assets/home-interior-${current}.webp`, import.meta.url).href;
       interior.alt = 'Жилая часть · ' + houses[current].name;
-      dialog.replaceChildren(title, interior, element('p', '', homeActivities.filter(a => a.level <= current).map(a => a.title).join(' · ')),
+      const controls = element('div', 'home-interior-actions');
+      controls.append(
         actionButton('Пригласить соседку домой', 'garage__button garage__button--primary', () => { dialog.close(); openActivities(); }),
         actionButton('Шоурум домов', 'garage__button', () => { atHome = false; render('next'); }),
         actionButton('Во двор', 'garage__button', () => dialog.close()));
+      dialog.replaceChildren(title, interior, element('p', 'home-interior-activities', homeActivities.filter(a => a.level <= current).map(a => a.title).join(' · ')), controls);
       return;
     }
     const { bank, revision } = view.screen;

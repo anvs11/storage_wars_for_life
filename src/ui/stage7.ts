@@ -6,6 +6,7 @@ import { actionButton, bankFor, element, replaceScreen, rubles } from './dom';
 import { mountStage5 } from './mount';
 import { relationshipGoalFor } from './relationship';
 import { mountPaidVisit } from './stage7-trip';
+import { auctioneerLine, clearInspection, showInspection } from './auction-bidders';
 import { personalCarPicture, vehicleName, vehiclePicture } from './vehicle';
 import { mountLife } from './life';
 import './stage7.css';
@@ -110,6 +111,7 @@ function familyDatePanel(view: Stage7View, dispatch: Stage7Dispatch): HTMLElemen
 export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage7Dispatch, animateVisit = false,
   openShop?: () => void): void {
   const { screen, calendar, flea, paidVisit } = view;
+  if (screen.phase !== 'inspection') clearInspection(root);
   const lifeFocus = root.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.lifeFocus : undefined;
   const expectedRevision = screen.revision;
   if (screen.phase === 'job') {
@@ -160,12 +162,60 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     return;
   }
 
-  const boughtNow = screen.phase === 'cargo' && !screen.baggage
-    && root.firstElementChild?.getAttribute('data-auction-lot') === String(screen.lotNumber);
   const previousTransport = root.querySelector<HTMLElement>('.owned-transport')?.dataset;
   const transportFocus = (document.activeElement as HTMLElement | null)?.dataset.transportFocus;
   const previousAuctionFocus = (document.activeElement as HTMLElement | null)?.dataset.garageFocus;
+  const advanceTour = (result?: string) => {
+    if (root.querySelector('.tour-curtain')) return;
+    const scene = root.querySelector<HTMLElement>('.door-picture') ?? root.querySelector<HTMLElement>('.stage5__close, .garage__scene') ?? root;
+    const curtain = element('div', 'tour-curtain');
+    curtain.setAttribute('role', 'status');
+    const host = root.querySelector<HTMLElement>('.auctioneer p');
+    const announced = result !== undefined && host !== null;
+    if (announced) {
+      host.textContent = result;
+      host.parentElement?.setAttribute('data-auctioneer-state', 'sold');
+      if (screen.phase === 'cargo') {
+        const gavel = element('i', 'auction-call__gavel');
+        gavel.setAttribute('aria-hidden', 'true');
+        host.prepend(gavel);
+      }
+      root.querySelector('.garage__bank')?.replaceWith(bankFor(screen.bank));
+    }
+    curtain.textContent = announced ? '' : result ?? 'Гараж закрывается';
+    scene.append(curtain);
+    root.querySelectorAll<HTMLElement>('.auction-layout button, .cargo-target').forEach(button => { button.inert = true; });
+    function closeDoor() {
+      if (!curtain.isConnected) return;
+      const returning = !view.tour?.possible;
+      root.classList.toggle('tour-returning', returning);
+      root.classList.add('tour-moving');
+      window.setTimeout(() => {
+        if (!curtain.isConnected) return;
+        const departing = root.firstElementChild;
+        root.classList.remove('tour-moving', 'tour-returning');
+        curtain.remove();
+        root.querySelectorAll<HTMLElement>('.auction-layout button, .cargo-target').forEach(button => { button.inert = false; });
+        dispatch({ type: 'advanceTour', expectedRevision });
+        if (root.firstElementChild !== departing) {
+          root.querySelector('.door-picture, .stage5__close, .yard-hero')?.classList.add(returning ? 'tour-arriving-home' : 'tour-arriving');
+        }
+      }, 1100);
+    }
+    if (announced) window.setTimeout(closeDoor, 1300);
+    else closeDoor();
+  };
+  if ((screen.phase === 'cargo' && !screen.baggage && view.canParkLot && !screen.items.some(i => i.selected)) ||
+      (screen.phase === 'result' && (view.tour || view.closingCall))) {
+    if (!root.querySelector('.door-picture')) mountStage5(root, screen, dispatch, calendar, { data: flea, dispatch });
+    advanceTour(screen.phase === 'cargo' ? `Лот ваш за ${rubles(screen.purchasePrice)}!` : view.closingCall);
+    return;
+  }
   mountStage5(root, screen, dispatch, calendar, { data: flea, dispatch });
+  if (screen.phase === 'cargo' && !view.canParkLot && view.parkedLots.some(lot => lot.lotNumber > screen.lotNumber)) {
+    const finish = root.querySelector<HTMLButtonElement>('[data-screen-focus="finish"]');
+    if (finish) finish.textContent = 'Груз уложен · к следующей покупке';
+  }
   if (screen.phase === 'hub') {
     const section = root.querySelector('.hub__section');
     section?.querySelector('.hub__grid')?.before(element('p','hub__detail',`${vehicleName[view.vehicle.model]} · мест для груза: ${view.vehicle.capacity} · для ставок: ${rubles(view.auctionBank)}`));
@@ -189,33 +239,39 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
       panel.querySelector('.garage__prompt')?.remove();
     }
     const leading = auction.leader === 'player';
+    const items = root.querySelector<HTMLElement>('.door-picture .garage__items');
+    if (items && auction.running) items.inert = true;
     if (!auction.running) {
-      const start = actionButton('Начать торги', primary, () => dispatch({ type: 'startAuction', expectedRevision }));
-      start.dataset.garageFocus = 'bid';
-      const focused = bid === document.activeElement;
-      bid.replaceWith(start);
-      if (focused) start.focus({ preventScroll: true });
+      bid.remove();
+      showInspection(root, root.querySelector<HTMLElement>('.door-picture')!, screen.lotNumber,
+        auction.participants.filter(p => p.id !== 'player').map(p => p.name), (view.tour?.stop ?? 1) > 1,
+        () => dispatch({ type: 'startAuction', expectedRevision }),
+        advanceTour);
     } else {
       bid.textContent = leading ? 'Ваша ставка лидирует' : 'Ставка ' + rubles(auction.ask);
       bid.disabled = leading || auction.skipped || auction.ask > view.auctionBank;
     }
     const pass = controls.querySelector<HTMLButtonElement>('[data-garage-focus="pass"]');
-    const leave = actionButton('Уйти с торгов', 'garage__button', () => dispatch({ type: 'leaveAuction', expectedRevision }));
+    const leave = actionButton('Пропустить гараж', 'garage__button', () => advanceTour());
+    leave.disabled = leading;
+    leave.hidden = !auction.running;
     leave.dataset.garageFocus = 'pass';
     if (pass) pass.replaceWith(leave);
     else controls.append(leave);
     if (previousAuctionFocus === 'pass') leave.focus({ preventScroll: true });
-    const skip = actionButton(auction.skipped ? 'Цена пропущена' : 'Пропустить цену', 'garage__button',
-      () => dispatch({ type: 'skipAsk', expectedRevision }));
-    skip.disabled = leading || auction.skipped;
-    skip.dataset.garageFocus = 'skipAsk';
-    if (auction.running) controls.append(skip);
-    if (previousAuctionFocus === 'skipAsk') (skip.disabled ? leave : skip).focus({ preventScroll: true });
-    if (auction.ask > view.auctionBank && !leading) {
-      controls.before(element('p', 'garage__prompt', `Для ставки нужно ${rubles(auction.ask)}, для торгов доступно ${rubles(view.auctionBank)}.`));
+    if (auction.running) {
+      controls.classList.add('auction-decisions');
+      root.querySelector('.door-picture')?.append(controls);
     }
+    panel.querySelector('.garage__prompt')?.remove();
+    if (auction.running && auction.ask > view.auctionBank && !leading)
+      panel.append(element('p', 'garage__prompt', `Для ставки нужно ${rubles(auction.ask)}, для торгов доступно ${rubles(view.auctionBank)}.`));
     const line = panel.querySelector('.auctioneer p');
-    if (line) line.textContent = !auction.running ? `Осмотрите лот. Кто даст ${rubles(auction.ask)}?` : auction.elapsed >= 7 ? `Последний вызов · ${10 - auction.elapsed}` : `Кто даст ${rubles(auction.ask)}?`;
+    if (auction.running && line?.parentElement) {
+      const host = line.parentElement;
+      line.textContent = auctioneerLine(auction);
+      root.querySelector('.auction-layout')?.append(host);
+    } else if (line?.parentElement) line.parentElement.hidden = true;
     root.querySelectorAll<HTMLElement>('.auction-bidder').forEach((row, index) => {
       const participant = auction.participants[index];
       if (!participant) return;
@@ -270,19 +326,6 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     transport.append(notes);
     root.querySelector('.auction-layout')?.after(transport);
   }
-  if (boughtNow) {
-    const announcer = element('div', 'auction-call');
-    announcer.setAttribute('role', 'status');
-    announcer.setAttribute('aria-label', `Продано вам за ${rubles(screen.purchasePrice)}`);
-    const count = element('span', 'auction-call__steps');
-    count.setAttribute('aria-hidden', 'true');
-    for (const word of ['Раз', 'Два', 'Три']) count.append(element('span', '', word));
-    const sold = element('span', 'auction-call__sold', `Лот ваш · ${rubles(screen.purchasePrice)}`);
-    sold.setAttribute('aria-hidden', 'true');
-    sold.prepend(element('i', 'auction-call__gavel'));
-    announcer.append(count, sold);
-    root.querySelector('.stage5__close')?.append(announcer);
-  }
   if (screen.phase === 'opening') return;
   const panel = element('section', 'garage__panel stage7__calendar');
   panel.setAttribute('aria-label', 'Игровой календарь');
@@ -292,19 +335,12 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     element('p', 'hub__detail', `Выезды до вечера · ${calendar.remainingOutings}`),
   );
   panel.append(summary);
-  if (view.tour) {
-    const { stop, nextPrice, possible } = view.tour;
-    summary.append(element('strong', '', `Гараж ${stop} из 3 за этот выезд`));
-    if (stop < 3) {
-      const label = screen.phase !== 'cargo' ? 'К следующему гаражу'
-        : screen.items.some(item => item.selected) ? 'Отправить груз домой и идти дальше' : 'Отложить разбор и идти дальше';
-      const next = actionButton(`${label} · старт ${rubles(nextPrice)}`, 'garage__button',
-        () => dispatch({ type: 'nextGarageOnTour', expectedRevision }));
-      next.disabled = !possible;
-      summary.append(next);
-      if (screen.phase === 'cargo' && !possible && screen.bank >= nextPrice) summary.append(element('p', '', 'Разбери оставшиеся вещи, чтобы отправить груз домой и продолжить выезд.'));
-      if (screen.bank < nextPrice) summary.append(element('p', '', 'Банка не хватает на старт следующего гаража.'));
-    }
+  if (screen.phase === 'inspection') {
+    const stop = view.tour?.stop ?? 1;
+    const total = view.tour && view.auctionBank >= view.tour.nextPrice ? 3 : stop;
+    const badge = element('strong', 'tour-count', `${stop}/${total}`);
+    badge.setAttribute('aria-label', 'Гараж ' + badge.textContent);
+    root.querySelector('.door-picture')?.append(badge);
   }
   if (calendar.bonusAuction) summary.append(element('p', 'hub__detail', calendar.bonusAuction === 'available'
     ? 'Доступен вечерний аукцион' : 'Вечерний аукцион использован'));
@@ -323,7 +359,8 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     }
   }
   const scene = root.querySelector(':scope > .garage');
-  if (['garage', 'home', 'inspection', 'bidding', 'relationship'].includes(screen.phase)) scene?.append(panel);
+  if (view.auctionTransport) scene?.querySelector('.auction-transport')?.before(panel);
+  else if (['garage', 'home', 'inspection', 'bidding', 'relationship'].includes(screen.phase)) scene?.append(panel);
   else if (!['car', 'market', 'inbox'].includes(screen.phase)) scene?.querySelector('.garage__header')?.after(panel);
   if (view.canParkLot && screen.phase === 'cargo') {
     const action = actionButton('Отложить разбор и вернуться к торгам', 'garage__button',

@@ -5,12 +5,13 @@ import { testPayments } from './platform/yandex-ads';
 import { weekOf } from './game/life';
 import { openNewGarage } from './ui/garage-opening';
 import { createAuctionAudio } from './ui/auction-audio';
+import { auctioneerLine } from './ui/auction-bidders';
 import { getView, newGame, purchaseDay, restartProfile } from './game/stage7-engine';
 import type { Stage7Dispatch, Stage7State } from './game/stage7-engine';
 import type { SaveStorage } from './platform/save';
 import { applySavedCommand, load, resetSave } from './platform/stage7-save';
 import { signalGameReady, showFullscreenAd, showRewardedVideo } from './platform/yandex-ads';
-import { actionButton, element } from './ui/dom';
+import { actionButton, element, rubles } from './ui/dom';
 import { mountStage7 } from './ui/stage7';
 import { mountFirstSteps } from './ui/first-steps';
 import { createShowroom } from './ui/showroom';
@@ -97,10 +98,17 @@ function start(root: HTMLElement): void {
       audio.play(won || lost ? 'win' : command.type === 'openBox' ? 'reveal' : 'bid');
       if (!muted && window.navigator.userActivation?.isActive) navigator.vibrate?.(20);
     }
-    if (command.type === 'startAuction') audio.announce('Начинаем торги!');
-    else if (rivalBid) audio.announce('Даю больше!');
-    else if (won) audio.announce('Продано! Лот ваш.');
+    const game = result.state.base.base.game;
+    if (won && game.phase === 'reveal') audio.announce(`Лот ваш за ${rubles(game.purchasePrice)}!`);
     else if (lost) audio.announce(getView(result.state).closingCall ?? 'Торги окончены.');
+    else if (command.type === 'startAuction' || command.type === 'bid' || command.type === 'auctionTick') {
+      const currentAuction = getView(result.state).auction;
+      if (currentAuction?.running) {
+        const line = auctioneerLine(currentAuction);
+        const previousAuction = getView(previous).auction;
+        if (command.type === 'startAuction' || !previousAuction || line !== auctioneerLine(previousAuction)) audio.announce(line);
+      }
+    }
     if (command.type === 'buyHouse') {
       houseShowroom.close();
       openNewGarage(root, command.level, () => dispatch({ type: 'navigate', room: 'garage',
@@ -209,11 +217,11 @@ function start(root: HTMLElement): void {
     if (view.auction && state.round) {
       const tick = () => {
         if (state !== nextState) return;
-        if (document.hidden || document.querySelector('dialog[open], .game-menu[open]')) {
+        if (document.hidden || document.querySelector('dialog[open], .game-menu[open], .tour-curtain')) {
           auctionTimer = window.setTimeout(tick, 500);
         } else send({ type: 'auctionTick', expectedRevision: view.screen.revision });
       };
-      auctionTimer = window.setTimeout(tick, 650);
+      auctionTimer = window.setTimeout(tick, 1000);
     }
     mountStage7(root, view, send, animateVisit, () => {
       if (view.screen.phase === 'job') dispatch({ type:'navigate', room:'home', expectedRevision:view.screen.revision });
@@ -257,7 +265,9 @@ function start(root: HTMLElement): void {
       menuActions.prepend(actionButton('Магазин монет', 'garage__button', () => { menu.open = false; openShop(); }));
     menuActions.append(sound);
     menu.append(element('summary', '', 'Меню'), menuActions);
-    root.querySelector('.garage__header')?.append(menu);
+    const header = root.querySelector('.garage__header');
+    header?.querySelector('.game-menu')?.remove();
+    header?.append(menu);
     renderTips();
   }
 

@@ -10,7 +10,7 @@ import type { FamilyDate } from './stage7-family';
 import { advanceRelationship, canOpenRelationship, getRelationshipGoal } from './relationships';
 import type { RelationshipGoal, RelationshipStep } from './stage4-contract';
 import type { GarageItemView, Stage5Command, Stage5View, VehicleView } from './stage5-contract';
-import { applyCommand as applyStage5, houseLimit, projectedExcess, economyFor, finishCargo, getView as getStage5View, hasTutorialDelivery, listingsWithReplies, newGame as newStage5, settleSales, storageUsage, transportFor, updateStage5, vehicleFor, waitForOffers } from './stage5-engine';
+import { applyCommand as applyStage5, houseLimit, projectedExcess, instantSalePrice, economyFor, finishCargo, getView as getStage5View, hasTutorialDelivery, listingsWithReplies, newGame as newStage5, settleSales, storageUsage, transportFor, updateStage5, vehicleFor, waitForOffers } from './stage5-engine';
 import { hasBonusAuction, requiresLongBed } from './transport';
 import { breakPromise, changeLife, initialLife, isTurntable, lifeScene, lifeScore, referralFor, weekOf } from './life';
 import { houseLevel } from './houses';
@@ -36,11 +36,13 @@ export interface ParkedLot {
   readonly legacyLot: boolean;
 }
 
-import { initialRound, offerAt, type OpenRound } from './open-bidding';
+import { auctionCloseAt, initialRound, offerAt, type OpenRound } from './open-bidding';
 import { emptyInventory } from './inventory';
+import { biddersFor } from './stage6-auctions';
 
 export interface Stage7State {
   readonly tourStop?: 2 | 3;
+  readonly tourRosterSeed?: number;
   readonly cityBonusTenths?: number;
   readonly round?: OpenRound;
   readonly base: Stage5State;
@@ -55,6 +57,7 @@ export interface Stage7State {
   readonly reviewAllowance?: { week: number; count: number };
   readonly videoWallet?: { coins: number; week: number; count: number };
   readonly jobUnlocked?: true;
+  readonly tourUnloading?: number;
   readonly parkedLots?: readonly ParkedLot[];
   readonly lastAuctionNumber?: number;
   readonly bonusAuctionUsed?: true;
@@ -70,7 +73,7 @@ type FleaNavigation = 'openFleaVisit' | 'cancelFleaVisit' | 'confirmFleaVisit' |
 type FleaPacking = 'packForFlea' | 'unpackFlea' | 'toggleFleaBaggage';
 type PhotoAction = 'openVisitPhoto' | 'closeVisitPhoto';
 type SimpleAction = 'recoverCapital' | 'nextGarageOnTour' | 'leaveAuction' | 'startAuction' | 'auctionTick' | 'skipAsk' | CalendarAction | FleaNavigation | PhotoAction | 'giveBirthdayFlowers' | 'authorizeJob' | 'parkLot'
-  | 'displayTurntable' | 'retrieveTurntable' | 'openReferral';
+  | 'displayTurntable' | 'retrieveTurntable' | 'openReferral' | 'advanceTour';
 
 type Command = Stage5Command | PhoneCommand | {
   [Action in SimpleAction]: { readonly type: Action; readonly expectedRevision: number };
@@ -397,8 +400,16 @@ function tourOffer(state: Stage7State) {
   const loaded = state.base.cargo.length > 0;
   const canDeliver = !loaded || (game.phase === 'reveal' && finishCargo(state.base, false, state.flea.items) !== null);
   const possible = stop < 3 && game.bank - (state.paidBalance ?? 0) >= nextPrice && canDeliver &&
-    (game.phase === 'result' || game.phase === 'reveal' || game.phase === 'inspection' && !state.round);
+    (game.phase === 'result' || game.phase === 'reveal' || game.phase === 'inspection' && state.round?.bids.at(-1) !== 'player');
   return { stop, nextPrice, possible };
+}
+
+function previousTourCargo(state: Stage7State) {
+  const game = state.base.base.game;
+  const first = state.tourUnloading;
+  return first && game.phase === 'reveal' ? state.base.items.filter(item =>
+    item.lotNumber !== null && item.lotNumber >= first && item.lotNumber < game.lotNumber &&
+    !(item.id === 'owned-1-bicycle' && transportFor(state.base).model === 'scooter')) : [];
 }
 
 function nextGarageOnTour(state: Stage7State): Stage7State {
@@ -414,7 +425,8 @@ function nextGarageOnTour(state: Stage7State): Stage7State {
   const base = applyStage5({ ...parked.base, room: null }, { type: 'enterAuction', tier: game.tier,
     expectedRevision: parked.base.base.game.revision }, state.flea.items);
   if (base.base.game.phase !== 'inspection') return state;
-  return { ...parked, base, calendar: state.calendar, tourStop: state.tourStop === 2 ? 3 : 2 };
+  return { ...parked, base, calendar: state.calendar, tourStop: state.tourStop === 2 ? 3 : 2,
+    ...(state.base.lotEdition >= 18 ? { tourRosterSeed: state.tourRosterSeed ?? game.lotSeed ?? 0 } : {}) };
 }
 
 export function purchaseDay(state:Stage7State): number {
@@ -431,7 +443,7 @@ export function restartProfile(previous?:Stage7State): Stage7State {
 export function applyCommand(state: Stage7State, command: Stage7Command): Stage7State {
   let next = maintainPhone(state, maintainLife(state, reduce(state, command)), command);
   if (state.tourStop && next !== state && next.base.base.game.phase === 'hub') {
-    const { tourStop, ...finished } = next;
+    const { tourStop, tourRosterSeed, ...finished } = next;
     next = finished;
   }
   if (state.base.opening !== null && next.base.opening === null && state.paidBalance) {
@@ -472,7 +484,31 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
     nextAuctionEconomy(base).openingBid(command.tier, game.offerSeeds[command.tier],game.lotNumber + 1) > earned) return state;
   if (command.type === 'callAirport') return state;
   if (command.type === 'nextGarageOnTour') return nextGarageOnTour(state);
+  if (state.tourUnloading && (command.type === 'instantSale' || command.type === 'toggleCargo')) {
+    const carried = previousTourCargo(state);
+    if (command.type === 'instantSale') {
+      const item = carried.find(entry => entry.id === command.itemId);
+      if (item) return { ...state, base: settleSales(base, [{ item, price: instantSalePrice(item.estimate.max) }], flea.items) };
+    } else if (carried.length && !base.cargo.includes(command.itemId)) {
+      const cargo = getView(state).screen;
+      if (cargo.phase === 'cargo' && cargo.items.find(item => item.id === command.itemId)?.blocked) return state;
+    }
+  }
+  if (command.type === 'advanceTour') {
+    if (state.lastAuctionNumber !== undefined || !('lot' in game) || base.cargo.length) return state;
+    if (game.phase === 'inspection' && state.round?.bids.at(-1) === 'player') return state;
+    if (tourOffer(state)?.possible) return nextGarageOnTour(state);
+    const first = game.lotNumber - (state.tourStop ?? 1) + 1;
+    const closed = reduce(state, { type: game.phase === 'inspection' ? 'leaveAuction' :
+      game.phase === 'reveal' ? 'parkLot' : 'nextLot', expectedRevision: game.revision });
+    if (closed.base.base.game.phase !== 'hub') return state;
+    const { tourStop: _finished, tourRosterSeed: _roster, ...atEnd } = closed;
+    const owned = closed.parkedLots?.find(entry => entry.game.lotNumber >= first);
+    return owned ? reduce({ ...atEnd, tourUnloading: first }, { type: 'resumeLot', lotNumber: owned.game.lotNumber,
+      expectedRevision: closed.base.base.game.revision }) : { ...atEnd, base: { ...atEnd.base, room: 'home' } };
+  }
   if (base.lotEdition >= 12 && game.phase === 'inspection') {
+    if (base.lotEdition >= 18 && state.round && command.type === 'inspect') return state;
     const round = state.round ?? initialRound;
     const offer = offerAt(game.lot, game.lotSeed ?? 0, round, economyFor(base).advancePrice);
     const record = (next: OpenRound) => ({ ...state, round: next, base: updateStage5(base, {}) });
@@ -490,8 +526,8 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
     if (command.type === 'auctionTick') {
       if (!state.round) return state;
       const elapsed = round.elapsed + 1;
-      if (offer.next && elapsed >= offer.next.delay) return bid(offer.next.id);
-      if (elapsed < 10) return record({ ...round, elapsed });
+      if (offer.next && elapsed >= Math.min(offer.next.delay, auctionCloseAt - 1)) return bid(offer.next.id);
+      if (elapsed < auctionCloseAt) return record({ ...round, elapsed });
       if (offer.leader === 'player') {
         const bought = { ...game, ...emptyInventory, revision: game.revision + 1, phase: 'reveal' as const,
           activeOpponentIds: [], bank: game.bank - offer.standing, purchasePrice: offer.standing };
@@ -724,8 +760,11 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
   }
 
   if (command.type === 'finishCargo' && state.lastAuctionNumber !== undefined && next.base.game.phase === 'hub') {
-    const { lastAuctionNumber, ...rest } = state;
-    return { ...rest, base: { ...next, base: { ...next.base, game: { ...next.base.game, lotNumber: lastAuctionNumber } } } };
+    const { lastAuctionNumber, tourUnloading, ...rest } = state;
+    const home = { ...rest, base: { ...next, base: { ...next.base, game: { ...next.base.game, lotNumber: lastAuctionNumber } } } };
+    const following = tourUnloading && game.phase === 'reveal' && rest.parkedLots?.find(entry => entry.game.lotNumber > game.lotNumber);
+    return following ? reduce({ ...home, tourUnloading }, { type: 'resumeLot', lotNumber: following.game.lotNumber,
+      expectedRevision: next.base.game.revision }) : home;
   }
   const auctionFinished = (command.type === 'nextLot' && profile.game.phase === 'result') ||
     (command.type === 'finishCargo' && profile.game.phase === 'reveal');
@@ -768,19 +807,22 @@ export function getView(state: Stage7State): Stage7View {
   if (base.lotEdition >= 12 && game.phase === 'inspection') {
     const round = state.round ?? initialRound;
     const offer = offerAt(game.lot, game.lotSeed ?? 0, round, economy.advancePrice);
-    const bidders = [...game.lot.opponents, { id: 'player', name: 'Вы', limit: game.bank }];
+    const roster = state.tourRosterSeed === undefined ? [] : biddersFor(state.tourRosterSeed);
+    const bidders = [...game.lot.opponents.map((p, i) => ({ ...p, name: roster[i] ?? p.name })), { id: 'player', name: 'Вы', limit: game.bank }];
     auction = { ...round, offerIndex: round.bids.length, running: state.round !== undefined, ask: offer.ask, standing: offer.standing, leader: offer.leader,
       participants: bidders.map(({ id, name, limit }) => ({ id, name, amount: offer.amounts.get(id),
         out: state.round !== undefined && id !== offer.leader && limit < offer.ask })) };
   } else if (game.phase === 'result' && state.round) {
     const offer = offerAt(game.lot, game.lotSeed ?? 0, state.round, economy.advancePrice);
-    const winner = game.lot.opponents.find(opponent => opponent.id === offer.leader);
-    closingCall = winner ? `Победитель — ${winner.name}. Цена ${offer.standing.toLocaleString('ru-RU')} ₽.` : 'Ставок нет. Лот остался непроданным.';
+    const index = game.lot.opponents.findIndex(opponent => opponent.id === offer.leader);
+    const winner = state.tourRosterSeed === undefined ? game.lot.opponents[index]?.name : biddersFor(state.tourRosterSeed)[index];
+    closingCall = winner ? `Победитель — ${winner}. Цена ${offer.standing.toLocaleString('ru-RU')} ₽.` : 'Ставок нет. Лот остался непроданным.';
   }
   const tour = tourOffer(state);
   const earned = game.bank - (state.paidBalance ?? 0);
   const auctionScreen = auction && homeScreen.phase === 'inspection' ? {
     ...homeScreen, nextBidAmount: auction.ask,
+    opponents: (homeScreen.opponents ?? []).map((opponent, index) => ({ ...opponent, name: auction.participants[index]!.name })),
     allowedActions: homeScreen.allowedActions.filter(action => {
       if (action === 'pass') return auction.leader !== 'player';
       if (action === 'bid') return auction.ask <= earned && auction.leader !== 'player' && !auction.skipped;
@@ -789,7 +831,15 @@ export function getView(state: Stage7State): Stage7View {
   } : homeScreen.phase === 'hub' && state.paidBalance ? {
     ...homeScreen, auctions:homeScreen.auctions.map(a => a.availability === 'ready' && a.openingBid > earned
       ? {...a, availability:'fundsLocked' as const} : a),
-  } : homeScreen;
+  } : homeScreen.phase === 'cargo' && state.tourUnloading ? (() => {
+    const carried = previousTourCargo(state);
+    const used = homeScreen.car.used + carried.reduce((sum, item) => sum + item.size, 0);
+    return { ...homeScreen, car: { ...homeScreen.car, used }, items: [
+      ...homeScreen.items.map(item => !item.selected && !item.tutorialDelivery && used + item.size > homeScreen.car.limit
+        ? { ...item, blocked: 'В транспорте нет места.' } : item),
+      ...carried.map(item => ({ ...item, selected: true, blocked: null, instantPrice: instantSalePrice(item.estimate.max) })),
+    ] };
+  })() : homeScreen;
   return {
     ...(tour ? { tour } : {}),
     ...(auction ? { auction } : {}), ...(closingCall ? { closingCall } : {}),

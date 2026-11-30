@@ -365,3 +365,6 @@
 .game-menu__actions { width:min(15rem,85vw); padding:.5rem; gap:.35rem; background:#1e302b; color:#fff2db; border:1px solid #50635b; border-radius:.75rem; box-shadow:0 8px 26px #08121088; max-height:70dvh; overflow:auto; }
 .game-menu__actions .garage__button { min-height:44px; padding:.45rem .65rem; font-size:1rem; }
 .auction-cover { width:100%; aspect-ratio:2.4; object-fit:cover; border-radius:.55rem; }
+.cargo-item-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.cargo-item-header button { min-width: 44px; min-height: 44px; flex: none; }
+.loaded-item-photo { display: block; width: 6rem; height: 5rem; object-fit: contain; }

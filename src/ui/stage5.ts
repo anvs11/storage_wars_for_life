@@ -178,7 +178,13 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
     if (previousKey?.startsWith('unload:')) loaded.open = true;
     for (const [index, item] of view.items.entries()) {
       if (item.selected && !view.baggage) {
-        loaded.append(control(`Выгрузить: ${item.name}`, { type: 'toggleCargo', itemId: item.id }, `unload:${item.id}`));
+        const card = element('article', 'garage__panel');
+        const photo = itemPicture(item);
+        if (photo) { photo.classList.add('loaded-item-photo'); card.append(photo); }
+        card.append(element('h3', 'garage__heading', item.name), element('p', 'hub__detail', item.clue), itemFacts(item));
+        if (item.instantPrice !== undefined) card.append(control(`Моментальная продажа · ${rubles(item.instantPrice)}`,
+          { type: 'instantSale', itemId: item.id }, `unload:${item.id}`));
+        loaded.append(card);
         continue;
       }
       const picture = itemPicture(item);
@@ -194,9 +200,11 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
           { type: 'toggleCargo', itemId: item.id }, `cargo:${item.id}`, !item.selected);
         move.disabled = item.blocked !== null || packed(item.id);
         move.setAttribute('aria-label', `${move.textContent}: ${item.name}`);
-        const leave = item.selected ? 'Назад к вещам' : view.baggage ? 'Оставить в чемодане' : 'Оставить здесь';
-        const dismiss = actionButton(leave, buttonClass, () => dialog.close());
-        details.replaceChildren(heading);
+        const dismiss = actionButton('×', buttonClass, () => dialog.close());
+        dismiss.setAttribute('aria-label', 'Закрыть карточку');
+        const header = element('header', 'cargo-item-header');
+        header.append(heading, dismiss);
+        details.replaceChildren(header);
         if (preview) {
           const showcase = element('div', 'cargo-showcase');
           showcase.append(preview);
@@ -213,7 +221,6 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
           actions.append(control(`Моментальная продажа · ${rubles(item.instantPrice)}`,
             { type: 'instantSale', itemId: item.id }, `instant-sale:${item.id}`));
         }
-        actions.append(dismiss);
         details.append(actions);
         const pack = view.baggage ? packControl(item, true) : null;
         if (pack) details.append(pack);
@@ -273,11 +280,13 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
       panel.append(element('p', 'hub__detail', 'Рассмотри оставшиеся вещи или продай их на месте за половину верхней оценки.'));
     }
     if (view.screenId || view.boxes.length || view.items.some(({ id, selected }) => !selected && !packed(id))) {
-      const confirm = element('details', 'garage__panel stage5__confirm');
-      confirm.append(element('summary', '', 'Оставить остальные вещи'),
-        element('p', 'stage5__copy', view.baggage ? 'Невыбранные вещи будут оставлены.' : 'Оставленные вещи и закрытые коробки останутся в купленном гараже.'),
-        control(view.baggage ? 'Подтвердить разбор' : 'Подтвердить и поехать домой', { type: 'finishCargo', leaveRemaining: true }, 'finish', true));
-      panel.append(confirm);
+      if (view.baggage) {
+        const confirm = element('details', 'garage__panel stage5__confirm');
+        confirm.append(element('summary', '', 'Оставить остальные вещи'),
+          element('p', 'stage5__copy', 'Невыбранные вещи будут оставлены.'),
+          control('Подтвердить разбор', { type: 'finishCargo', leaveRemaining: true }, 'finish', true));
+        panel.append(confirm);
+      }
     } else {
       const label = view.items.some(({ id }) => packed(id)) ? 'Сохранить находки'
         : view.baggage ? 'Сохранить вещи в гараже' : 'Отвезти груз домой';

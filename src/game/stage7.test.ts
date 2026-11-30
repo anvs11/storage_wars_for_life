@@ -1,3 +1,4 @@
+import { stage12Economy, stage13Economy } from './stage6-auctions';
 import { expect, it } from 'vitest';
 import { BACKUP_KEY, SAVE_KEY } from '../platform/save';
 import { save as saveStage5 } from '../platform/stage5-save';
@@ -1040,6 +1041,25 @@ it('после пропущенной цены соперник может вы�
   expect(getView(reload(play(state, homeFromLot))).closingCall).toBeUndefined();
 });
 
+it('выдерживает три секунды перед отсчётом и сбрасывает его после новой ставки', () => {
+  const tick = { type: 'auctionTick' } as const;
+  const start = play(reload(funded(6000)), auctions, enter, { type: 'startAuction' });
+  let leader = start;
+  while (!getView(leader).auction!.leader) leader = play(leader, tick);
+  const secondCall = reload(play(leader, tick, tick, tick, tick));
+  expect(getView(secondCall).auction).toMatchObject({ elapsed: 4, standing: 2000 });
+  const raised = play(secondCall, { type: 'bid' });
+  expect(getView(raised).auction).toMatchObject({ elapsed: 0, leader: 'player', standing: 2200 });
+  let state = raised;
+  for (let elapsed = 1; elapsed <= 5; elapsed++) {
+    state = reload(play(state, tick));
+    expect(getView(state).auction?.elapsed).toBe(elapsed);
+    expect(getView(state).screen.bank).toBe(6000);
+  }
+  const won = reload(play(state, tick));
+  expect(getView(won).screen).toMatchObject({ phase: 'cargo', bank: 3800, purchasePrice: 2200 });
+});
+
 it('сохраняет старые 20 мест и постепенно гасит превышение без повторной покупки стеллажа', () => {
   const old = play(funded(200000), { type: 'buyCapacity', target: 'garage' }, { type: 'buyCapacity', target: 'shelves' });
   const items = Array.from({ length: 20 }, (_, i) => ({ ...old.base.items[0]!, id: 'legacy-' + i }));
@@ -1069,7 +1089,7 @@ it('разделяет ширму и две коробки и сохраняет
       game: { ...game, offerSeeds: { ...game.offerSeeds, antique: seed } } } } };
     const auction = play(home, auctions, { type: 'enterAuction', tier: 'antique' });
     const current = auction.base.base.game;
-    if (current.phase === 'inspection' && current.lot.screenId && current.lot.boxes.filter(box => box.id !== current.lot.screenId).length === 2) snapshot = auction;
+    if (current.phase === 'inspection' && current.lot.screenId && current.lot.boxes.filter(box => box.id !== current.lot.screenId).length >= 2) snapshot = auction;
   }
   if (!snapshot) throw Error('Нет тестового лота');
   let current = snapshot;
@@ -1081,7 +1101,7 @@ it('разделяет ширму и две коробки и сохраняет
   const first = before.boxes[0]!, second = before.boxes[1]!;
   expect(new Set([first.id, second.id, before.screenId]).size).toBe(3);
   const opened = reload(play(current, { type: 'openBox', boxId: first.id }));
-  expect(getView(opened).screen).toMatchObject({ boxes: [second], screenId: before.screenId, bank: before.bank });
+  expect(getView(opened).screen).toMatchObject({ boxes: before.boxes.slice(1), screenId: before.screenId, bank: before.bank });
 });
 
 it.each([1, 2, 3, 4, 5])('мигрирует дом %i со всеми историческими вариантами стеллажей', (level) => {
@@ -1232,8 +1252,9 @@ it('сохраняет разные шаги начатого лота Stage 12 
   const fresh = play(reload(funded(3485)), auctions, enter);
   const game = fresh.base.base.game;
   if (game.phase !== 'inspection') throw Error('Ожидался осмотр');
+  const lot = stage12Economy.lot(game.tier, game.lotSeed ?? 0, game.lotNumber);
   const old: Stage7State = { ...fresh, base: { ...fresh.base, lotEdition: 12, base: {
-    ...fresh.base.base, relationshipOpen: false, game: { ...game, lot: { ...game.lot, bidIncrement: 500 } },
+    ...fresh.base.base, relationshipOpen: false, game: { ...game, lot, activeOpponentIds: lot.opponents.map(bidder => bidder.id) },
   } } };
   for (const [start, ask] of [[fresh, 2200], [old, 2500]] as const) {
     const waiting = play(reload(start), { type: 'startAuction' });
@@ -1338,9 +1359,33 @@ it('выигрывает все три гаража по очереди, опл�
     bank -= game.purchasePrice;
     expect(game.bank).toBe(bank);
     expect(state.calendar.period).toBe('morning');
-    state = reload(play(state, { type: stop < 3 ? 'nextGarageOnTour' : 'parkLot' }));
+    state = reload(play(state, { type: 'advanceTour' }));
   }
-  expect(state.parkedLots).toHaveLength(3);
+  expect(state.parkedLots).toHaveLength(2);
+  for (let number = 1; number <= 3; number++) {
+    const lot = state.base.base.game;
+    if (lot.phase !== 'reveal') throw Error(lot.phase);
+    expect(lot.lotNumber).toBe(number);
+    for (const box of lot.lot.boxes) state = play(state, { type: 'openBox', boxId: box.id });
+    const cargo = getView(state).screen;
+    if (cargo.phase !== 'cargo') throw Error(cargo.phase);
+    for (const item of cargo.items) {
+      if (number === 1 && item.id === 'tool') {
+        state = play(state, { type: 'toggleCargo', itemId: item.id });
+      } else {
+        state = play(state, { type: 'instantSale', itemId: item.id });
+      }
+    }
+    if (number === 2) {
+      expect(cargo.car.used).toBeGreaterThan(0);
+      const earlier = cargo.items.find(item => item.id === 'owned-1-tool');
+      expect(earlier?.selected).toBe(true);
+      expect(send(state, { type: 'instantSale', itemId: 'owned-1-tool' })).toBe(state);
+    }
+    state = reload(play(state, { type: 'finishCargo', leaveRemaining: false }));
+  }
+  expect(state.parkedLots).toHaveLength(0);
+  expect(state.base.base.game.phase).toBe('hub');
   expect(state.calendar.period).toBe('afternoon');
 });
 
@@ -1364,8 +1409,12 @@ it('продажа антиквару по знакомству проходит
 it('продолжает открытый гараж версии 13 и оставляет исходный снимок v10', () => {
   const state = funded(90000, 25);
   const auction = play({ ...state, base: { ...state.base, legacyExcess: 0 } }, auctions, enter);
-  // The tutorial lot is identical across editions.
-  const old = { ...auction, base: { ...auction.base, lotEdition: 13 as const } };
+  const game = auction.base.base.game;
+  if (game.phase !== 'inspection') throw Error(game.phase);
+  const lot = stage13Economy.lot(game.tier, game.lotSeed ?? 0, game.lotNumber);
+  const old: Stage7State = { ...auction, base: { ...auction.base, lotEdition: 13, base: {
+    ...auction.base.base, relationshipOpen: false, game: { ...game, lot, activeOpponentIds: lot.opponents.map(bidder => bidder.id) },
+  } } };
   const storage = memory();
   const raw = JSON.stringify({ version: 10, state: old });
   storage.setItem(SAVE_KEY, raw);
@@ -1373,7 +1422,7 @@ it('продолжает открытый гараж версии 13 и оста
   if (restored.kind !== 'loaded') throw new Error(restored.kind);
   expect(restored.state.base.base.game).toEqual(old.base.base.game);
   const next = play(restored.state, pass, homeFromLot, auctions, enter);
-  expect(next.base.lotEdition).toBe(17);
+  expect(next.base.lotEdition).toBe(18);
   expect(save(storage, next).ok).toBe(true);
   expect(storage.getItem(SAVE_KEY + '.before-v11')).toBe(raw);
 });
@@ -1395,8 +1444,9 @@ it('продаёт находки сразу за половину верхне�
     const payout = Math.floor(item.estimate.max / 2);
     expect(item.instantPrice).toBe(payout);
     const loaded = play(bought, { type: 'toggleCargo', itemId: item.id });
-    expect(send(loaded, command)).toBe(loaded);
-    bought = reload(play(bought, command));
+    expect(applyCommand(loaded, command)).toBe(loaded);
+    bought = reload(play(loaded, { type: 'instantSale', itemId: item.id }));
+    expect(bought.base.cargo).not.toContain(item.id);
     expect(applyCommand(bought, command)).toBe(bought);
     expect(send(bought, command)).toBe(bought);
     revenue += payout;

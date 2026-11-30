@@ -1,4 +1,6 @@
 import type { AuctionOpponentView, Stage3AuctionView } from '../game/stage3-contract';
+import { auctionCall } from '../game/open-bidding';
+import type { Stage7View } from '../game/stage7-engine';
 import irina from './assets/bidder-irina.jpg';
 import lev from './assets/bidder-lev.jpg';
 import marina from './assets/bidder-marina.jpg';
@@ -13,6 +15,119 @@ const portraits: Record<string, string> = {
   Ирина: irina, Лев: lev, Марина: marina, Олег: oleg, Семён: semyon, Виктор: viktor, Виктория: viktoria,
 };
 const calls = ['Я!', 'Деньги!', 'Здесь!'] as const;
+const hostQuestions = ['Кто даст', 'Я слышу', 'Теперь'] as const;
+
+export function auctioneerLine({ standing, ask, elapsed, offerIndex }: NonNullable<Stage7View['auction']>) {
+  const call = auctionCall(elapsed);
+  if (call) return `${standing ? rubles(standing) : 'Без ставок'} — ${call}…`;
+  return `${hostQuestions[offerIndex % hostQuestions.length]} ${rubles(ask)}?`;
+}
+Object.assign(portraits, { Артём: oleg, Алла: irina, Никита: lev, Софья: viktoria, Денис: semyon });
+function castPortraits(names: readonly string[]) {
+  const used = new Set<string>();
+  return names.map(name => {
+    const preferred = portraits[name];
+    const photo = preferred && !used.has(preferred) ? preferred : Object.values(portraits).find(url => !used.has(url))!;
+    used.add(photo);
+    return photo;
+  });
+}
+const introductions = [
+  'Ищу инструмент для мастерской.', 'Хороший свет многое выдаёт.', 'Сначала посмотрим на петли.',
+  'За закрытую коробку спорить интересно.', 'Сегодня багажник пустой.', 'Посмотрим, кому повезёт.',
+  'Люблю старые мастерские.', 'У меня есть предел.', 'Главное — вовремя остановиться.',
+  'За такую мебель стоит побороться.', 'Я запоминаю каждую ставку.', 'Считаем до последнего рубля.',
+  'У двери обычно самое интересное.', 'За редкой вещью я подожду.', 'Сегодня ищу подарок.',
+  'Приценюсь на месте.', 'Хочу увидеть, что под чехлом.', 'В прошлый раз выручила мелочёвка.',
+  'За пустой ящик не переплачу.', 'Начнём с осмотра.',
+];
+
+interface VisitIntro { lot: number; deadline?: number; quotes: string[] }
+const visits = new WeakMap<HTMLElement, VisitIntro>();
+export function clearInspection(root: HTMLElement) {
+  visits.delete(root);
+}
+
+export function showInspection(root: HTMLElement, scene: HTMLElement, lot: number, names: string[], subsequent: boolean,
+  startBidding: () => void, skip: () => void) {
+  let visit = visits.get(root);
+  if (!visit || visit.lot !== lot) {
+    const pool = [...introductions];
+    visit = { lot, quotes: names.map(() => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]!) };
+    visits.set(root, visit);
+  }
+  const state = visit;
+  const overlay = element('section', 'inspection-overlay');
+  scene.append(overlay);
+  const objects = scene.querySelector<HTMLElement>('.garage__items');
+  if (objects) objects.inert = true;
+  const begin = () => {
+    const opening = state.deadline === undefined;
+    state.deadline ??= Date.now() + 6100;
+    overlay.replaceChildren();
+    overlay.classList.add('inspection-overlay--open');
+    overlay.classList.toggle('inspection-overlay--resumed', !opening);
+    const clock = element('strong', 'inspection-clock');
+    const notice = element('span', 'inspection-notice', 'Осмотрите гараж');
+    const pass = element('button', 'garage__button inspection-skip', 'Пропустить');
+    pass.onclick = () => {
+      overlay.inert = true;
+      if (objects) objects.inert = true;
+      skip();
+    };
+    overlay.append(clock, notice, pass);
+    if (opening) {
+      const lock = element('div', 'garage-padlock');
+      lock.setAttribute('aria-hidden', 'true');
+      lock.append(element('i', 'cutter-arm'), element('i', 'cutter-arm cutter-arm--lower'));
+      overlay.append(lock);
+    }
+    function tick() {
+      if (!overlay.isConnected || overlay.inert) return;
+      const left = state.deadline! - Date.now();
+      if (objects) objects.inert = left > 5000 || left <= 0;
+      clock.textContent = String(Math.min(5, Math.ceil(left / 1000)));
+      if (left <= 0) startBidding();
+      else window.setTimeout(tick, Math.min(left, 150));
+    }
+    tick();
+    let pending: HTMLButtonElement | undefined;
+    let completing = false;
+    objects?.addEventListener('click', event => {
+      const target = event.target instanceof Element ? event.target.closest('button') : null;
+      if (!target || completing) return;
+      event.stopImmediatePropagation();
+      pending?.classList.remove('inspection-working');
+      pending = target;
+      target.classList.add('inspection-working');
+      window.setTimeout(() => {
+        if (pending !== target || !target.isConnected || Date.now() >= state.deadline!) return;
+        pending = undefined;
+        target.classList.remove('inspection-working');
+        completing = true;
+        target.click();
+        completing = false;
+      }, 650);
+    }, true);
+  };
+  if (state.deadline || subsequent) return begin();
+  overlay.append(element('h2', '', 'Сегодня на торгах'));
+  const photos = castPortraits(names);
+  names.forEach((name, index) => {
+    const card = element('div', 'inspection-guest');
+    card.style.animationDelay = `${index * .45}s`;
+    const image = element('img', '');
+    image.src = photos[index]!;
+    image.alt = '';
+    const quote = element('span', '', state.quotes[index]);
+    quote.style.animationDelay = `${index * .45 + .18}s`;
+    card.append(image, element('strong', '', name), quote);
+    overlay.append(card);
+  });
+  const start = element('button', 'garage__button garage__button--primary', 'Начать');
+  start.onclick = begin;
+  window.setTimeout(() => { if (overlay.isConnected) overlay.append(start); }, names.length * 450 + 80);
+}
 
 function bidderRow(name: string, photo?: string) {
   const row = element('li', 'auction-bidder');
@@ -42,9 +157,10 @@ export function auctionCast(view: Extract<Stage3AuctionView, { phase: 'inspectio
 
   const opponents: readonly AuctionOpponentView[] = view.opponents ?? (view.phase === 'bidding'
     ? [{ name: view.leaderName, amount: view.currentPrice, state: 'leading' }] : []);
-  const rows = opponents.map((opponent) => {
+  const photos = castPortraits(opponents.map(opponent => opponent.name));
+  const rows = opponents.map((opponent, index) => {
     const { name, amount, state } = opponent;
-    const { row, speech } = bidderRow(name, portraits[name]);
+    const { row, speech } = bidderRow(name, photos[index]);
     row.dataset.bidderState = state;
     speech.textContent = amount === null ? (state === 'out' ? 'Пас' : '') : rubles(amount);
     list.append(row);

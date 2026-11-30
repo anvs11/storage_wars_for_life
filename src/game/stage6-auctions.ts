@@ -130,6 +130,33 @@ export const stage16Economy = {
 
 export const collectiblePercent = { ordinary: 3, selected: 5, antique: 7 } as const;
 
+const bidders = ['Ирина', 'Лев', 'Марина', 'Олег', 'Семён', 'Виктор', 'Виктория', 'Артём', 'Алла', 'Никита', 'Софья', 'Денис'];
+export function biddersFor(seed: number) {
+  const random = seededRandom(seed ^ 0x7698ac12);
+  const available = [...bidders];
+  return Array.from({ length: 3 }, () => available.splice(Math.floor(random() * available.length), 1)[0]!);
+}
+
+export const stage18Economy = {
+  ...stage16Economy,
+  lot(tier: AuctionTier, seed: number, number: number) {
+    const lot = stage17Economy.lot(tier, seed, number);
+    const random = seededRandom(seed ^ 0x3a71985);
+    const opponents = biddersFor(seed).map((name, index) => {
+      const existing = lot.opponents[index];
+      return { name, id: existing?.id ?? `guest-${index}`, limit: existing?.limit ?? lot.openingBid };
+    });
+    if (lot.sceneId === 'tutorial') return { ...lot, opponents };
+    const id = `lot-${number}-box-${lot.boxes.length + 1}`;
+    const value = 50 + Math.floor(random() * 551);
+    const contents = random() < .55 ? [] : [{
+      id: id + '-item-1', name: 'Упаковка носков', condition: 'worn' as const, salePrice: value,
+      hint: { text: 'На обёртке следы сырости, внутри несколько целых пар.', estimatedSalePrice: { min: 50, max: 600 } },
+    }];
+    return { ...lot, opponents, boxes: [...lot.boxes, { id, name: 'Картонная коробка', contents }] };
+  },
+};
+
 export const stage17Economy = {
   ...stage16Economy,
   lot(tier: AuctionTier, seed: number, number: number) {
