@@ -27,7 +27,8 @@ export function mountLife(root: HTMLElement, view: Stage7View, dispatch: Stage7D
     meter.value = view.phone.score;
     meter.setAttribute('aria-label', 'Симпатия');
     story.append(element('p', '', view.phone.tier), element('p', '', `Симпатия · ${view.phone.score} из 100`), meter);
-    if (screen.nextGoal?.action === 'confirmMoveIn' && !screen.allowedActions.includes('confirmMoveIn')) {
+    if (screen.nextGoal?.action === 'confirmMoveIn' && !view.phone.moveInReady) {
+      panel?.querySelector('.relationship__goal')?.remove();
       story.append(element('p', 'hub__detail', `Сначала обсудите чувства в телефоне. Когда начнёте встречаться, проведите ещё одну встречу в другой день и наберите ${moveInAffinity} очков симпатии.`));
     }
     if (life.last) story.append(element('p', 'hub__detail', choiceLabels[life.last]));

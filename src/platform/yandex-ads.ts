@@ -25,7 +25,7 @@ let sdk: Promise<YandexSdk | null> | undefined;
 function loadSdk(): Promise<YandexSdk | null> {
   sdk ??= (async () => {
     const yandex = window as YandexWindow;
-    if (!yandex.YaGames && import.meta.env.VITE_YANDEX_GAMES === '1') {
+    if (!yandex.YaGames && (import.meta.env.MODE === 'yandex' || import.meta.env.VITE_YANDEX_GAMES === '1')) {
       await new Promise<void>((resolve, reject) => {
         const script = document.createElement('script');
         script.src = '/sdk.js';

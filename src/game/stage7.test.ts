@@ -255,7 +255,11 @@ it('разблокирует разговор при 80, уважает отка
   expect(getView(later).phone.relationship.next).toBeUndefined();
   const resumed = play(reachMorning(later, 8), discuss('dating'));
   expect(getView(resumed).phone.relationship.active?.prompt).toContain('Мы отложили разговор');
-  const reopened = play(reachMorning(declined, 10), discuss('dating'));
+  const expired = reachMorning(declined, 10);
+  expect(getView(expired).phone.relationship).toMatchObject({ daysUntil: 0, needsSharedEvent: true });
+  expect(send(expired, discuss('dating'))).toBe(expired);
+  const walk = play(expired, phoneChoice('bookWalk'));
+  const reopened = play(walk, phoneChoice('attend', walk.phone!.meeting!.id), discuss('dating'));
   expect(getView(reopened).phone.relationship.active?.prompt).toContain('остаться друзьями');
   const freshId = getView(reopened).phone.relationship.active!.id;
   expect(send(reopened, phoneChoice('commit', id))).toBe(reopened);
@@ -266,8 +270,8 @@ it('разблокирует разговор при 80, уважает отка
   expect(history.at(-1)?.incoming).toContain('Да, я тоже этого хочу.');
   const split = play(reachMorning(accepted, 11), discuss('separation'));
   const friends = reload(play(split, phoneChoice('friendship', getView(split).phone.relationship.active!.id)));
-  expect(getView(friends).phone).toMatchObject({ tier: 'Дружба', score: 80, relationship: { daysUntil: 3 } });
-  expect(weightedScore(friends.phone!.scores)).toBe(weightedScore(ready.phone.scores));
+  expect(getView(friends).phone).toMatchObject({ tier: 'Дружба', relationship: { daysUntil: 3, needsSharedEvent: true } });
+  expect(weightedScore(friends.phone!.scores)).toBe(weightedScore(accepted.phone!.scores));
 });
 
 function datingProfile() {
@@ -276,6 +280,28 @@ function datingProfile() {
   const asking = play(ready, discuss('dating'));
   return play(asking, phoneChoice('commit', asking.phone!.relationshipDiscussion!.id));
 }
+
+it.each([0, 1, 2])('приглашение Василисы создаёт только выбранную встречу (%i)', answer => {
+  const day = reachMorning(datingProfile(), 3);
+  const offered = getView(day).phone.conversations.find(entry => entry.channel === 'neighbor')!.scene!;
+  expect(offered.group).toBe('initiative');
+  const reply = { ...phoneChoice('sceneReply', answer), channel: 'neighbor', sceneId: offered.id } as const;
+  const answered = reload(play(day, reply));
+  expect(send(answered, reply)).toBe(answered);
+  if (answer === 2) {
+    expect(answered.phone?.meeting).toBeUndefined();
+    expect(getView(answered).phone.score).toBe(getView(day).phone.score);
+  } else {
+    const meeting = answered.phone!.meeting!;
+    expect(meeting.day).toBe(day.calendar.day + answer + 1);
+    expect(getView(answered).phone.meetingName).toBeTruthy();
+    expect(send(answered, phoneChoice('reschedule', meeting.id))).toBe(answered);
+    const ready = reachMorning(answered, meeting.day);
+    const attended = reload(play(ready, phoneChoice('attend', meeting.id)));
+    expect(attended.phone?.meetDay).toBe(meeting.day);
+    expect(getView(attended).phone.meeting).toBeUndefined();
+  }
+});
 
 it('предупреждает о паузе, снижает симпатию по дням и сохраняет разрыв до нового набора 80 очков', () => {
   const couple = reload(datingProfile());
@@ -867,7 +893,7 @@ it('переносит незавершённые торги v5 в утро и �
   expect(load(storage)).toEqual({ kind: 'loaded', state: migrated });
   const expectedRevision = revision(migrated);
   expect(applySavedCommand(storage, migrated, { type: 'pass', expectedRevision }).kind).toBe('saved');
-  expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(14);
+  expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(15);
   expect(JSON.parse(storage.getItem(BACKUP_KEY)!).version).toBe(5);
   storage.setItem(SAVE_KEY, JSON.stringify({ version: 6, state: { ...bidding, calendar: { day: 1, period: 'evening' } } }));
   expect(load(storage)).toMatchObject({ kind: 'recovered', state: migrated });
@@ -964,6 +990,41 @@ it('добавляет дату к сохранённому эпилогу v5 и
   const { familyDate: _missing, phone: _social, ...old } = reachMorning(finale, 6);
   storage.setItem(SAVE_KEY, JSON.stringify({ version: 6, state: old }));
   expect(load(storage)).toMatchObject({ kind: 'loaded', state: { calendar: { day: 6 }, familyDate: { day: 14, outcome: 'pending' } } });
+});
+
+it('поднимает v13 с 80, 90 и 100 очками, домом и совместным переездом', () => {
+  const beforeMove = play(funded(50000, 18), home, { type: 'buyHouse', level: 2 }, auctions, { type: 'spend', offerId: 'car' },
+    openStory, meetNeighbor, { type: 'buyFlowers' }, { type: 'inviteToCinema' }, closePhoto,
+    { type: 'inviteToDinner' }, closePhoto);
+  const storage = memory();
+  for (const score of [80, 90, 100]) {
+    const upgraded = { ...beforeMove, base: { ...beforeMove.base, legacyExcess: 0 }, phone: {
+      ...phoneFor(beforeMove), scores: uniformScores(score), milestone: true,
+      consent: score === 80 ? 'mutual' as const : 'close' as const,
+    } };
+    const moved = score === 100 ? play(upgraded, { type: 'confirmMoveIn' }, leaveStory, home) : play(upgraded, leaveStory);
+    storage.setItem(SAVE_KEY, JSON.stringify({ version: 13, state: moved }));
+    const restored = load(storage);
+    if (restored.kind !== 'loaded') throw Error(restored.kind);
+    expect(restored.state.base.base.game.bank).toBe(moved.base.base.game.bank);
+    expect(getView(restored.state).life.home.level).toBe(2);
+    expect(getView(restored.state).phone.score).toBe(score);
+    if (score === 80) expect(getView(restored.state).phone.relationship.next?.topic).toBe('dating');
+    if (score === 90) expect(getView(restored.state).phone.moveInReady).toBe(true);
+    if (score === 100) {
+      expect(restored.state.base.base.relationshipStep).toBe('movedIn');
+      expect(getView(restored.state).phone.relationship.next).toBeUndefined();
+      expect(send(restored.state, discuss('separation'))).toBe(restored.state);
+      const inconsistent = { ...moved, phone: { ...moved.phone, consent: 'friends' as const } };
+      storage.setItem(SAVE_KEY, JSON.stringify({ version: 14, state: inconsistent }));
+      const repaired = load(storage);
+      if (repaired.kind !== 'loaded') throw Error(repaired.kind);
+      expect(getView(repaired.state).phone).toMatchObject({ score: 100, tier: 'Близкие отношения' });
+      const afterSilence = reload(reachMorning(repaired.state, repaired.state.calendar.day + 12));
+      expect(getView(afterSilence).phone.score).toBe(100);
+      expect(afterSilence.base.base.relationshipStep).toBe('movedIn');
+    }
+  }
 });
 
 it('открывает отдельный экран Жигулей и сохраняет купленный фургон', () => {
@@ -1224,7 +1285,7 @@ it('выставляет заказ мастера за комплект и пл
   expect(send(sold, cmd)).toBe(sold);
 });
 
-it('в библиотеке 148 разных сцен с тремя ответами и репликой собеседника', async () => {
+it('в библиотеке 153 разные сцены с тремя ответами и репликой собеседника', async () => {
   const { sceneById } = await import('./phone');
   const groups = new Map<string,number>();
   for (const s of sceneById.values()) {
@@ -1232,11 +1293,11 @@ it('в библиотеке 148 разных сцен с тремя ответа
     expect(s.perspective.length).toBeGreaterThan(5);
     groups.set(s.group,(groups.get(s.group) ?? 0) + 1);
   }
-  expect(Object.fromEntries(groups)).toEqual({ intro:10,daily:20,date:15,event:20,future:15,conflict:10,antique:15,tools:15,premium:15,dating:7,casual:6 });
-  expect(new Set([...sceneById.values()].map(s => s.line)).size).toBe(148);
+  expect(Object.fromEntries(groups)).toEqual({ intro:10,daily:20,date:15,event:20,future:15,conflict:10,antique:15,tools:15,premium:15,dating:7,casual:6,initiative:5 });
+  expect(new Set([...sceneById.values()].map(s => s.line)).size).toBe(153);
 });
 
-it('поднимает v9 без задних поздравлений и хранит его копию при записи v14', () => {
+it('поднимает v9 без задних поздравлений и хранит его копию при обновлении', () => {
   const current = reload(funded(5000, 18));
   const store = memory();
   const old = JSON.stringify({ version: 9, state: current });
@@ -1247,7 +1308,7 @@ it('поднимает v9 без задних поздравлений и хра
   expect(getView(migrated.state).phone.houseVisit).toBeUndefined();
   expect(save(store, migrated.state).ok).toBe(true);
   expect(store.getItem(SAVE_KEY + '.before-v10')).toBe(old);
-  expect(JSON.parse(store.getItem(SAVE_KEY)!).version).toBe(14);
+  expect(JSON.parse(store.getItem(SAVE_KEY)!).version).toBe(15);
 });
 
 it('возвращает во двор до ставки и после принятой ставки с тем же банком и следующим номером лота', () => {

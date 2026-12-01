@@ -35,7 +35,7 @@ import type { LoadResult, SavedCommandResult, SaveResult, SaveStorage } from './
 import { decodeStage5, isOwned, isStage5State, isTransport } from './stage5-save';
 
 import { auctionCloseAt, validRound } from '../game/open-bidding';
-const version = 14;
+const version = 15;
 const previousPeriods = ['morning', 'afternoon', 'evening', 'night'] as const;
 const minimumPeriod = (period: Period): number => period === 'lateAfternoon' ? 2 : previousPeriods.indexOf(period);
 
@@ -285,7 +285,7 @@ function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is
       call.hidden !== undefined && call.hidden !== true || call.promised !== undefined && (call.promised !== true || call.hidden !== true))) return false;
   if (meeting !== undefined && (!isRecord(meeting) ||
       !exactKeys(meeting, ['id', 'kind', 'day', ...(meeting.kind === 'home' ? ['activity'] : []), ...(Object.hasOwn(meeting, 'moved') ? ['moved'] : [])]) ||
-      !validId(meeting.id) || !validDue(meeting.day, 1) || meeting.kind !== 'walk' && meeting.kind !== 'cinema' && meeting.kind !== 'drive' && !(meeting.kind === 'home' && isMoney(meeting.activity) && homeActivities[meeting.activity]) ||
+      !validId(meeting.id) || !validDue(meeting.day, 2) || meeting.kind !== 'walk' && meeting.kind !== 'cinema' && meeting.kind !== 'drive' && !(meeting.kind === 'home' && isMoney(meeting.activity) && homeActivities[meeting.activity]) ||
       meeting.moved !== undefined && meeting.moved !== true)) return false;
   return order === undefined || (contact === true && isRecord(order) &&
     exactKeys(order, ['id', 'itemId', 'itemName', 'price', 'due']) && validId(order.id) &&
@@ -360,7 +360,12 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
     ...(fleet ? { fleet } : {}), ...(phone ? { phone } : {}),
     ...(bonusAuctionUsed === true ? { bonusAuctionUsed } : {}),
     ...(Array.isArray(parkedLots) ? { parkedLots } : {}), ...(lastAuctionNumber === undefined ? {} : { lastAuctionNumber }) };
-  return legacyPhone && (life || normalized.base.relationshipStep !== 'unmet') ? { ...state, phone: initialPhone(state) } : state;
+  if (legacyPhone && (life || normalized.base.relationshipStep !== 'unmet')) return { ...state, phone: initialPhone(state) };
+  if (normalized.base.relationshipStep === 'movedIn' && state.phone) {
+    const { datingSince: _start, relationshipContactDay: _contact, relationshipDiscussion: _discussion, ...rest } = state.phone;
+    return { ...state, phone: { ...rest, consent: 'close', milestone: true } };
+  }
+  return state;
 }
 
 function upgradeStorage(state: Stage7State | null): Stage7State | null {
@@ -388,7 +393,8 @@ function decodeWithFlea(serialized: string | null): Stage7State | null {
   try {
     const value: unknown = JSON.parse(serialized);
     if (isRecord(value)) {
-      if (value.version === version || value.version === 13 || value.version === 12) return readStage7(value.state, fleaCapacity, false, true);
+      if (value.version === version || value.version === 14 || value.version === 13 || value.version === 12)
+        return readStage7(value.state, fleaCapacity, false, true);
       if (value.version === 11 || value.version === 10 || value.version === 9) {
         return readStage7(value.state, fleaCapacity, false, true, true);
       }

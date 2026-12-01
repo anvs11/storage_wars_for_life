@@ -106,7 +106,7 @@ export function completeDiscussion(history: readonly RelationshipExchange[], ent
   return first.discussion?.topic === 'friendship' ? [first, ...exchanges.slice(2)] : exchanges.slice(1);
 }
 
-export function relationshipView(phone: PhoneState, day: number, known: boolean) {
+export function relationshipView(phone: PhoneState, day: number, known: boolean, livingTogether: boolean) {
   const history = phone.relationshipLog ?? [];
   const latest = history.filter(entry => entry.discussion).at(-1);
   const lastDating = history.filter(entry => entry.discussion?.topic === 'dating' || entry.discussion?.topic === 'separation').at(-1);
@@ -115,22 +115,26 @@ export function relationshipView(phone: PhoneState, day: number, known: boolean)
     : lastDating?.choice === 'relationshipLater' && lastDating.discussion?.topic === 'dating' ? 'postponed' : undefined;
   const cooldown = latest?.choice === 'stayFriends' && latest.discussion?.topic === 'dating' || latest?.choice === 'friendship' ? 3 : 1;
   const daysUntil = latest ? Math.max(0, cooldown - (day - latest.day)) : 0;
+  const refusal = history.filter(entry => entry.discussion?.topic === 'dating' && entry.choice === 'stayFriends' ||
+    entry.discussion?.topic === 'separation' && entry.choice === 'friendship').at(-1);
+  const renewalDay = Math.max(phone.breakupDay ?? 0, refusal?.day ?? 0);
+  const needsSharedEvent = renewalDay > 0 && (phone.meetDay ?? 0) <= renewalDay;
   const score = Math.floor(weightedScore(phone.scores) / 100);
-  const canAccept = phone.milestone && score >= datingThreshold && !phone.conflict;
-  const discussion = phone.relationshipDiscussion;
+  const canAccept = phone.milestone && score >= datingThreshold && !phone.conflict && !needsSharedEvent;
+  const discussion = livingTogether ? undefined : phone.relationshipDiscussion;
   const active = discussion && {
     ...discussion, prompt: promptFor(discussion),
     answers: dialogues[discussion.topic].choices.map(option => ({ ...option, available: option.choice !== 'commit' || canAccept })),
   };
   let topic: Topic | undefined;
-  if (known && !active && !daysUntil && !phone.conflict && !phone.session && phone.houseVisit !== 'talk') {
+  if (!livingTogether && known && !active && !daysUntil && !phone.conflict && !phone.session && phone.houseVisit !== 'talk') {
     if (inRelationship(phone)) topic = 'separation';
     else if (canAccept) topic = 'dating';
     else if (score >= friendshipTopicThreshold && score < datingThreshold &&
              !history.some(entry => entry.discussion?.topic === 'friendship')) topic = 'friendship';
   }
   return { active, next: topic && { topic, label: dialogues[topic].label, ...(topic === 'dating' && revisit ? { revisit } : {}) },
-    daysUntil, canAccept };
+    daysUntil, canAccept, needsSharedEvent };
 }
 
 export function recentSharedMemory(phone: PhoneState): SharedMemory | undefined {

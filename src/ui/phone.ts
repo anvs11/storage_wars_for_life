@@ -385,6 +385,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
           note(`К этому разговору можно вернуться в день ${calendar.day + daysUntil}.`);
         } else if (!active && !phone.conflict && phone.tier === 'Дружба') {
           if (phone.score < datingThreshold) note(`Разговор о чувствах откроется при ${datingThreshold} очках симпатии.`);
+          else if (phone.relationship.needsSharedEvent) note('Сначала проведите новую встречу в другой день, а потом вернитесь к разговору о чувствах.');
           else if (!phone.relationship.canAccept) note('Проведите время вместе, чтобы открыть разговор о чувствах.');
         }
       }
@@ -498,7 +499,9 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
       }
       const meeting = phone.meeting;
       if (meeting) {
-        note(`${meeting.kind === 'home' ? phone.activities[meeting.activity!]!.title : meeting.kind === 'walk' ? 'Прогулка' : meeting.kind === 'drive' ? 'Вечерняя поездка вдвоём' : 'Кино'} · день ${meeting.day}`);
+        const name = phone.meetingName ?? (meeting.kind === 'home' ? phone.activities[meeting.activity!]!.title
+          : meeting.kind === 'walk' ? 'Прогулка' : meeting.kind === 'drive' ? 'Вечерняя поездка вдвоём' : 'Кино');
+        note(`${name} · день ${meeting.day}`);
         if (meeting.kind === 'home') note('Встреча дома · один выезд · ' + rubles(phone.activities[meeting.activity!]!.cost) + '. Для встречи вернись во двор.');
         if (meeting.kind === 'cinema') note(`Билет ${rubles(phone.cinemaPrice)}. Нужен свободный выезд.`);
         if (meeting.kind === 'home') {
@@ -511,7 +514,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
           });
         } else stack.append(send('Пойти на встречу', 'attend', phone.canAttend, meeting.id, true));
         stack.append(
-          send('Перенести на завтра', 'reschedule', !meeting.moved, meeting.id),
+          send('Перенести на завтра', 'reschedule', phone.canReschedule, meeting.id),
           send('Отменить и предупредить', 'cancel', true, meeting.id));
       } else if (phone.canBook) {
         stack.append(send('Договориться о прогулке · бесплатно', 'bookWalk', true, undefined, true),
