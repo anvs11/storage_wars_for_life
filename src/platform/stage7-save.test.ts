@@ -108,7 +108,7 @@ it('сохраняет генератор открытого лота v4 до з
   expect(migrated.base.lotEdition).toBe(5);
   expect(migrated.calendar).toEqual({ day: 1, period: 'morning' });
   const next = play(storage, migrated, { type: 'pass' }, { type: 'nextLot' }, hub, enter);
-  expect(next.base.lotEdition).toBe(19);
+  expect(next.base.lotEdition).toBe(20);
   expect(next.calendar.period).toBe('afternoon');
 });
 

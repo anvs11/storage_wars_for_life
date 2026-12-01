@@ -53,6 +53,19 @@ function itemFor(variant: Variant, id: string, seed: number, storage: Stage6Find
   };
 }
 
+const smallBoxFinds = [
+  { name: 'Рваные джинсы', condition: 'damaged', size: 1, range: [100, 350], clue: 'Колено протёрлось, но карманы и молния целы.' },
+  { name: 'Потёртые кроссовки', condition: 'worn', size: 1, range: [220, 600], clue: 'Носы сбиты, подошва держится крепко.' },
+  { name: 'Надувная уточка', condition: 'worn', size: 1, range: [100, 300], clue: 'Краска на клюве стёрлась, клапан держит воздух.' },
+  { name: 'Набор мыла', condition: 'good', size: 1, range: [150, 500], clue: 'Под бечёвкой три целых бруска в бумаге.' },
+  everyday[0],
+] as const satisfies readonly Variant[];
+
+export function smallBoxFind(id: string, seed: number): Stage6Find {
+  const choice = draw(seed);
+  return itemFor(smallBoxFinds[Math.floor(choice.value * smallBoxFinds.length)]!, id, choice.seed, 'shelf');
+}
+
 export function tablewareFor(tier: AuctionTier, id: string, seed: number): Stage6Find {
   const choice = draw(seed);
   const variants = sets[tier];

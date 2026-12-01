@@ -339,7 +339,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
     const seen = new Set<number>();
     for (const parked of parkedLots) {
       if (!isRecord(parked) || !isRecord(parked.game) || parked.game.phase !== 'reveal' ||
-          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13 || parked.lotEdition === 14 || parked.lotEdition === 15 || parked.lotEdition === 16 || parked.lotEdition === 17 || parked.lotEdition === 18 || parked.lotEdition === 19))) ||
+          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13 || parked.lotEdition === 14 || parked.lotEdition === 15 || parked.lotEdition === 16 || parked.lotEdition === 17 || parked.lotEdition === 18 || parked.lotEdition === 19 || parked.lotEdition === 20))) ||
           !isStage3State(parked.game,
             economyFor({ legacyLot: parked.legacyLot, lotEdition: parked.lotEdition }), true)) return null;
       const { lotNumber, revision } = (parked as unknown as ParkedLot).game;

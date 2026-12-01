@@ -3,7 +3,7 @@ import { draw, seededRandom } from './random';
 import { generateLot, opponentLimits } from './repeat-auctions';
 import type { AuctionTier, Stage3Scene } from './stage3-contract';
 import { rubleAuctionPricing, rubleEconomy } from './stage5-economy';
-import { collectionJewel, galleryFind, everydayFor, jewelryFor, tablewareFor } from './stage6-catalog';
+import { smallBoxFind, collectionJewel, galleryFind, everydayFor, jewelryFor, tablewareFor } from './stage6-catalog';
 
 const visibleStream = 0x2144a1d9;
 const hiddenStream = 0x9e3779b9;
@@ -170,6 +170,21 @@ export const stage19Economy = {
       if (box.id === lot.screenId || box.contents.length) return box;
       const value = 50 + Math.floor(draw(seed ^ 0x3a71985).value * 551);
       return { ...box, contents: [fillerFind(box.id, value)] };
+    });
+    return { ...lot, boxes };
+  },
+};
+
+export const stage20Economy = {
+  ...stage19Economy,
+  lot(tier: AuctionTier, seed: number, number: number): GarageLot<Stage3Scene> {
+    const lot = stage18Economy.lot(tier, seed, number);
+    if (lot.sceneId === 'tutorial') return lot;
+    // Edition 18 appended one extra cardboard box after the original boxes and screen.
+    const boxes = lot.boxes.map((box, index) => {
+      if (box.id === lot.screenId || (index < lot.boxes.length - 1 && box.contents.length)) return box;
+      const item = smallBoxFind(box.id + '-item-1', seed ^ Math.imul(index + 1, 0x85ebca6b));
+      return { ...box, contents: [item] };
     });
     return { ...lot, boxes };
   },

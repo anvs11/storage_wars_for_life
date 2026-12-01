@@ -1,3 +1,7 @@
+import soap from './assets/find-soap.webp';
+import duck from './assets/find-duck.webp';
+import sneakers from './assets/find-sneakers.webp';
+import jeans from './assets/find-jeans.webp';
 import gzhel from './assets/find-gzhel.webp';
 import goldTea from './assets/find-goldTea.webp';
 import blueTea from './assets/find-blueTea.webp';
@@ -84,6 +88,10 @@ const artwork: readonly [RegExp, string][] = [
   [/рубанок/i, plane],
   [/эмалированный чайник/i, enamel],
   [/дорожный набор/i, travel],
+  [/рваные джинсы/i, jeans],
+  [/потёртые кроссовки/i, sneakers],
+  [/надувная уточка/i, duck],
+  [/набор мыла/i, soap],
   [/упаковка носков/i, socks],
   [/дорожный фен/i, dryer],
   [/коллекционное ожерелье/i, necklace],
@@ -123,6 +131,10 @@ const opaqueBounds = new Map<string, readonly [number, number, number, number]>(
   [ring, [0.125, 0.338, 0.863, 0.85]],
   [necklace, [0.15, 0.062, 0.869, 0.959]],
   [dryer, [0.091, 0.131, 0.944, 0.944]],
+  [jeans, [0.034, 0.091, 0.969, 0.925]],
+  [sneakers, [0.047, 0.194, 0.956, 0.931]],
+  [duck, [0.031, 0.159, 0.969, 0.925]],
+  [soap, [0.037, 0.047, 0.959, 0.925]],
   [socks, [0.059, 0.178, 0.934, 0.897]],
   [travel, [0.031, 0.219, 0.941, 0.894]],
   [enamel, [0.05, 0.059, 0.891, 0.912]],

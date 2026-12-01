@@ -1498,7 +1498,7 @@ it('продолжает открытый гараж версии 13 и оста
   if (restored.kind !== 'loaded') throw new Error(restored.kind);
   expect(restored.state.base.base.game).toEqual(old.base.base.game);
   const next = play(restored.state, pass, homeFromLot, auctions, enter);
-  expect(next.base.lotEdition).toBe(19);
+  expect(next.base.lotEdition).toBe(20);
   expect(save(storage, next).ok).toBe(true);
   expect(storage.getItem(SAVE_KEY + '.before-v11')).toBe(raw);
 });

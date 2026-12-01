@@ -48,7 +48,12 @@ function start(root: HTMLElement): void {
   let sdkPaused = false;
   let blurred = false;
   const paused = () => document.hidden || blurred || showingPlatform || sdkPaused;
-  const syncPause = () => audio.setPaused(paused());
+  const syncPause = () => {
+    audio.setPaused(paused());
+    const blocked = showingPlatform || sdkPaused;
+    for (const panel of [root, feedback, ...document.querySelectorAll<HTMLDialogElement>('dialog')])
+      panel.inert = blocked;
+  };
   document.addEventListener('visibilitychange', syncPause);
   window.addEventListener('blur', () => { blurred = true; syncPause(); });
   window.addEventListener('focus', () => { blurred = false; syncPause(); });
@@ -56,11 +61,8 @@ function start(root: HTMLElement): void {
   async function platformWindow<T>(run: () => Promise<T>): Promise<T> {
     showingPlatform = true;
     syncPause();
-    const panels = [root, ...document.querySelectorAll<HTMLElement>('dialog[open]')].filter(el => !el.inert);
-    panels.forEach(el => { el.inert = true; });
     try { return await run(); }
     finally {
-      panels.forEach(el => { el.inert = false; });
       showingPlatform = false;
       syncPause();
     }
@@ -141,10 +143,8 @@ function start(root: HTMLElement): void {
     if (command.type === 'sleep' && !entitlement(result.state.receipts ?? [],'remove_forced_ads', purchaseDay(result.state))) {
       const returnFocus = root.contains(document.activeElement);
       nightAdPending = true;
-      root.inert = true;
       void platformWindow(showFullscreenAd).finally(() => {
         nightAdPending = false;
-        root.inert = false;
         if (returnFocus) root.querySelector<HTMLButtonElement>('[data-screen-focus="wake-up"]')?.focus();
       });
     }

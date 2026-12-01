@@ -3,7 +3,7 @@ import { initialRound, offerAt } from './open-bidding';
 import { draw } from './random';
 import { findSize } from './stage5-engine';
 import { instantSalePrice } from './instant-sale';
-import { advanceGaragePrice, stage6AuctionPricing, stage15Economy, stage19Economy } from './stage6-auctions';
+import { advanceGaragePrice, stage6AuctionPricing, stage15Economy, stage19Economy, stage20Economy } from './stage6-auctions';
 
 for (const tier of ['ordinary', 'selected', 'antique'] as const) {
   it(`measures signed returns for repeat ${tier} auctions`, () => {
@@ -11,8 +11,8 @@ for (const tier of ['ordinary', 'selected', 'antique'] as const) {
     const count = 1200;
     for (let i = 1; i <= count; i++) {
       const seed = draw(Math.imul(i, 2654435761)).word;
-      const lot = stage19Economy.lot(tier, seed, 2);
-      expect(lot.openingBid).toBe(stage19Economy.openingBid(tier, seed, 2));
+      const lot = stage20Economy.lot(tier, seed, 2);
+      expect(lot.openingBid).toBe(stage20Economy.openingBid(tier, seed, 2));
       expect(lot.boxes.filter(box => box.id !== lot.screenId).every(box => box.contents.length)).toBe(true);
       if (tier !== 'ordinary') {
         expect(lot.openingBid).toBe(tier === 'selected' ? 8000 : 30000);
@@ -62,7 +62,7 @@ for (const [tier, percent] of [['ordinary',3], ['selected',5], ['antique',7]] as
     const values:number[] = [];
     const jewelry = new Map<string,number>();
     for (let i = 1; i <= 100000; i++) {
-      const lot = stage19Economy.lot(tier, Math.imul(i, 2654435761) >>> 0, 4);
+      const lot = stage20Economy.lot(tier, Math.imul(i, 2654435761) >>> 0, 4);
       const contents = [...lot.visibleFinds, ...lot.boxes.flatMap(box=>box.contents)];
       values.push(contents.reduce((sum,item)=>sum + item.salePrice,0));
       const jewels = contents.filter(item => 'storage' in item && item.storage === 'jewelryBox');
@@ -78,3 +78,23 @@ for (const [tier, percent] of [['ordinary',3], ['selected',5], ['antique',7]] as
     expect(Math.abs(rare / 1000 - percent)).toBeLessThan(0.3);
   }, 30000);
 }
+
+it('varies only the added box across repeat garages and keeps the tutorial intact', () => {
+  const names = new Set<string>();
+  for (let seed = 0; seed < 100; seed++) {
+    const old = stage19Economy.lot('ordinary', seed, 3);
+    const lot = stage20Economy.lot('ordinary', seed, 3);
+    expect(lot.opponents).toEqual(old.opponents);
+    expect(lot.visibleFinds).toEqual(old.visibleFinds);
+    const box = lot.boxes.at(-1)!;
+    const find = box.contents[0]!;
+    expect(box.contents).toHaveLength(1);
+    expect(find.salePrice).toBeGreaterThanOrEqual(100);
+    expect(find.salePrice).toBeLessThanOrEqual(600);
+    expect(old.boxes.at(-1)!.contents[0]!.name).toBe('Упаковка носков');
+    expect(stage20Economy.lot('ordinary', seed, 3)).toEqual(lot);
+    names.add(find.name);
+  }
+  expect(names.size).toBe(5);
+  expect(stage20Economy.lot('ordinary', 1, 1)).toEqual(stage19Economy.lot('ordinary', 1, 1));
+});
