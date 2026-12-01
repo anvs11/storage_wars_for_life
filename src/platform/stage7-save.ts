@@ -12,7 +12,7 @@ import { scheduleFamilyDate } from '../game/stage7-family';
 import type { FamilyDate } from '../game/stage7-family';
 import { baggageItems, boxVolume, fleaCapacity, fleaMorning, initialFlea } from '../game/stage7-flea';
 import type { FleaReceipt, FleaSale } from '../game/stage7-flea';
-import { economyFor, jewelryLimit, openCargoItems, projectedExcess, storageUsage, transportFor } from '../game/stage5-engine';
+import { economyFor, isLotEdition, jewelryLimit, openCargoItems, projectedExcess, storageUsage, transportFor } from '../game/stage5-engine';
 import { hasBonusAuction, trailerIds, transportModels } from '../game/transport';
 import type { TransportState } from '../game/transport';
 import type { Fleet } from '../game/showroom';
@@ -339,7 +339,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
     const seen = new Set<number>();
     for (const parked of parkedLots) {
       if (!isRecord(parked) || !isRecord(parked.game) || parked.game.phase !== 'reveal' ||
-          typeof parked.legacyLot !== 'boolean' || (parked.lotEdition !== 5 && parked.lotEdition !== 6 && parked.lotEdition !== 7 && !(modern && (parked.lotEdition === 12 || parked.lotEdition === 13 || parked.lotEdition === 14 || parked.lotEdition === 15 || parked.lotEdition === 16 || parked.lotEdition === 17 || parked.lotEdition === 18 || parked.lotEdition === 19 || parked.lotEdition === 20))) ||
+          typeof parked.legacyLot !== 'boolean' || !isLotEdition(parked.lotEdition, modern) ||
           !isStage3State(parked.game,
             economyFor({ legacyLot: parked.legacyLot, lotEdition: parked.lotEdition }), true)) return null;
       const { lotNumber, revision } = (parked as unknown as ParkedLot).game;

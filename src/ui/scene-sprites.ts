@@ -1,3 +1,21 @@
+import { garageFinds, type GarageFindKey } from '../game/garage-finds';
+import carvedBox from './assets/find-carved-box.webp';
+import brassInkwell from './assets/find-brass-inkwell.webp';
+import writingSet from './assets/find-writing-set.webp';
+import ceramicFigurine from './assets/find-ceramic-figurine.webp';
+import leatherGloves from './assets/find-leather-gloves.webp';
+import vanityCase from './assets/find-vanity-case.webp';
+import glassware from './assets/find-glassware.webp';
+import leatherBelt from './assets/find-leather-belt.webp';
+import domino from './assets/find-domino.webp';
+import lunchbox from './assets/find-lunchbox.webp';
+import cups from './assets/find-cups.webp';
+import towel from './assets/find-towel.webp';
+import cap from './assets/find-cap.webp';
+import gloves from './assets/find-gloves.webp';
+import pencils from './assets/find-pencils.webp';
+import umbrella from './assets/find-umbrella.webp';
+import ducks from './assets/find-ducks.webp';
 import soap from './assets/find-soap.webp';
 import duck from './assets/find-duck.webp';
 import sneakers from './assets/find-sneakers.webp';
@@ -62,6 +80,31 @@ import tableware from './assets/scene-tableware.png';
 import clock from './assets/scene-clock.png';
 import candlestick from './assets/scene-candlestick.png';
 
+const catalogArt: Record<GarageFindKey, string> = {
+  'ducks': ducks,
+  'umbrella': umbrella,
+  'pencils': pencils,
+  'gloves': gloves,
+  'cap': cap,
+  'towel': towel,
+  'cups': cups,
+  'lunchbox': lunchbox,
+  'domino': domino,
+  'leather-belt': leatherBelt,
+  'glassware': glassware,
+  'vanity-case': vanityCase,
+  'leather-gloves': leatherGloves,
+  'ceramic-figurine': ceramicFigurine,
+  'writing-set': writingSet,
+  'brass-inkwell': brassInkwell,
+  'carved-box': carvedBox,
+  'jeans': jeans,
+  'sneakers': sneakers,
+  'soap': soap,
+  'socks': socks,
+};
+const artByName = new Map<string, string>(garageFinds.map(find => [find.name, catalogArt[find.key]]));
+
 const artwork: readonly [RegExp, string][] = [
   [/гжельской росписью/i, gzhel],
   [/золочёного сервиза|комплектный фарфоровый/i, goldTea],
@@ -119,12 +162,29 @@ function sprite(src: string): HTMLImageElement {
 }
 
 export function sceneSprite(name: string): HTMLImageElement | null {
-  const src = artwork.find(([pattern]) => pattern.test(name))?.[1];
+  const src = artByName.get(name) ?? artwork.find(([pattern]) => pattern.test(name))?.[1];
   return src ? sprite(src) : null;
 }
 
 // Normalized opaque bounds measured from the square PNGs at alpha >= 36.
 const opaqueBounds = new Map<string, readonly [number, number, number, number]>([
+  [ducks, [0.031, 0.403, 0.969, 0.934]],
+  [umbrella, [0.031, 0.375, 0.969, 0.931]],
+  [pencils, [0.138, 0.037, 0.863, 0.938]],
+  [gloves, [0.034, 0.253, 0.969, 0.938]],
+  [cap, [0.034, 0.2, 0.969, 0.934]],
+  [towel, [0.031, 0.328, 0.969, 0.944]],
+  [cups, [0.231, 0.037, 0.769, 0.938]],
+  [lunchbox, [0.031, 0.328, 0.969, 0.938]],
+  [domino, [0.031, 0.084, 0.969, 0.938]],
+  [leatherBelt, [0.031, 0.3, 0.969, 0.934]],
+  [glassware, [0.031, 0.322, 0.969, 0.931]],
+  [vanityCase, [0.031, 0.306, 0.969, 0.938]],
+  [leatherGloves, [0.031, 0.266, 0.969, 0.938]],
+  [ceramicFigurine, [0.172, 0.037, 0.828, 0.941]],
+  [writingSet, [0.031, 0.269, 0.969, 0.941]],
+  [brassInkwell, [0.159, 0.037, 0.838, 0.931]],
+  [carvedBox, [0.031, 0.303, 0.969, 0.934]],
   [cord, [0.05, 0.328, 0.959, 0.906]],
   [scales, [0.169, 0.106, 0.85, 0.956]],
   [earrings, [0.191, 0.184, 0.791, 0.884]],
@@ -190,7 +250,7 @@ const opaqueBounds = new Map<string, readonly [number, number, number, number]>(
 ]);
 
 export function garageSprite(name: string) {
-  const src = artwork.find(([pattern]) => pattern.test(name))?.[1];
+  const src = artByName.get(name) ?? artwork.find(([pattern]) => pattern.test(name))?.[1];
   const bounds = src === undefined ? undefined : opaqueBounds.get(src);
   return src && bounds ? { picture: sprite(src), bounds, aspect: src === bicycle ? 500 / 260 : 1 } : null;
 }
@@ -224,5 +284,5 @@ export function placeProp(node: HTMLElement, name: string, index: number, contai
   if (/часы|фотоаппарат|чайник|подсвечник/i.test(name)) node.classList.add('scene-prop--compact');
   if (/за ширмой/i.test(name)) node.classList.add('scene-prop--screen');
   if (/уровень|разводной ключ/i.test(name)) node.classList.add('scene-prop--slim');
-  if (/защитное стекло|серьги|кольцо|носков|бинокль|карманные часы/i.test(name)) node.classList.add('scene-prop--small');
+  if (artByName.has(name) || /защитное стекло|серьги|кольцо|носков|бинокль|карманные часы/i.test(name)) node.classList.add('scene-prop--small');
 }

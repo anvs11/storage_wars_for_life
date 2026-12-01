@@ -1,3 +1,4 @@
+import { stage21Economy } from './garage-variety';
 import type { LotFind } from './catalog';
 import type { RevealedFind, SoldReceipt } from './contract';
 import { draw } from './random';
@@ -33,7 +34,7 @@ export interface Stage5State {
   readonly opening: typeof prologueFrames[number] | null;
   readonly room: Room | null;
   readonly legacyLot: boolean;
-  readonly lotEdition: 5 | 6 | 7 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20;
+  readonly lotEdition: keyof typeof lotEconomies;
   readonly legacyExcess?: number;
   readonly capacityUpgrades: readonly ('garage' | 'car' | 'shelves')[];
   readonly transport?: TransportState;
@@ -146,11 +147,21 @@ export function transportFor(state: TransportProfile): TransportState {
 export function vehicleFor(state: TransportProfile) {
   return describeVehicle(transportFor(state));
 }
+const lotEconomies = {
+  5: rubleEconomy, 6: stage6Economy, 7: firstAuctionEconomy, 12: stage12Economy,
+  13: stage13Economy, 14: stage14Economy, 15: stage15Economy, 16: stage16Economy,
+  17: stage17Economy, 18: stage18Economy, 19: stage19Economy, 20: stage20Economy, 21: stage21Economy,
+};
+export const latestLotEdition = 21;
+
+export function isLotEdition(edition: unknown, modern: boolean): edition is Stage5State['lotEdition'] {
+  return typeof edition === 'number' && Object.hasOwn(lotEconomies, edition) && (modern || edition <= 7);
+}
+
 export const economyFor = (state: Pick<Stage5State, 'legacyLot' | 'lotEdition'>) =>
-  state.legacyLot ? migratedEconomy : state.lotEdition === 5 ? rubleEconomy
-    : state.lotEdition === 20 ? stage20Economy : state.lotEdition === 19 ? stage19Economy : state.lotEdition === 18 ? stage18Economy : state.lotEdition === 17 ? stage17Economy : state.lotEdition === 16 ? stage16Economy : state.lotEdition === 15 ? stage15Economy : state.lotEdition === 14 ? stage14Economy : state.lotEdition === 13 ? stage13Economy : state.lotEdition === 12 ? stage12Economy : state.lotEdition === 7 ? firstAuctionEconomy : stage6Economy;
+  state.legacyLot ? migratedEconomy : lotEconomies[state.lotEdition];
 export const nextAuctionEconomy = (state: Stage5State) =>
-  state.legacyExcess !== undefined ? stage20Economy : economyFor(state);
+  state.legacyExcess !== undefined ? lotEconomies[latestLotEdition] : economyFor(state);
 const occupied = (items: readonly GarageItemView[]): number => items.reduce((sum, item) => sum + item.size, 0);
 
 export function updateStage5(state: Stage5State, patch: Partial<Omit<Stage5State, 'base'>>, bank = state.base.game.bank, status = state.base.game.status): Stage5State {
@@ -591,7 +602,7 @@ export function applyCommand(state: Stage5State, command: Stage5Command): Stage5
       return state;
   }
   const edition = command.type === 'enterAuction'
-    ? state.legacyExcess !== undefined ? 20 : game.phase === 'hub' && game.lotNumber === 0 && (game.bank < 3000 || state.transport?.model === 'scooter') && command.tier === 'ordinary' ? 7 : 6
+    ? state.legacyExcess !== undefined ? latestLotEdition : game.phase === 'hub' && game.lotNumber === 0 && (game.bank < 3000 || state.transport?.model === 'scooter') && command.tier === 'ordinary' ? 7 : 6
     : state.lotEdition;
   const base = applyBase(state.base, command, command.type === 'enterAuction'
     ? economyFor({ legacyLot: false, lotEdition: edition }) : economyFor(state));
