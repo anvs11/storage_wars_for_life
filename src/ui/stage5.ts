@@ -217,6 +217,7 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
         const position = origin ? (Number(origin[1]) - 1) * 2 + Number(origin[2]) - 1
           : fromBox ? 0 : visibleSlot ? Number(visibleSlot[1]) - 1 : index;
         placeProp(pick, item.name, position, fromBox, fromBox);
+        if (item.smallCartonFind) pick.classList.add('scene-prop--small-carton-find');
         if (item.id.endsWith('-decor-screen-item')) pick.classList.add('cargo-screen-find');
       }
       (inScene ? finds : otherFinds).append(pick);

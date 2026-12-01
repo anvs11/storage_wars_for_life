@@ -1,4 +1,4 @@
-import { stage21Economy } from './garage-variety';
+import { smallCartonName, stage21Economy } from './garage-variety';
 import type { LotFind } from './catalog';
 import type { RevealedFind, SoldReceipt } from './contract';
 import { draw } from './random';
@@ -648,6 +648,8 @@ export function getView(state: Stage5State): Stage5View {
   if (game.phase === 'baggageInventory' && !state.baggageArrived) return { phase: 'baggageArrival', bank, revision };
   if (game.phase === 'reveal' || game.phase === 'baggageInventory') {
     const cargo = cargoFor(state, game);
+    const lastBox = game.phase === 'reveal' ? game.lot.boxes.at(-1) : undefined;
+    const smallCartonItem = lastBox?.name === smallCartonName ? lastBox.contents[0]?.id : undefined;
     return {
       phase: 'cargo', bank, revision, ...(game.phase === 'reveal' && game.lot.layoutSeed !== undefined ? { layoutSeed: game.lot.layoutSeed } : {}), ...(game.phase === 'reveal' && game.lot.screenId && !game.openedBoxIds.includes(game.lot.screenId) ? { screenId: game.lot.screenId } : {}), sceneId: game.phase === 'reveal' ? game.lot.sceneId : 'household', lotNumber: game.lotNumber,
       ...(game.phase === 'baggageInventory' ? {
@@ -662,6 +664,7 @@ export function getView(state: Stage5State): Stage5View {
       items: cargo.items.map((item) => ({
         ...itemView(item, bank, state.workshop), selected: state.cargo.includes(item.id), blocked: cargo.blocked(item),
         ...(game.phase === 'reveal' ? { instantPrice: instantSalePrice(item.estimate.max, game.lotNumber, item.id) } : {}),
+        ...(item.id === smallCartonItem ? { smallCartonFind: true } as const : {}),
         ...(isTutorialDelivery(state, game, item) ? { tutorialDelivery: true } as const : {}),
       })),
     };

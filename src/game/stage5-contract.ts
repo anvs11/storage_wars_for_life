@@ -131,7 +131,7 @@ export type Stage5View = Exclude<Stage4View, { phase: 'prologue' | 'reveal' | 'r
     readonly garage: Capacity;
     readonly jewelry?: Capacity;
     readonly boxes: readonly { readonly id: string; readonly name: string }[];
-    readonly items: readonly (GarageItemView & { readonly selected: boolean; readonly blocked: string | null; readonly tutorialDelivery?: true; readonly instantPrice?: number })[];
+    readonly items: readonly (GarageItemView & { readonly selected: boolean; readonly blocked: string | null; readonly tutorialDelivery?: true; readonly smallCartonFind?: true; readonly instantPrice?: number })[];
   })
   | (Shared & {
     readonly phase: 'job';

@@ -575,3 +575,11 @@
   .inspection-overlay--open::before, .garage-padlock { display:none; }
   .inspection-notice { opacity:0; }
 }
+
+/* Keep opened small finds in front of the larger floor props. */
+.cargo-scene .cargo-target.scene-prop--small-carton-find {
+  --x: 4%;
+  --y: 2%;
+  --w: 14%;
+  z-index: 6;
+}
