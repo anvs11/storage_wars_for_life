@@ -85,9 +85,18 @@ export function showInspection(root: HTMLElement, scene: HTMLElement, lot: numbe
       window.setTimeout(() => { if (overlay.isConnected && !overlay.inert) play('lock-cut'); }, 370);
       window.setTimeout(() => { if (overlay.isConnected && !overlay.inert) play('door-open'); }, 450);
     }
+    let lastTick = Date.now();
     function tick() {
       if (!overlay.isConnected || overlay.inert) return;
-      const left = state.deadline! - Date.now();
+      const now = Date.now();
+      if (document.hidden || root.inert || document.querySelector('.game-menu[open], dialog[open]')) {
+        state.deadline! += now - lastTick;
+        lastTick = now;
+        window.setTimeout(tick, 150);
+        return;
+      }
+      lastTick = now;
+      const left = state.deadline! - now;
       if (objects) objects.inert = left > 5000 || left <= 0;
       clock.textContent = String(Math.min(5, Math.ceil(left / 1000)));
       if (left <= 0) startBidding();

@@ -1,0 +1,1990 @@
+{
+  "intro-01": {
+    "line": "What was the first thing you noticed in our backyard?",
+    "perspective": "The first thing I noticed was the wicket creaking.",
+    "answers": [
+      "The window where the lights are on in the evening.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "You saw my light, I read by the window at night.",
+      "The first thing I noticed was the wicket creaking.",
+      "All right, we'll get to know each other."
+    ]
+  },
+  "intro-02": {
+    "line": "What's the best way to talk to you?",
+    "perspective": "It's easier on you, too.",
+    "answers": [
+      "Let's go straight to you.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "Then we agreed, and you came to me, too.",
+      "It's easier on you, too.",
+      "All right, we'll get to know each other."
+    ]
+  },
+  "intro-03": {
+    "line": "Do you get used to new places quickly?",
+    "perspective": "I usually look for bread nearby.",
+    "answers": [
+      "I feel better when I know at least one neighbor.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "Now you know one, knock if you need help.",
+      "I usually look for bread nearby.",
+      "All right, we'll get to know each other."
+    ]
+  },
+  "intro-04": {
+    "line": "What does your corner mean to you?",
+    "perspective": "For me, the house starts with curtains.",
+    "answers": [
+      "A place where you can safely close the door.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "I know, it's nice to decide who to invite to visit.",
+      "For me, the house starts with curtains.",
+      "All right, we'll get to know each other."
+    ]
+  },
+  "intro-05": {
+    "line": "Have you always loved old things?",
+    "perspective": "I like the old masters' inscriptions on the back.",
+    "answers": [
+      "I'm hooked on things with repair marks.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "I'm looking for stitches and patches, too.",
+      "I like the old masters' inscriptions on the back.",
+      "All right, we'll get to know each other."
+    ]
+  },
+  "intro-06": {
+    "line": "What brings you to the auction?",
+    "perspective": "I'm curious about what stories people leave in boxes.",
+    "answers": [
+      "I want to try to live my own business.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "Tell me about your first purchase?",
+      "I'm curious about what stories people leave in boxes.",
+      "All right, we'll get to know each other."
+    ]
+  },
+  "intro-07": {
+    "line": "Do you like big companies?",
+    "perspective": "I love the guests, but then I need a quiet evening.",
+    "answers": [
+      "It's easier for me to talk together.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "It's easier for me to hear the other person, too.",
+      "I love the guests, but then I need a quiet evening.",
+      "All right, we'll get to know each other."
+    ]
+  },
+  "intro-08": {
+    "line": "How do you like our street in the morning?",
+    "perspective": "I'm waking up to the postman's bicycle.",
+    "answers": [
+      "I like hearing birds.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "There's a real bird choir here before the bus arrives.",
+      "I'm waking up to the postman's bicycle.",
+      "All right, we'll get to know each other."
+    ]
+  },
+  "intro-09": {
+    "line": "What can I buy you when I meet you?",
+    "perspective": "I like thyme tea.",
+    "answers": [
+      "A regular tea would be just fine.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "I'll put the kettle on the table.",
+      "I like thyme tea.",
+      "All right, we'll get to know each other."
+    ]
+  },
+  "intro-10": {
+    "line": "How do I know if I'm calling on time?",
+    "perspective": "I usually write a short message first.",
+    "answers": [
+      "I'll be honest if I'm busy.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "I'll tell you if you catch me at work.",
+      "I usually write a short message first.",
+      "All right, we'll get to know each other."
+    ]
+  },
+  "daily-01": {
+    "line": "What are you listening to today?",
+    "perspective": "I'm stuck on an old song.",
+    "answers": [
+      "Radio in the workshop.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "If you catch a good station, write me down the frequency.",
+      "I'm stuck on an old song.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-02": {
+    "line": "Where do the second gloves go?",
+    "perspective": "Mine was in a bag of potatoes.",
+    "answers": [
+      "I'll check the pockets of the work jacket.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "If you find two left, I have two right.",
+      "Mine was in a bag of potatoes.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-03": {
+    "line": "What would you cook for dinner?",
+    "perspective": "I'd make an omelet with greens.",
+    "answers": [
+      "Potatoes with dill.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "I'd add a piece of butter.",
+      "I'd make an omelet with greens.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-04": {
+    "line": "Can you relax without a phone?",
+    "perspective": "I turn off the sound when I paint.",
+    "answers": [
+      "Sometimes I leave him at home.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "I have enough time for the first time to photograph something.",
+      "I turn off the sound when I paint.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-05": {
+    "line": "What do you like about rainy weather?",
+    "perspective": "I like to watch the drops run down the glass.",
+    "answers": [
+      "The smell of wet boards.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "I always open the window right after it rains.",
+      "I like to watch the drops run down the glass.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-06": {
+    "line": "How do you choose a book?",
+    "perspective": "I open the book somewhere in the middle.",
+    "answers": [
+      "I'm reading page one.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "Let's pick each other's books from the first page sometime.",
+      "I open the book somewhere in the middle.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-07": {
+    "line": "Do you have a favorite mug?",
+    "perspective": "Mine's blue, with a chip near the handle.",
+    "answers": [
+      "The one with the pen a little crooked.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "You will immediately recognize the crooked pen even when you ask.",
+      "Mine's blue, with a chip near the handle.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-08": {
+    "line": "Why is the old clock ticking so loudly?",
+    "perspective": "Ticking, on the contrary, makes me lull.",
+    "answers": [
+      "You can hear more and more in the silence of the workshop.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "Right. You can barely hear them in the daytime.",
+      "Ticking, on the contrary, makes me lull.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-09": {
+    "line": "What helps you wake up?",
+    "perspective": "I put the kettle first and then I look at the watch.",
+    "answers": [
+      "Opening the window to the yard.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "Just hold the curtain, I got a cornice yesterday.",
+      "I put the kettle first and then I look at the watch.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-10": {
+    "line": "Do you like taking pictures?",
+    "perspective": "I take off doors with unusual handles.",
+    "answers": [
+      "Especially funny signs on the road.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "Send the funniest one when you get it.",
+      "I take off doors with unusual handles.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-11": {
+    "line": "What smell resembles childhood?",
+    "perspective": "To me, it smells like hot waffles.",
+    "answers": [
+      "Apples in a wooden box.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "We had them under the stairs until January.",
+      "To me, it smells like hot waffles.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-12": {
+    "line": "What to do with a single button?",
+    "perspective": "I sew different buttons on the old bag.",
+    "answers": [
+      "I have a tin can for them.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "I think all the grandmas had a jar like that.",
+      "I sew different buttons on the old bag.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-13": {
+    "line": "What sound do you like?",
+    "perspective": "I love the needle rustling between songs.",
+    "answers": [
+      "When the engine starts the first time.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "I can even hear that sound from the kitchen.",
+      "I love the needle rustling between songs.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-14": {
+    "line": "Where does the free hour go?",
+    "perspective": "My free time usually eats a book.",
+    "answers": [
+      "Sometimes I just walk without a route.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "If you wander to the bridge, see if the water has risen.",
+      "My free time usually eats a book.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-15": {
+    "line": "How do you remember names?",
+    "perspective": "I repeat the name in my mind as we speak.",
+    "answers": [
+      "I'm tying the name to the first meeting.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "So you'll remember me in our backyard?",
+      "I repeat the name in my mind as we speak.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-16": {
+    "line": "Do you like rearranging furniture?",
+    "perspective": "I'm moving the chair after the sun.",
+    "answers": [
+      "I draw a plan on paper first.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "I once rearranged the closet right in front of the outlet.",
+      "I'm moving the chair after the sun.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-17": {
+    "line": "What are you taking with you on the road?",
+    "perspective": "I always take a paper card, even near the house.",
+    "answers": [
+      "Thermos and something to read.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "It's a good set, especially if the bus is late.",
+      "I always take a paper card, even near the house.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-18": {
+    "line": "How do you wait for the heat?",
+    "perspective": "Hanging a wet sheet by the window.",
+    "answers": [
+      "I work early in the morning.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "By noon, you can go into the shadows.",
+      "Hanging a wet sheet by the window.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-19": {
+    "line": "What's interesting to watch?",
+    "perspective": "I can watch the carpenter work for a long time.",
+    "answers": [
+      "For the people at the Sunday market.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "They even trade differently there.",
+      "I can watch the carpenter work for a long time.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "daily-20": {
+    "line": "What do you dream about on a quiet evening?",
+    "perspective": "I want to disassemble a box of family photos.",
+    "answers": [
+      "Learn to play one song as a whole.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "When you decide to play, call me.",
+      "I want to disassemble a box of family photos.",
+      "Then we'll leave it until the next free evening."
+    ]
+  },
+  "date-01": {
+    "line": "Shall we walk along the river?",
+    "perspective": "I'd walk to the water and back in a quiet street.",
+    "answers": [
+      "I want to walk to the old bridge.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "The bridge has a beautiful view, and we'll stop there.",
+      "I'd walk to the water and back in a quiet street.",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "date-02": {
+    "line": "How about a movie?",
+    "perspective": "I want a comedy and then I want to talk about my favorite moment.",
+    "answers": [
+      "We'll pick a movie together.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "Then we'll see the poster before the session.",
+      "I want a comedy and then I want to talk about my favorite moment.",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "date-03": {
+    "line": "Shall we go to the cafe?",
+    "perspective": "I like the smell of baking there.",
+    "answers": [
+      "I need a table by the window.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "The window is more comfortable. Let's remember this cafe for the future.",
+      "I like the smell of baking there.",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "date-04": {
+    "line": "Shall we see the dawn?",
+    "perspective": "For me, dawn begins with coffee in a thermos.",
+    "answers": [
+      "I like empty morning streets.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "I like the idea of going out while the street is still asleep.",
+      "For me, dawn begins with coffee in a thermos.",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "date-05": {
+    "line": "Shall we look at the stars?",
+    "perspective": "I can only find two constellations.",
+    "answers": [
+      "I'll take a warm blanket.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "The plaid will come in handy, it's getting cold out of town fast.",
+      "I can only find two constellations.",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "date-06": {
+    "line": "Shall we go pick the music?",
+    "perspective": "I'll start with the song I'm cooking for at home.",
+    "answers": [
+      "I want to hear your favorite record.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "I already know which side to put it on.",
+      "I'll start with the song I'm cooking for at home.",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "date-07": {
+    "line": "Can you show me your favorite place in the yard?",
+    "perspective": "I wonder where the garden is best seen from.",
+    "answers": [
+      "Let's start at the porch.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "From the porch you can see our old garden.",
+      "I wonder where the garden is best seen from.",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "date-08": {
+    "line": "Shall we go to the market?",
+    "perspective": "Looking for postcards with our city.",
+    "answers": [
+      "Let's look for old postcards.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "If you get a postcard from our street, show me.",
+      "Looking for postcards with our city.",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "date-09": {
+    "line": "Shall we take tea for a walk?",
+    "perspective": "I'd add a couple of mint leaves.",
+    "answers": [
+      "I'm for lemon tea.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "I'd like a small thermos.",
+      "I'd add a couple of mint leaves.",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "date-10": {
+    "line": "Shall we draw our yard?",
+    "perspective": "Do we draw the same door from different sides?",
+    "answers": [
+      "We'll paint for each other.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "It will be interesting to compare the two from one window.",
+      "Do we draw the same door from different sides?",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "date-11": {
+    "line": "Shall we go listen to street musicians?",
+    "perspective": "Sometimes one random song is better than a concert.",
+    "answers": [
+      "We'll stop where we like the melody.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "I always stop when I hear a violin.",
+      "Sometimes one random song is better than a concert.",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "date-12": {
+    "line": "Can we watch the sunset?",
+    "perspective": "I love the last few minutes when the sky is still pink.",
+    "answers": [
+      "I know a good view by the road.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "Then you'll be a guide.",
+      "I love the last few minutes when the sky is still pink.",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "date-13": {
+    "line": "Shall we have a board game night?",
+    "perspective": "I'm ready to lose the first game while I remember the rules.",
+    "answers": [
+      "Let's start with the dominoes.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "I've got a domino.",
+      "I'm ready to lose the first game while I remember the rules.",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "date-14": {
+    "line": "Let's take a picture of the old street?",
+    "perspective": "I'm more interested in signage than front views.",
+    "answers": [
+      "Let's compare our favorite shots.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "We're going to shoot from different sides.",
+      "I'm more interested in signage than front views.",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "date-15": {
+    "line": "Shall we find a short path to the house?",
+    "perspective": "I'd turn where you can hear the river.",
+    "answers": [
+      "I like to come back the other way.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "I'm also curious where the trail goes.",
+      "I'd turn where you can hear the river.",
+      "All right, we're not planning anything yet."
+    ]
+  },
+  "event-01": {
+    "line": "What did that experience give you?",
+    "perspective": "After a change, I usually write down one thing I understand.",
+    "answers": [
+      "Now I'm more relaxed in my decisions.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "You can tell me how it went.",
+      "After a change, I usually write down one thing I understand.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-02": {
+    "line": "Who was the first person you wanted to tell?",
+    "perspective": "I first call someone who remembers how it all started.",
+    "answers": [
+      "I'm glad I can tell you.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "I'm glad you called me.",
+      "I first call someone who remembers how it all started.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-03": {
+    "line": "How long have you been thinking about this?",
+    "perspective": "Sometimes it's good to spend the night with a decision.",
+    "answers": [
+      "This time, I wrote it down in advance.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "Will you show me your notes sometime?",
+      "Sometimes it's good to spend the night with a decision.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-04": {
+    "line": "What feeling is left?",
+    "perspective": "I get a strange silence after the excitement.",
+    "answers": [
+      "I want to take a breather.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "Then we'll sit in silence for a few minutes.",
+      "I get a strange silence after the excitement.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-05": {
+    "line": "What was the hardest part?",
+    "perspective": "The hardest thing for me is to stop checking everything.",
+    "answers": [
+      "It's time to decide what's enough.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "Stopping is harder than taking another step.",
+      "The hardest thing for me is to stop checking everything.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-06": {
+    "line": "How would you describe this day?",
+    "perspective": "I'd mark it on the calendar with a little dot.",
+    "answers": [
+      "Like a day worth remembering.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "Then I'll remember.",
+      "I'd mark it on the calendar with a little dot.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-07": {
+    "line": "What wasn't you ready for?",
+    "perspective": "I'm often caught off guard by the good news.",
+    "answers": [
+      "It was about how quickly I had to decide.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "Next time, at least you'll know what to expect.",
+      "I'm often caught off guard by the good news.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-08": {
+    "line": "What do you want to try now?",
+    "perspective": "I'd give myself time to get used to it.",
+    "answers": [
+      "I want to take the next step carefully.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "Carefulness suits you.",
+      "I'd give myself time to get used to it.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-09": {
+    "line": "Did it turn out the way you imagined?",
+    "perspective": "My plans usually change in the middle of the road.",
+    "answers": [
+      "The details were different.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "Which detail surprised me the most?",
+      "My plans usually change in the middle of the road.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-10": {
+    "line": "What surprised you today?",
+    "perspective": "I am surprised when I have the courage to stop.",
+    "answers": [
+      "My own exposure.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "That's a good reason to be proud of yourself.",
+      "I am surprised when I have the courage to stop.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-11": {
+    "line": "What little thing do you remember?",
+    "perspective": "I remember sounds and smells more than numbers.",
+    "answers": [
+      "How quiet it was when it was over.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "I've visualized that silence.",
+      "I remember sounds and smells more than numbers.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-12": {
+    "line": "Whose support helped?",
+    "perspective": "It helps me to just sit next to you.",
+    "answers": [
+      "Our conversations are really helpful.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "It's important for me to hear that.",
+      "It helps me to just sit next to you.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-13": {
+    "line": "What would you advise a newbie?",
+    "perspective": "I'd have left the money for my way home.",
+    "answers": [
+      "Don't waste everything.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "I think I'll write down that advice.",
+      "I'd have left the money for my way home.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-14": {
+    "line": "Do you want to celebrate this day?",
+    "perspective": "I'm for tea with something hot out of the oven.",
+    "answers": [
+      "Let's just sit together.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "I just want to be there for you, too.",
+      "I'm for tea with something hot out of the oven.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-15": {
+    "line": "Now you have another plan?",
+    "perspective": "I change my plans with a pencil so I don't have to be afraid of corrections.",
+    "answers": [
+      "First, I'll see how much money is left.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "The plans will wait until tomorrow.",
+      "I change my plans with a pencil so I don't have to be afraid of corrections.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-16": {
+    "line": "Do you have anything to keep in mind?",
+    "perspective": "I have a little notebook for days like this.",
+    "answers": [
+      "I'm going to write a few lines about today.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "Set a date, then it will be interesting to re-read.",
+      "I have a little notebook for days like this.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-17": {
+    "line": "What helped me decide?",
+    "perspective": "I ask myself what I will regret less tomorrow.",
+    "answers": [
+      "I remembered why I even started.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "So you have a starting point.",
+      "I ask myself what I will regret less tomorrow.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-18": {
+    "line": "You want to talk about numbers?",
+    "perspective": "I wonder where you drew the line for yourself.",
+    "answers": [
+      "I can show you how I counted.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "Show me, I'll try to work it out with you.",
+      "I wonder where you drew the line for yourself.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-19": {
+    "line": "What are you gonna tell me about this in a year?",
+    "perspective": "I usually remember people who were around.",
+    "answers": [
+      "I think I'll remember the conversation today.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "Then we'll remember that phrase for two.",
+      "I usually remember people who were around.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "event-20": {
+    "line": "Can you rest after a day like this?",
+    "perspective": "I could use a short walk.",
+    "answers": [
+      "I think I'll close the workshop early.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "Good idea. Work will wait until morning.",
+      "I could use a short walk.",
+      "I know you'll tell me whenever you want."
+    ]
+  },
+  "future-01": {
+    "line": "What does our perfect weekend look like?",
+    "perspective": "I'd go out without a to-do list.",
+    "answers": [
+      "Don't plan for half a day.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "Let's at least leave the morning completely free.",
+      "I'd go out without a to-do list.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "future-02": {
+    "line": "What's the general morning like?",
+    "perspective": "I like a slow morning with music.",
+    "answers": [
+      "Whoever gets up first puts the kettle on.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "Then I'll put two cups by the kettle.",
+      "I like a slow morning with music.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "future-03": {
+    "line": "Where do we keep the pictures?",
+    "perspective": "I want to sign the pictures by hand.",
+    "answers": [
+      "Let's put together a signature album.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "We will definitely sign where and when it is removed.",
+      "I want to sign the pictures by hand.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "future-04": {
+    "line": "Where do you want to go together?",
+    "perspective": "I want to see a city where you can walk to the pier.",
+    "answers": [
+      "To a small town by the water.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "And so you can walk to the water.",
+      "I want to see a city where you can walk to the pier.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "future-05": {
+    "line": "How to divide time between work and home?",
+    "perspective": "It's important for me to know at least sometimes that the evening is ours.",
+    "answers": [
+      "Choose a free evening in advance.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "Let's save those nights.",
+      "It's important for me to know at least sometimes that the evening is ours.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "future-06": {
+    "line": "What do we plant at the porch?",
+    "perspective": "I'd pick a lilac under the window.",
+    "answers": [
+      "A currant like Grandma's.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "I'll help you pick the berries.",
+      "I'd pick a lilac under the window.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "future-07": {
+    "line": "How are we going to receive guests?",
+    "perspective": "I like long conversations in the kitchen.",
+    "answers": [
+      "Let's leave a big table by the window.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "And a couple of spare chairs next to you.",
+      "I like long conversations in the kitchen.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "future-08": {
+    "line": "What should we do if our plans diverge?",
+    "perspective": "It's important for me to be able to say that I've changed my mind.",
+    "answers": [
+      "We'll discuss both options.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "Then let's start with what everyone wants.",
+      "It's important for me to be able to say that I've changed my mind.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "future-09": {
+    "line": "What do you want to learn to do together?",
+    "perspective": "Let's try to reproduce the pictures sometime.",
+    "answers": [
+      "Bake the bread.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "I've wanted to try making a baguette for a long time.",
+      "Let's try to reproduce the pictures sometime.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "future-10": {
+    "line": "What kind of holiday can we make up?",
+    "perspective": "I like the idea of celebrating a date.",
+    "answers": [
+      "The day of the first walk.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "I love that this date will have our story.",
+      "I like the idea of celebrating a date.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "future-11": {
+    "line": "How do you make a place for music?",
+    "perspective": "I'd leave a record shelf next to me.",
+    "answers": [
+      "We'll put the chairs next to the record player.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "And a little lamp for record covers.",
+      "I'd leave a record shelf next to me.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "future-12": {
+    "line": "Who do we invite first?",
+    "perspective": "I'd like to introduce you to a friend.",
+    "answers": [
+      "Let's introduce each other to friends.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "I already know who to introduce you to.",
+      "I'd like to introduce you to a friend.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "future-13": {
+    "line": "Where do I put the little things?",
+    "perspective": "I keep tickets between the pages of the album.",
+    "answers": [
+      "Let's pick one box for the two of us.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "We'll just sign a date for every little thing.",
+      "I keep tickets between the pages of the album.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "future-14": {
+    "line": "How do I report a change of plans?",
+    "perspective": "A short message is better than a long silence.",
+    "answers": [
+      "Call right away, even if it's embarrassing.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "It's so much calmer, even when the conversation is difficult.",
+      "A short message is better than a long silence.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "future-15": {
+    "line": "What does it mean to support each other?",
+    "perspective": "A question is more important to me than a ready-made advice.",
+    "answers": [
+      "First, listen and ask how to help.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "Then I'll tell you what I need right now.",
+      "A question is more important to me than a ready-made advice.",
+      "Let's get back to the plans when we're both ready."
+    ]
+  },
+  "conflict-01": {
+    "line": "Let's try to talk quietly.",
+    "perspective": "I want to finish, and then listen to you.",
+    "answers": [
+      "I'm ready to listen to the end.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "Then let me finish.",
+      "I want to finish, and then listen to you.",
+      "Let's take a break. This conversation is important to me."
+    ]
+  },
+  "conflict-02": {
+    "line": "I was hurt. Do you understand why?",
+    "perspective": "The worst thing for me was to wait in the unknown.",
+    "answers": [
+      "I want to understand, tell me.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "It hurt me that I waited without warning.",
+      "The worst thing for me was to wait in the unknown.",
+      "Let's take a break. This conversation is important to me."
+    ]
+  },
+  "conflict-03": {
+    "line": "Why did you stop talking?",
+    "perspective": "I thought you were angry.",
+    "answers": [
+      "I was afraid to say too much.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "Just tell me when you need a pause.",
+      "I thought you were angry.",
+      "Let's take a break. This conversation is important to me."
+    ]
+  },
+  "conflict-04": {
+    "line": "How can we avoid such confusion?",
+    "perspective": "I'll be able to get a short message before the meeting.",
+    "answers": [
+      "We'll clarify the arrangements.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "Yeah, let's get the day and the place straight.",
+      "I'll be able to get a short message before the meeting.",
+      "Let's take a break. This conversation is important to me."
+    ]
+  },
+  "conflict-05": {
+    "line": "Do you really remember the promise?",
+    "perspective": "It's important to know that we understood each other the same way.",
+    "answers": [
+      "Let's check what we both heard.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "I remember you calling first.",
+      "It's important to know that we understood each other the same way.",
+      "Let's take a break. This conversation is important to me."
+    ]
+  },
+  "conflict-06": {
+    "line": "Can I ask for some time?",
+    "perspective": "I'll come back to that when I can speak calmly.",
+    "answers": [
+      "Of course, we'll come back to the conversation later.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "I'll write it myself when I'm ready.",
+      "I'll come back to that when I can speak calmly.",
+      "Let's take a break. This conversation is important to me."
+    ]
+  },
+  "conflict-07": {
+    "line": "I want to be heard.",
+    "perspective": "Thank you, let me finish my thought.",
+    "answers": [
+      "I'm here listening.",
+      "What do you think?",
+      "I'm not ready to discuss it today."
+    ],
+    "reactions": [
+      "Then I'll tell you everything in order.",
+      "Thank you, let me finish my thought.",
+      "Let's take a break. This conversation is important to me."
+    ]
+  },
+  "conflict-08": {
+    "line": "What do we do with the unsaid?",
+    "perspective": "I took a long time to find my words, too.",
+    "answers": [
+      "I'll try to find the words now.",
+      "I want to listen to you first.",
+      "Let's leave it until the next conversation."
+    ],
+    "reactions": [
+      "Speak as you please. I'm listening.",
+      "I took a long time to find my words, too.",
+      "Let's take a break. This conversation is important to me."
+    ]
+  },
+  "conflict-09": {
+    "line": "Shall we agree to give you a warning in advance?",
+    "perspective": "I'll try to do the same thing myself.",
+    "answers": [
+      "Yes, even if the news is unpleasant.",
+      "Can you tell me how you're doing?",
+      "Can we get back to that later?"
+    ],
+    "reactions": [
+      "It's more important for me to know in time.",
+      "I'll try to do the same thing myself.",
+      "Let's take a break. This conversation is important to me."
+    ]
+  },
+  "conflict-10": {
+    "line": "Where do we put up with it?",
+    "perspective": "I feel better when everyone speaks for themselves.",
+    "answers": [
+      "I'll start with what I'm responsible for.",
+      "I'm interested in your opinion.",
+      "I'd like to think a little bit."
+    ],
+    "reactions": [
+      "Okay, and I'll tell you what I could have done differently.",
+      "I feel better when everyone speaks for themselves.",
+      "Let's take a break. This conversation is important to me."
+    ]
+  },
+  "antique-01": {
+    "line": "What do you see on the bottom of the vase?",
+    "perspective": "I start at the base and only then look at the painting.",
+    "answers": [
+      "I'll check the stamp under the icing.",
+      "I could use your advice.",
+      "I'll check it out and write it separately."
+    ],
+    "reactions": [
+      "Especially interested in the sign under the glaze.",
+      "I start at the base and only then look at the painting.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "antique-02": {
+    "line": "Does the clock have its own mechanism?",
+    "perspective": "For me, a matching number is more important than the brilliance of the body.",
+    "answers": [
+      "I'll check the markings and the case.",
+      "What's particularly important to you?",
+      "I want to get the details first."
+    ],
+    "reactions": [
+      "Yes, the body and the mechanism could be assembled at different times.",
+      "For me, a matching number is more important than the brilliance of the body.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "antique-03": {
+    "line": "Is there patina on the candlestick?",
+    "perspective": "A smooth new patina sometimes raises questions.",
+    "answers": [
+      "I'll show you the base in daylight.",
+      "What detail do you look at first?",
+      "I'll check out the thing in the workshop first."
+    ],
+    "reactions": [
+      "In this light, the patina boundary will be visible.",
+      "A smooth new patina sometimes raises questions.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "antique-04": {
+    "line": "What's interesting about an old postcard?",
+    "perspective": "The postal date helps to find out the history of the copy.",
+    "answers": [
+      "Let's see the stamp and the signature.",
+      "How do you check that out?",
+      "Let's get back to that when we meet."
+    ],
+    "reactions": [
+      "Sometimes you can restore the entire route.",
+      "The postal date helps to find out the history of the copy.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "antique-05": {
+    "line": "Does the set have steam?",
+    "perspective": "I care about the same labels in the kit.",
+    "answers": [
+      "I'll count the cups and saucers.",
+      "I could use your advice.",
+      "I'll check it out and write it separately."
+    ],
+    "reactions": [
+      "It matters how many full pairs you get.",
+      "I care about the same labels in the kit.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "antique-06": {
+    "line": "How do you distinguish print from painting?",
+    "perspective": "The manual line usually changes the thickness slightly.",
+    "answers": [
+      "I'll look at the strokes under the magnifying glass.",
+      "What's particularly important to you?",
+      "I want to get the details first."
+    ],
+    "reactions": [
+      "Under the magnifying glass will be visible individual strokes.",
+      "The manual line usually changes the thickness slightly.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "antique-07": {
+    "line": "What are the angles of the frame?",
+    "perspective": "I'm looking at the traces from the inside.",
+    "answers": [
+      "I'll check the spikes and the old glue.",
+      "What detail do you look at first?",
+      "I'll check out the thing in the workshop first."
+    ],
+    "reactions": [
+      "Late repairs are clearly visible in the corners.",
+      "I'm looking at the traces from the inside.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "antique-08": {
+    "line": "Does the box have a lock?",
+    "perspective": "Even without the key, the safety of the hinges is important.",
+    "answers": [
+      "I'll show you how the lid closes.",
+      "How do you check that out?",
+      "Let's get back to that when we meet."
+    ],
+    "reactions": [
+      "If it comes, don't open it by force.",
+      "Even without the key, the safety of the hinges is important.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "antique-09": {
+    "line": "Why is a chip on the edge important?",
+    "perspective": "The chip affects both the price and the method of storage.",
+    "answers": [
+      "I'll take a big picture of him.",
+      "I could use your advice.",
+      "I'll check it out and write it separately."
+    ],
+    "reactions": [
+      "A close-up will help to understand the depth of the chip.",
+      "The chip affects both the price and the method of storage.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "antique-10": {
+    "line": "How is the master's signature executed?",
+    "perspective": "A picture of the signature is more useful than a beautiful overall plan.",
+    "answers": [
+      "I'll rewrite the letters.",
+      "What's particularly important to you?",
+      "I want to get the details first."
+    ],
+    "reactions": [
+      "The last letter of the signature is especially important.",
+      "A picture of the signature is more useful than a beautiful overall plan.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "antique-11": {
+    "line": "Is there a history of the find?",
+    "perspective": "I'm interested in even a short, confirmed story.",
+    "answers": [
+      "I'll just tell you what I know.",
+      "What detail do you look at first?",
+      "I'll check out the thing in the workshop first."
+    ],
+    "reactions": [
+      "That description is credible.",
+      "I'm interested in even a short, confirmed story.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "antique-12": {
+    "line": "Is the watch key still there?",
+    "perspective": "The chosen key should be described in this way.",
+    "answers": [
+      "I'll check the whole kit.",
+      "How do you check that out?",
+      "Let's get back to that when we meet."
+    ],
+    "reactions": [
+      "If you find a key, take it off with the watch.",
+      "The chosen key should be described in this way.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "antique-13": {
+    "line": "What's on the silver?",
+    "perspective": "I first look at the sample through a magnifying glass.",
+    "answers": [
+      "I'll find a sample and rubbing.",
+      "I could use your advice.",
+      "I'll check it out and write it separately."
+    ],
+    "reactions": [
+      "First show the sample, then the general view.",
+      "I first look at the sample through a magnifying glass.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "antique-14": {
+    "line": "How do you store old paper?",
+    "perspective": "I avoid direct sunshine and sticky tape.",
+    "answers": [
+      "I'll put it in a dry file.",
+      "What's particularly important to you?",
+      "I want to get the details first."
+    ],
+    "reactions": [
+      "All right, no sticky tape.",
+      "I avoid direct sunshine and sticky tape.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "antique-15": {
+    "line": "What does a late restoration mean?",
+    "perspective": "I compare the brilliance on the boundary between old and new.",
+    "answers": [
+      "I'll compare the color and texture of the plots.",
+      "What detail do you look at first?",
+      "I'll check out the thing in the workshop first."
+    ],
+    "reactions": [
+      "In side light, the difference is clearer.",
+      "I compare the brilliance on the boundary between old and new.",
+      "If you have any details, I'll be in touch."
+    ]
+  },
+  "tools-01": {
+    "line": "Does the drill have a bullet?",
+    "perspective": "The bearing can be heard well when idling.",
+    "answers": [
+      "I'll check it at low speed.",
+      "How do you check that out?",
+      "Let's get back to that when we meet."
+    ],
+    "reactions": [
+      "You'll see a side beat right away.",
+      "The bearing can be heard well when idling.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "tools-02": {
+    "line": "How do the vise sponges fit together?",
+    "perspective": "I'm more interested in straight sponges than fresh paint.",
+    "answers": [
+      "I'll see the light gap.",
+      "I could use your advice.",
+      "I'll check it out and write it separately."
+    ],
+    "reactions": [
+      "Great, especially at the edges.",
+      "I'm more interested in straight sponges than fresh paint.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "tools-03": {
+    "line": "Is the level full of bubbles?",
+    "perspective": "Two levels will show more than one.",
+    "answers": [
+      "I'll compare the readings at the turn.",
+      "What's particularly important to you?",
+      "I want to get the details first."
+    ],
+    "reactions": [
+      "Yeah, both statements must match.",
+      "Two levels will show more than one.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "tools-04": {
+    "line": "Does the radio catch the station?",
+    "perspective": "I'm checking both the tuning and the volume knob.",
+    "answers": [
+      "I'll check range.",
+      "What detail do you look at first?",
+      "I'll check out the thing in the workshop first."
+    ],
+    "reactions": [
+      "What I'm most interested in is sustainable reception.",
+      "I'm checking both the tuning and the volume knob.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "tools-05": {
+    "line": "Does the speaker wheez?",
+    "perspective": "Wheezing on a quiet sound is hard to hide.",
+    "answers": [
+      "I'll listen to it at low volume.",
+      "How do you check that out?",
+      "Let's get back to that when we meet."
+    ],
+    "reactions": [
+      "That's how the wheezing is heard best.",
+      "Wheezing on a quiet sound is hard to hide.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "tools-06": {
+    "line": "Is the lamp wire intact?",
+    "perspective": "The cracked wire is better to replace immediately.",
+    "answers": [
+      "I'll inspect the fork and the insulation.",
+      "I could use your advice.",
+      "I'll check it out and write it separately."
+    ],
+    "reactions": [
+      "If damaged, leave the lamp off.",
+      "The cracked wire is better to replace immediately.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "tools-07": {
+    "line": "All the keys are in place?",
+    "perspective": "The missing size is important to the person who takes the set for the job.",
+    "answers": [
+      "I'm going to size the kit.",
+      "What's particularly important to you?",
+      "I want to get the details first."
+    ],
+    "reactions": [
+      "So we'll notice the gaps.",
+      "The missing size is important to the person who takes the set for the job.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "tools-08": {
+    "line": "Does the kettle turn off by itself?",
+    "perspective": "For me, it's more important to have a proper shutdown than the look of the case.",
+    "answers": [
+      "I'll check the test.",
+      "What detail do you look at first?",
+      "I'll check out the thing in the workshop first."
+    ],
+    "reactions": [
+      "Yes, I am interested in auto-disconnection.",
+      "For me, it's more important to have a proper shutdown than the look of the case.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "tools-09": {
+    "line": "Does the camera have a shutter?",
+    "perspective": "I'm listening to whether the shutter works the same way.",
+    "answers": [
+      "I'll check out some excerpts.",
+      "How do you check that out?",
+      "Let's get back to that when we meet."
+    ],
+    "reactions": [
+      "It is especially important that there are no squats.",
+      "I'm listening to whether the shutter works the same way.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "tools-10": {
+    "line": "Does the player keep the speed?",
+    "perspective": "I need a smooth move without shaking.",
+    "answers": [
+      "I'll look at the passic.",
+      "I could use your advice.",
+      "I'll check it out and write it separately."
+    ],
+    "reactions": [
+      "Passic is clearly visible under the support disk.",
+      "I need a smooth move without shaking.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "tools-11": {
+    "line": "Does the amplifier sound like both channels?",
+    "perspective": "One quiet channel can produce a worn-out regulator.",
+    "answers": [
+      "I'll check it in turn.",
+      "What's particularly important to you?",
+      "I want to get the details first."
+    ],
+    "reactions": [
+      "That's how you hear the difference.",
+      "One quiet channel can produce a worn-out regulator.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "tools-12": {
+    "line": "A dilution key is not a luftite?",
+    "perspective": "The big backlash is ripping the nuts off.",
+    "answers": [
+      "I'll watch the sponge move.",
+      "What detail do you look at first?",
+      "I'll check out the thing in the workshop first."
+    ],
+    "reactions": [
+      "Look at the change of direction.",
+      "The big backlash is ripping the nuts off.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "tools-13": {
+    "line": "Does the car have a straight line?",
+    "perspective": "You can see on the test how the tension of the thread holds.",
+    "answers": [
+      "I'll ask for a flap test.",
+      "How do you check that out?",
+      "Let's get back to that when we meet."
+    ],
+    "reactions": [
+      "You can see a stretch on the flap.",
+      "You can see on the test how the tension of the thread holds.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "tools-14": {
+    "line": "Does the tool come with a case?",
+    "perspective": "A strong case saves time during transportation.",
+    "answers": [
+      "I'll check the latches and the liner.",
+      "I could use your advice.",
+      "I'll check it out and write it separately."
+    ],
+    "reactions": [
+      "Yeah, the case is included.",
+      "A strong case saves time during transportation.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "tools-15": {
+    "line": "Should I pack the kit?",
+    "perspective": "In the kit, compatibility is more important to me than the number of parts.",
+    "answers": [
+      "I'll compare the compatibility of the parts.",
+      "What's particularly important to you?",
+      "I want to get the details first."
+    ],
+    "reactions": [
+      "If they match, we can discuss the set.",
+      "In the kit, compatibility is more important to me than the number of parts.",
+      "Then I'll wait for the results."
+    ]
+  },
+  "premium-01": {
+    "line": "Why is this thing worth paying attention to?",
+    "perspective": "I'm looking for something that can be told in one sentence.",
+    "answers": [
+      "I'm going to show you the most characteristic detail.",
+      "What detail do you look at first?",
+      "I'll check out the thing in the workshop first."
+    ],
+    "reactions": [
+      "Interesting. Let's take a closer look.",
+      "I'm looking for something that can be told in one sentence.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "premium-02": {
+    "line": "How do I confirm the package?",
+    "perspective": "A good listing covers half the questions.",
+    "answers": [
+      "I'll make an accurate inventory.",
+      "How do you check that out?",
+      "Let's get back to that when we meet."
+    ],
+    "reactions": [
+      "It will be easier to check with the inventory during the transfer.",
+      "A good listing covers half the questions.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "premium-03": {
+    "line": "What defects are visible during the inspection?",
+    "perspective": "An honest description of the scratch increases my credibility.",
+    "answers": [
+      "I'll put them in the description.",
+      "I could use your advice.",
+      "I'll check it out and write it separately."
+    ],
+    "reactions": [
+      "That way we avoid surprises.",
+      "An honest description of the scratch increases my credibility.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "premium-04": {
+    "line": "Can we discuss the origins?",
+    "perspective": "For me, there is enough that can be verified.",
+    "answers": [
+      "I'll start at the place of purchase.",
+      "What's particularly important to you?",
+      "I want to get the details first."
+    ],
+    "reactions": [
+      "It's a good starting point.",
+      "For me, there is enough that can be verified.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "premium-05": {
+    "line": "How do you pack a fragile thing?",
+    "perspective": "I protect the corners and protrusions separately.",
+    "answers": [
+      "I'll pick up a box of stock.",
+      "What detail do you look at first?",
+      "I'll check out the thing in the workshop first."
+    ],
+    "reactions": [
+      "Leave room for soft pads.",
+      "I protect the corners and protrusions separately.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "premium-06": {
+    "line": "What is included in the stated price?",
+    "perspective": "I'm more comfortable seeing everything in one line in a sentence.",
+    "answers": [
+      "I'll list the accessories separately.",
+      "How do you check that out?",
+      "Let's get back to that when we meet."
+    ],
+    "reactions": [
+      "It will be clear that he will come in the box.",
+      "I'm more comfortable seeing everything in one line in a sentence.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "premium-07": {
+    "line": "Is there a pre-deal inspection?",
+    "perspective": "I prefer to look in the daylight.",
+    "answers": [
+      "We'll agree on a convenient time.",
+      "I could use your advice.",
+      "I'll check it out and write it separately."
+    ],
+    "reactions": [
+      "I'm fine with a pre-payment checkup.",
+      "I prefer to look in the daylight.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "premium-08": {
+    "line": "What is the difference between two similar models?",
+    "perspective": "For me, the year and the preservation of the original parts are important.",
+    "answers": [
+      "I'll compare the series and the state.",
+      "What's particularly important to you?",
+      "I want to get the details first."
+    ],
+    "reactions": [
+      "The series will help you compare them honestly.",
+      "For me, the year and the preservation of the original parts are important.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "premium-09": {
+    "line": "Can I get pictures of the details?",
+    "perspective": "One sharp close-up is more useful than a dozen general ones.",
+    "answers": [
+      "I'll take pictures in daylight.",
+      "What detail do you look at first?",
+      "I'll check out the thing in the workshop first."
+    ],
+    "reactions": [
+      "The surface is better visible in daylight.",
+      "One sharp close-up is more useful than a dozen general ones.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "premium-10": {
+    "line": "What did you change during the repair?",
+    "perspective": "I appreciate the date recording.",
+    "answers": [
+      "I'll show you a list of jobs.",
+      "How do you check that out?",
+      "Let's get back to that when we meet."
+    ],
+    "reactions": [
+      "I am particularly interested in the replaced parts.",
+      "I appreciate the date recording.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "premium-11": {
+    "line": "How rare is this series?",
+    "perspective": "Rareness is interesting when there is a specific story behind it.",
+    "answers": [
+      "I'll check the markings first.",
+      "I could use your advice.",
+      "I'll check it out and write it separately."
+    ],
+    "reactions": [
+      "Write down what you read.",
+      "Rareness is interesting when there is a specific story behind it.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "premium-12": {
+    "line": "What's important for a gift?",
+    "perspective": "I'm more interested in personal details than expensive packaging.",
+    "answers": [
+      "I'll take care of the recipient.",
+      "What's particularly important to you?",
+      "I want to get the details first."
+    ],
+    "reactions": [
+      "Then I'll clarify the recipient's preferences.",
+      "I'm more interested in personal details than expensive packaging.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "premium-13": {
+    "line": "How do we coordinate the transmission?",
+    "perspective": "I like a precise arrangement without haste.",
+    "answers": [
+      "We'll pick a place and a time in advance.",
+      "What detail do you look at first?",
+      "I'll check out the thing in the workshop first."
+    ],
+    "reactions": [
+      "Send a landmark at the rendezvous.",
+      "I like a precise arrangement without haste.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "premium-14": {
+    "line": "What's the reason for the discount?",
+    "perspective": "I'm discussing the price after the inspection.",
+    "answers": [
+      "Let's discuss the specific flaw.",
+      "How do you check that out?",
+      "Let's get back to that when we meet."
+    ],
+    "reactions": [
+      "I agree to discuss the price of the state.",
+      "I'm discussing the price after the inspection.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "premium-15": {
+    "line": "What find will you bring back to me?",
+    "perspective": "I remember the sellers who know their product.",
+    "answers": [
+      "One I can vouch for.",
+      "I could use your advice.",
+      "I'll check it out and write it separately."
+    ],
+    "reactions": [
+      "That's the kind of recommendation I remember.",
+      "I remember the sellers who know their product.",
+      "I understand. We'll come back to that the next time we talk."
+    ]
+  },
+  "dating-01": {
+    "line": "Let's go for a first date and pick something simple, so why don't we just walk to the old alley?",
+    "perspective": "There's almost no one in the alley by evening.",
+    "answers": [
+      "Yeah, let's take a walk.",
+      "I'd better check my plans first.",
+      "I want to be home today."
+    ],
+    "reactions": [
+      "I love this idea. See if you can put it on your calendar.",
+      "Write it when you find out. I want us to take our time.",
+      "Rest, the alley has no expiration date."
+    ]
+  },
+  "dating-02": {
+    "line": "You want to go out together and then bet what you should have laughed at?",
+    "perspective": "I’m more for a movie that has a lot to talk about.",
+    "answers": [
+      "I want to go to the movies with you.",
+      "Let's pick another movie.",
+      "I want a quiet evening tonight."
+    ],
+    "reactions": [
+      "If there's enough time and money today, the meeting will be on the calendar.",
+      "You can pick up a couple of options, and I'll pick one.",
+      "Well, let's not make any plans for today, write if you want to chat."
+    ]
+  },
+  "dating-03": {
+    "line": "You know, after we met, I was still smiling on the way home.",
+    "perspective": "I like to notice these little things after meeting.",
+    "answers": [
+      "Yeah, I wanted a longer evening.",
+      "I remembered how easy it was to talk.",
+      "I'm getting used to seeing each other."
+    ],
+    "reactions": [
+      "Next time, we'll give ourselves more time.",
+      "It's easy with you, too, especially when you don't know what to say next.",
+      "I'm getting used to it, too. I like what we can say about it."
+    ]
+  },
+  "dating-04": {
+    "line": "I'll bring you a cake and you'll pick a place.",
+    "perspective": "I love the simple things we make up together.",
+    "answers": [
+      "The river has a good place, I'll show it.",
+      "I want to make something for us myself.",
+      "Let's put it off until the weather is good."
+    ],
+    "reactions": [
+      "All right, the next free day, we can start by walking by the river.",
+      "Now I'm curious how you'll surprise me.",
+      "We'll think of something for the day when it's warm."
+    ]
+  },
+  "dating-05": {
+    "line": "We both have days when things go awry. How do you feel better if I support you on a day like this?",
+    "perspective": "It is important to know when to be near and when to give time.",
+    "answers": [
+      "Ask if I want to tell you.",
+      "Offer to go out for a walk.",
+      "Sometimes I need a little silence."
+    ],
+    "reactions": [
+      "I'll ask and wait until you feel like telling me.",
+      "I'll call you. It's helping me to change the situation.",
+      "Just let me know you're okay."
+    ]
+  },
+  "dating-06": {
+    "line": "I still have a picture of our street where the lights are already on in the windows.",
+    "perspective": "Sometimes I want to remember what a normal night looked like.",
+    "answers": [
+      "I want to, why don't we make another one together?",
+      "I'll try to rent our yard tonight, too.",
+      "Let's leave it as a souvenir for you."
+    ],
+    "reactions": [
+      "Just promise me to pick a place where I won't squint.",
+      "It will be great to see how different we see the same places.",
+      "I'm glad I can tell you about her."
+    ]
+  },
+  "dating-07": {
+    "line": "If you want to see me tonight, we can walk to the intersection and back.",
+    "perspective": "Even a short walk can make the day better.",
+    "answers": [
+      "Let's arrange a walk.",
+      "I'd rather see you another day.",
+      "Correspondence will be enough today."
+    ],
+    "reactions": [
+      "I'd love to see you, see if we have a seat on the calendar.",
+      "Okay, we'll pick a day when it's not too hasty.",
+      "Then write it down when you're done, and I'll stay in touch."
+    ]
+  }
+}

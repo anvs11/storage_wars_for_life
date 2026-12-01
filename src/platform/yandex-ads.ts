@@ -35,26 +35,26 @@ function loadSdk(): Promise<YandexSdk | null> {
       });
     }
     return yandex.YaGames ? yandex.YaGames.init() : null;
-  })().catch(() => {
-    sdk = undefined;
+  })().catch(error => {
+    console.warn('Yandex Games SDK unavailable', error);
     return null;
   });
   return sdk;
 }
 
-export async function signalGameReady(onPauseChange?: (paused: boolean) => void): Promise<void> {
+export async function platformLanguage(): Promise<string> {
   const platform = await loadSdk();
-  if (onPauseChange) {
-    platform?.on?.('game_api_pause', () => onPauseChange(true));
-    platform?.on?.('game_api_resume', () => onPauseChange(false));
-  }
-  const preferred = platform?.environment?.i18n?.lang ?? navigator.language;
-  document.documentElement.dataset.preferredLanguage = preferred;
-  // Russian is currently the only shipped translation.
-  const translations = ['ru'];
-  const requested = preferred.toLowerCase().split('-')[0];
-  document.documentElement.lang = translations.find(language => language === requested) ?? 'ru';
-  platform?.features?.LoadingAPI?.ready();
+  return platform?.environment?.i18n?.lang || navigator.language;
+}
+
+let signaled = false;
+export async function signalGameReady(onPauseChange: (paused: boolean) => void): Promise<void> {
+  const platform = await loadSdk();
+  if (!platform || signaled) return;
+  signaled = true;
+  platform.on?.('game_api_pause', () => onPauseChange(true));
+  platform.on?.('game_api_resume', () => onPauseChange(false));
+  platform.features?.LoadingAPI?.ready();
 }
 
 export async function showFullscreenAd(): Promise<void> {

@@ -369,3 +369,7 @@
 .cargo-item-header button { min-width: 44px; min-height: 44px; flex: none; }
 .loaded-item-photo { display: block; width: 6rem; height: 5rem; object-fit: contain; }
 .cargo-instant-price { display: block; color: var(--amber); }
+
+.language-control { display: inline-flex; gap: .35rem; align-items: center; justify-content: center; }
+.language-control select { min-height: 44px; max-width: 100%; color: #fff3da; background: #20332d; border: 1px solid #718a80; border-radius: .6rem; padding: 0 .4rem; font: inherit; }
+.auction-caption:not(:empty) { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); z-index: 25; background: #14251ff2; color: white; border-radius: .6rem; padding: .5rem 1rem; pointer-events: none; }

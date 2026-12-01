@@ -16,21 +16,23 @@ it.each([
   expect(await showRewardedVideo()).toBe(expected);
 });
 
-it.each([['ru', 'en'], ['en', 'ru'], ['ru-RU', 'en']])(
-  'выбирает язык по SDK (%s) при языке браузера %s до Game Ready',
+it.each([['ru', 'en'], ['en', 'ru'], ['ru-RU', 'en'], ['tr', 'ru'], [undefined, 'en-GB']] as const)(
+  'uses SDK locale %s (browser %s) and signals readiness once',
   async (portalLanguage, browserLanguage) => {
-    const html = { lang: '', dataset: { preferredLanguage: '' } };
-    const ready = vi.fn(() => {
-      expect(html.dataset.preferredLanguage).toBe(portalLanguage);
-      expect(html.lang).toBe('ru');
-    });
-    vi.stubGlobal('document', { documentElement: html });
+    const ready = vi.fn();
+    const on = vi.fn();
+    const init = vi.fn(async () => ({
+      environment: { i18n: { lang: portalLanguage } }, features: { LoadingAPI: { ready } }, on,
+    }));
     vi.stubGlobal('navigator', { language: browserLanguage });
-    vi.stubGlobal('window', { YaGames: { init: async () => ({
-      environment: { i18n: { lang: portalLanguage } }, features: { LoadingAPI: { ready } },
-    }) } });
-    const { signalGameReady } = await import('./yandex-ads');
-    await signalGameReady();
+    vi.stubGlobal('window', { YaGames: { init } });
+    const { platformLanguage, signalGameReady } = await import('./yandex-ads');
+    expect(await platformLanguage()).toBe(portalLanguage ?? browserLanguage);
+    expect(ready).not.toHaveBeenCalled();
+    const pause = vi.fn();
+    await Promise.all([signalGameReady(pause), signalGameReady(pause)]);
     expect(ready).toHaveBeenCalledOnce();
+    expect(init).toHaveBeenCalledOnce();
+    expect(on.mock.calls.map(([event]) => event)).toEqual(['game_api_pause', 'game_api_resume']);
   },
 );

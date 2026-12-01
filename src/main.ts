@@ -1,3 +1,6 @@
+import { localizeDisplay } from './i18n/display';
+import { languageSettings, type LanguagePreference } from './i18n/settings';
+import { translateText } from './i18n/content';
 import { renderShop } from './ui/coin-shop';
 import { entitlement, type Product } from './game/purchases';
 import { settlePurchase, type Payments, type PlatformProduct } from './platform/purchases';
@@ -10,7 +13,7 @@ import { getView, newGame, purchaseDay, restartProfile } from './game/stage7-eng
 import type { Stage7Dispatch, Stage7State } from './game/stage7-engine';
 import type { SaveStorage } from './platform/save';
 import { applySavedCommand, load, resetSave } from './platform/stage7-save';
-import { signalGameReady, showFullscreenAd, showRewardedVideo } from './platform/yandex-ads';
+import { platformLanguage, signalGameReady, showFullscreenAd, showRewardedVideo } from './platform/yandex-ads';
 import { actionButton, element } from './ui/dom';
 import { mountStage7 } from './ui/stage7';
 import { mountFirstSteps } from './ui/first-steps';
@@ -22,11 +25,24 @@ const tipsPreference = 'storage-wars.hide-tips';
 const bidQuestions = ['bid-ask-1', 'bid-ask-2', 'bid-ask-3'] as const;
 const closingCount = ['count-once', 'count-twice', 'count-three'] as const;
 
-function start(root: HTMLElement): void {
+async function start(root: HTMLElement): Promise<void> {
   const storage: SaveStorage = {
     getItem: (key) => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
   };
+  root.textContent = 'Загрузка / Loading…';
+  let timer: number | undefined;
+  const system = await Promise.race([
+    platformLanguage(),
+    new Promise<string>(resolve => { timer = window.setTimeout(() => {
+      console.warn('Platform language timed out; using browser language');
+      resolve(navigator.language);
+    }, 5000); }),
+  ]).finally(() => window.clearTimeout(timer));
+  const language = languageSettings(system, storage);
+  document.documentElement.lang = language.locale;
+  const refreshLanguage = localizeDisplay(document.body, () => language.locale);
+  root.replaceChildren();
   const feedback = document.createElement('div');
   feedback.style.cssText = 'background: #fff; color: #111; font: 1rem system-ui, sans-serif;';
   const status = document.createElement('div');
@@ -43,6 +59,46 @@ function start(root: HTMLElement): void {
   let watching = false;
   let nightAdPending = false;
   const audio = createAuctionAudio();
+  const captions = element('div', 'auction-caption');
+  captions.setAttribute('role', 'status');
+  root.after(captions);
+  let captionTimer: number | undefined;
+  const lines = {
+    'auction-start': 'Bidding is open!', 'bid-ask-1': 'Who will bid more?', 'bid-ask-2': 'Do I hear another bid?',
+    'bid-ask-3': 'Any more bids?', 'bid-accepted': 'Bid accepted!', 'count-once': 'Going once…',
+    'count-twice': 'Going twice…', 'count-three': 'Final call!', 'sold-player': 'Sold to you!',
+    'sold-rival': 'Sold to another bidder!', unsold: 'No sale.',
+  } as const;
+  function announce(line: keyof typeof lines) {
+    if (language.locale === 'ru') return audio.announce(line);
+    captions.textContent = lines[line];
+    window.clearTimeout(captionTimer);
+    captionTimer = window.setTimeout(() => { captions.textContent = ''; }, 2000);
+  }
+  function languageControl() {
+    const label = element('label', 'language-control');
+    label.dataset.languageControl = '';
+    label.append(element('span', '', '🌐'));
+    const control = element('select', '');
+    control.setAttribute('aria-label', 'Язык / Language');
+    for (const [id, name] of [['auto', 'Auto'], ['ru', 'Русский'], ['en', 'English']] as const) {
+      const option = element('option', '', name);
+      option.value = id;
+      control.append(option);
+    }
+    control.value = language.preference;
+    control.onchange = () => {
+      language.choose(control.value as LanguagePreference);
+      for (const select of document.querySelectorAll<HTMLSelectElement>('[data-language-control] select'))
+        select.value = language.preference;
+      audio.stopVoice();
+      captions.textContent = '';
+      document.documentElement.lang = language.locale;
+      refreshLanguage();
+    };
+    label.append(control);
+    return label;
+  }
   let muted = false;
   let showingPlatform = false;
   let sdkPaused = false;
@@ -114,15 +170,15 @@ function start(root: HTMLElement): void {
     }
     if (won || lost) {
       audio.play('gavel');
-      audio.announce(won ? 'sold-player' : previous.round?.bids.length ? 'sold-rival' : 'unsold');
+      announce(won ? 'sold-player' : previous.round?.bids.length ? 'sold-rival' : 'unsold');
     } else if (command.type === 'startAuction') {
-      audio.announce('auction-start');
+      announce('auction-start');
     } else if (command.type === 'bid' || rivalBid) {
       audio.play('bid');
-      audio.announce(rivalBid ? bidQuestions[(view.auction?.offerIndex ?? 0) % bidQuestions.length]! : 'bid-accepted');
+      announce(rivalBid ? bidQuestions[(view.auction?.offerIndex ?? 0) % bidQuestions.length]! : 'bid-accepted');
     } else if (command.type === 'auctionTick' && view.auction?.running) {
       const count = closingCount[view.auction.elapsed - auctionCallStart];
-      if (count) audio.announce(count);
+      if (count) announce(count);
     } else if (previousView.auction?.running && !view.auction?.running) {
       audio.stopVoice();
     }
@@ -151,7 +207,7 @@ function start(root: HTMLElement): void {
   };
   const showroom = createShowroom(root, dispatch);
   const houseShowroom = createHouseShowroom(root, dispatch, () => phone.homeActivities());
-  const phone = createPhone(root, dispatch, () => platformWindow(showRewardedVideo));
+  const phone = createPhone(root, dispatch, () => platformWindow(showRewardedVideo), languageControl);
 
   const shop = element('dialog','coin-shop');
   shop.setAttribute('aria-label','Магазин монет');
@@ -260,7 +316,10 @@ function start(root: HTMLElement): void {
       checkedPurchases = true;
       void restorePurchases();
     }
-    if (nextState.base.opening !== null) return view;
+    if (nextState.base.opening !== null) {
+      root.querySelector('.garage__header')?.append(languageControl());
+      return view;
+    }
     const menu = element('details', 'game-menu');
     const tipsToggle = actionButton('', 'garage__button', () => setTips(!tipsHidden, true));
     function setTips(hidden: boolean, focusMenu = false): void {
@@ -279,7 +338,7 @@ function start(root: HTMLElement): void {
     }
     const menuActions = element('div', 'game-menu__actions');
     menuActions.append(actionButton('Начать заново', 'garage__button', () => {
-      if (window.confirm('Начать новую игру? Текущая партия будет удалена.')) startNew();
+      if (window.confirm(translateText('Начать новую игру? Текущая партия будет удалена.', language.locale))) startNew();
     }), tipsToggle);
     const sound = actionButton(muted ? 'Включить звук' : 'Выключить звук', 'garage__button', () => {
       muted = !muted;
@@ -289,8 +348,8 @@ function start(root: HTMLElement): void {
     });
     if (nextState.base.base.game.phase === 'hub' && !view.paidVisit?.open)
       menuActions.prepend(actionButton('Магазин монет', 'garage__button', () => { menu.open = false; openShop(); }));
-    menuActions.append(sound);
-    menu.append(element('summary', '', 'Меню'), menuActions);
+    menuActions.append(sound, languageControl());
+    menu.append(element('summary', '', '🌐 Меню'), menuActions);
     const header = root.querySelector('.garage__header');
     header?.querySelector('.game-menu')?.remove();
     header?.append(menu);
@@ -331,6 +390,7 @@ function start(root: HTMLElement): void {
   }
 
   resume();
+  refreshLanguage();
   // The opening scene can still be downloading when its controls are mounted.
   const openingImage = root.querySelector('img');
   const painted = () => requestAnimationFrame(() => {
@@ -341,4 +401,4 @@ function start(root: HTMLElement): void {
 }
 
 const root = document.getElementById('app');
-if (root) start(root);
+if (root) void start(root);

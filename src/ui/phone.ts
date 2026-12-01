@@ -34,7 +34,7 @@ export function incomingRing(view: Stage7View) {
   return undefined;
 }
 
-export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchReview = showRewardedVideo) {
+export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchReview = showRewardedVideo, languageControl?: () => HTMLElement) {
   const dialog = element('dialog', 'game-phone');
   dialog.setAttribute('aria-labelledby', 'game-phone-title');
   root.after(dialog);
@@ -140,7 +140,9 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
       if (app === 'smallTalk' && casualTopic) open('smallTalk');
       else open(app === 'smallTalk' ? 'chat' : app === 'conversation' ? 'calls' : 'home');
     }));
-    header.append(title, button('Закрыть', 'close', () => dialog.close()));
+    header.append(title);
+    if (languageControl) header.append(languageControl());
+    header.append(button('Закрыть', 'close', () => dialog.close()));
     const status = element('p', 'game-phone__status');
     const clock = element('time', '', calendar.time);
     clock.dateTime = calendar.time;

@@ -60,8 +60,8 @@ export function renderShop(dialog: HTMLDialogElement, options: {
   }
   const status = element('p','coin-shop__status',options.message);
   status.setAttribute('role','status');
-  dialog.replaceChildren(header,grid,details,free,extras,status);
-  if (!options.catalog.length) dialog.append(element('small','coin-shop__availability','Платные покупки откроются после подключения каталога Яндекс Игр.'));
+  const hasCatalog = options.catalog.length > 0;
+  dialog.replaceChildren(header, ...(hasCatalog ? [grid, details, free, extras, status] : [free, status]));
   if (options.restore) dialog.append(actionButton('Восстановить покупки','garage__button',options.restore));
   if (!dialog.open) { dialog.showModal(); close.focus({preventScroll:true}); }
 }
