@@ -1,29 +1,29 @@
 {
   "intro-01": {
-    "line": "What was the first thing you noticed in our backyard?",
-    "perspective": "The first thing I noticed was the wicket creaking.",
+    "line": "What was the first thing you noticed in our yard?",
+    "perspective": "I noticed the gate creaking first.",
     "answers": [
-      "The window where the lights are on in the evening.",
+      "The window that lights up in the evening.",
       "Can you tell me how you're doing?",
       "Can we get back to that later?"
     ],
     "reactions": [
-      "You saw my light, I read by the window at night.",
-      "The first thing I noticed was the wicket creaking.",
+      "That was my light! I read by the window in the evenings.",
+      "I noticed the gate creaking first.",
       "All right, we'll get to know each other."
     ]
   },
   "intro-02": {
-    "line": "What's the best way to talk to you?",
-    "perspective": "It's easier on you, too.",
+    "line": "What should I call you?",
+    "perspective": "First names are easier for me too.",
     "answers": [
-      "Let's go straight to you.",
+      "Let’s just use first names.",
       "I'm interested in your opinion.",
       "I'd like to think a little bit."
     ],
     "reactions": [
-      "Then we agreed, and you came to me, too.",
-      "It's easier on you, too.",
+      "Deal. You can call me Vasilisa.",
+      "First names are easier for me too.",
       "All right, we'll get to know each other."
     ]
   },
@@ -36,13 +36,13 @@
       "I'm not ready to discuss it today."
     ],
     "reactions": [
-      "Now you know one, knock if you need help.",
+      "Well, now you know one. Knock if you ever need help.",
       "I usually look for bread nearby.",
       "All right, we'll get to know each other."
     ]
   },
   "intro-04": {
-    "line": "What does your corner mean to you?",
+    "line": "What does having a place of your own mean to you?",
     "perspective": "For me, the house starts with curtains.",
     "answers": [
       "A place where you can safely close the door.",
@@ -73,7 +73,7 @@
     "line": "What brings you to the auction?",
     "perspective": "I'm curious about what stories people leave in boxes.",
     "answers": [
-      "I want to try to live my own business.",
+      "I want to see if I can make a living buying and selling things.",
       "I'm interested in your opinion.",
       "I'd like to think a little bit."
     ],

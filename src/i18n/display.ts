@@ -20,7 +20,7 @@ export function localizeDisplay(body: HTMLElement, current: () => Locale) {
     if (node instanceof Text) {
       const rendered = value(node, '', node.data);
       if (rendered !== node.data) node.data = rendered;
-    } else if (node instanceof HTMLElement && !node.closest('[data-language-control], script, style, textarea, [contenteditable=true]')) {
+    } else if (node instanceof HTMLElement && !node.closest('script, style, textarea, [contenteditable=true]')) {
       for (const attr of attributes) {
         const raw = node.getAttribute(attr);
         if (raw === null) continue;
@@ -32,7 +32,7 @@ export function localizeDisplay(body: HTMLElement, current: () => Locale) {
   }
   const observer = new MutationObserver(records => {
     for (const record of records) {
-      if (!record.target.isConnected || record.target.parentElement?.closest('[data-language-control], textarea, [contenteditable=true]')) continue;
+      if (!record.target.isConnected || record.target.parentElement?.closest('textarea, [contenteditable=true]')) continue;
       if (record.type === 'childList') record.addedNodes.forEach(visit);
       else visit(record.target);
     }

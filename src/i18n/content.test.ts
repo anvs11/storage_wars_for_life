@@ -38,3 +38,18 @@ it('covers every social scene and preserves the answer and reaction indices', ()
     expect(translateText(find.clue, 'en')).toBe(find.clueEn);
   }
 });
+
+it.each([
+  ['Язык', 'Language'],
+  ['Авто', 'Auto'],
+  ['Русский', 'Русский'],
+  ['Понедельник · день 12', 'Monday · day 12'],
+  ['Договорились! Встреча в календаре · день 12', 'It’s a date! Scheduled for day 12'],
+  ['· билет 500 ₽', '· ticket 500 ₽'],
+  ['Телефон · новых уведомлений 2', 'Phone · 2 new notifications'],
+  ['К объявлению', 'Create listing'],
+  ['До', 'To'],
+] as const)('translates %s at the display boundary', (source, expected) => {
+  expect(translateText(source, 'en')).toBe(expected);
+  expect(translateText(source, 'ru')).toBe(source);
+});

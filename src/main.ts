@@ -80,8 +80,8 @@ async function start(root: HTMLElement): Promise<void> {
     label.dataset.languageControl = '';
     label.append(element('span', '', '🌐'));
     const control = element('select', '');
-    control.setAttribute('aria-label', 'Язык / Language');
-    for (const [id, name] of [['auto', 'Auto'], ['ru', 'Русский'], ['en', 'English']] as const) {
+    control.setAttribute('aria-label', 'Язык');
+    for (const [id, name] of [['auto', 'Авто'], ['ru', 'Русский'], ['en', 'English']] as const) {
       const option = element('option', '', name);
       option.value = id;
       control.append(option);
@@ -89,8 +89,6 @@ async function start(root: HTMLElement): Promise<void> {
     control.value = language.preference;
     control.onchange = () => {
       language.choose(control.value as LanguagePreference);
-      for (const select of document.querySelectorAll<HTMLSelectElement>('[data-language-control] select'))
-        select.value = language.preference;
       audio.stopVoice();
       captions.textContent = '';
       document.documentElement.lang = language.locale;
@@ -207,7 +205,7 @@ async function start(root: HTMLElement): Promise<void> {
   };
   const showroom = createShowroom(root, dispatch);
   const houseShowroom = createHouseShowroom(root, dispatch, () => phone.homeActivities());
-  const phone = createPhone(root, dispatch, () => platformWindow(showRewardedVideo), languageControl);
+  const phone = createPhone(root, dispatch, () => platformWindow(showRewardedVideo));
 
   const shop = element('dialog','coin-shop');
   shop.setAttribute('aria-label','Магазин монет');
@@ -316,11 +314,15 @@ async function start(root: HTMLElement): Promise<void> {
       checkedPurchases = true;
       void restorePurchases();
     }
-    if (nextState.base.opening !== null) {
-      root.querySelector('.garage__header')?.append(languageControl());
-      return view;
-    }
     const menu = element('details', 'game-menu');
+    const menuActions = element('div', 'game-menu__actions');
+    const languagePicker = languageControl();
+    menuActions.append(languagePicker);
+    menu.append(element('summary', '', '🌐 Меню'), menuActions);
+    const header = root.querySelector('.garage__header');
+    header?.querySelector('.game-menu')?.remove();
+    header?.append(menu);
+    if (nextState.base.opening !== null) return view;
     const tipsToggle = actionButton('', 'garage__button', () => setTips(!tipsHidden, true));
     function setTips(hidden: boolean, focusMenu = false): void {
       tipsHidden = hidden;
@@ -336,8 +338,7 @@ async function start(root: HTMLElement): Promise<void> {
       tipsToggle.textContent = tipsHidden ? 'Показать обучение' : 'Скрыть обучение';
       if (!tipsHidden) mountFirstSteps(root, nextState, view, () => setTips(true, true));
     }
-    const menuActions = element('div', 'game-menu__actions');
-    menuActions.append(actionButton('Начать заново', 'garage__button', () => {
+    menuActions.prepend(actionButton('Начать заново', 'garage__button', () => {
       if (window.confirm(translateText('Начать новую игру? Текущая партия будет удалена.', language.locale))) startNew();
     }), tipsToggle);
     const sound = actionButton(muted ? 'Включить звук' : 'Выключить звук', 'garage__button', () => {
@@ -348,11 +349,7 @@ async function start(root: HTMLElement): Promise<void> {
     });
     if (nextState.base.base.game.phase === 'hub' && !view.paidVisit?.open)
       menuActions.prepend(actionButton('Магазин монет', 'garage__button', () => { menu.open = false; openShop(); }));
-    menuActions.append(sound, languageControl());
-    menu.append(element('summary', '', '🌐 Меню'), menuActions);
-    const header = root.querySelector('.garage__header');
-    header?.querySelector('.game-menu')?.remove();
-    header?.append(menu);
+    languagePicker.before(sound);
     renderTips();
     return view;
   }

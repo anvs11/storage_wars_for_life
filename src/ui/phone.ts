@@ -34,7 +34,7 @@ export function incomingRing(view: Stage7View) {
   return undefined;
 }
 
-export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchReview = showRewardedVideo, languageControl?: () => HTMLElement) {
+export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchReview = showRewardedVideo) {
   const dialog = element('dialog', 'game-phone');
   dialog.setAttribute('aria-labelledby', 'game-phone-title');
   root.after(dialog);
@@ -141,7 +141,6 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
       else open(app === 'smallTalk' ? 'chat' : app === 'conversation' ? 'calls' : 'home');
     }));
     header.append(title);
-    if (languageControl) header.append(languageControl());
     header.append(button('Закрыть', 'close', () => dialog.close()));
     const status = element('p', 'game-phone__status');
     const clock = element('time', '', calendar.time);
@@ -156,7 +155,18 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
       image.alt = 'Василиса';
       return image;
     };
-    const note = (line: string) => stack.append(element('p', 'game-phone__note', line));
+    type Line = string | readonly (string | false | undefined)[];
+    function paragraph(className: string, line: Line) {
+      if (typeof line === 'string') return element('p', className, line);
+      const paragraph = element('p', className);
+      for (const part of line) {
+        if (!part) continue;
+        if (paragraph.hasChildNodes()) paragraph.append(' ');
+        paragraph.append(part);
+      }
+      return paragraph;
+    }
+    const note = (line: Line) => stack.append(paragraph('game-phone__note', line));
 
     function finishScene(c: typeof phone.conversations[number]) {
       if (!c.canFinish || !c.last) return;
@@ -288,7 +298,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
       finishScene(c);
       if (c.scene) {
         const scene = c.scene;
-        note([c.context, scene.line].filter(Boolean).join(' '));
+        note([c.context, scene.line]);
         scene.answers.forEach((answer, target) => stack.append(button(answer, scene.id + target, () =>
           dispatch({ type: 'phone', choice: 'sceneReply', sceneId: scene.id, channel: c.channel, target, expectedRevision: revision }))));
       }
@@ -329,8 +339,8 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
         const { active, next, daysUntil } = phone.relationship;
         const history = element('div', 'game-phone__chat');
         history.setAttribute('aria-label', 'Переписка с соседкой');
-        const bubble = (text: string, outgoing = false) =>
-          history.append(element('p', outgoing ? 'game-phone__bubble game-phone__bubble--me' : 'game-phone__bubble', text));
+        const bubble = (text: Line, outgoing = false) =>
+          history.append(paragraph(outgoing ? 'game-phone__bubble game-phone__bubble--me' : 'game-phone__bubble', text));
         const exchanges = phone.messages.filter(message => message.choice !== 'call' && message.choice !== 'answer')
           .map(message => ({
             day: message.day, revision: message.id, incoming: message.text,
@@ -352,7 +362,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
         const conversation = phone.conversations.find(c => c.channel === 'neighbor');
         const scene = conversation?.scene;
         if (scene && !active) {
-          bubble([conversation.context, scene.line].filter(Boolean).join(' '));
+          bubble([conversation.context, scene.line]);
           const replies = element('div', 'game-phone__stack');
           scene.answers.forEach((answer, target) => replies.append(button(answer, scene.id + target, () =>
             dispatch({ type: 'phone', choice: 'sceneReply', sceneId: scene.id, channel: 'neighbor', target, expectedRevision: revision }))));
@@ -452,14 +462,14 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
         const transcript = element('div','game-phone__transcript');
         transcript.setAttribute('aria-label','История звонка');
         stack.append(transcript);
-        const line = (text:string, player = false) => transcript.append(element('p', player ? 'game-phone__bubble game-phone__bubble--me' : 'game-phone__bubble', text));
+        const line = (text: Line, player = false) => transcript.append(paragraph(player ? 'game-phone__bubble game-phone__bubble--me' : 'game-phone__bubble', text));
         line('Привет! Рада тебя слышать. Как прошёл день?');
         if (session.mood === undefined) moods.forEach((label,i) => stack.append(reply(label,'callMood',i)));
         else {
           line(moods[session.mood]!, true);
           const scene = phone.callScene;
           if (scene) {
-            line([reactions[session.mood], session.context, scene.line].filter(Boolean).join(' '));
+            line([reactions[session.mood], session.context, scene.line]);
             if (session.answer === undefined) scene.answers.forEach((label,i) => stack.append(reply(label,'callTopic',i)));
             else {
               line(scene.answers[session.answer]!, true);
@@ -467,13 +477,14 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
             }
           }
           if (session.plan === undefined && (!scene || session.answer !== undefined)) {
-            line([!scene && reactions[session.mood], phone.meeting ? 'Наши планы в силе?' : phone.canBook && phone.invitation.allowed ? phone.invitation.title : 'Сегодня встретиться не получится. Созвонимся позже?'].filter(Boolean).join(' '));
+            line([!scene && reactions[session.mood], phone.meeting ? 'Наши планы в силе?' : phone.canBook && phone.invitation.allowed ? phone.invitation.title : 'Сегодня встретиться не получится. Созвонимся позже?']);
             if (phone.meeting) stack.append(reply('Встретимся, как договаривались.', 'callPlan', 0));
             else if (phone.canBook && phone.invitation.allowed) plans.slice(0,2).forEach((label,i) => stack.append(reply(label,'callPlan',i)));
             stack.append(reply(plans[2]!, 'callPlan', 2));
           } else if (session.plan !== undefined && session.plan !== 2 && phone.meeting) {
             line('Встретимся в день ' + phone.meeting.day + '.', true);
-            line('Договорились! Встреча в календаре · день ' + phone.meeting.day + (phone.meeting.kind === 'cinema' ? ' · билет ' + rubles(phone.cinemaPrice) : ''));
+            line(['Договорились! Встреча в календаре · день ' + phone.meeting.day,
+              phone.meeting.kind === 'cinema' && '· билет ' + rubles(phone.cinemaPrice)]);
             stack.append(button('К встречам', 'agenda', () => open('meetings')));
           } else if (session.plan === 2) { line(plans[2]!, true); line('Хорошо, отдохни. Созвонимся позже.'); }
         }
