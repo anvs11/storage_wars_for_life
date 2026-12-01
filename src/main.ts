@@ -3,22 +3,24 @@ import { entitlement, type Product } from './game/purchases';
 import { settlePurchase, type Payments, type PlatformProduct } from './platform/purchases';
 import { testPayments } from './platform/yandex-ads';
 import { weekOf } from './game/life';
+import { auctionCallStart } from './game/open-bidding';
 import { openNewGarage } from './ui/garage-opening';
 import { createAuctionAudio } from './ui/auction-audio';
-import { auctioneerLine } from './ui/auction-bidders';
 import { getView, newGame, purchaseDay, restartProfile } from './game/stage7-engine';
 import type { Stage7Dispatch, Stage7State } from './game/stage7-engine';
 import type { SaveStorage } from './platform/save';
 import { applySavedCommand, load, resetSave } from './platform/stage7-save';
 import { signalGameReady, showFullscreenAd, showRewardedVideo } from './platform/yandex-ads';
-import { actionButton, element, rubles } from './ui/dom';
+import { actionButton, element } from './ui/dom';
 import { mountStage7 } from './ui/stage7';
 import { mountFirstSteps } from './ui/first-steps';
 import { createShowroom } from './ui/showroom';
 import { createHouseShowroom } from './ui/house-showroom';
-import { createPhone } from './ui/phone';
+import { createPhone, incomingRing } from './ui/phone';
 
 const tipsPreference = 'storage-wars.hide-tips';
+const bidQuestions = ['bid-ask-1', 'bid-ask-2', 'bid-ask-3'] as const;
+const closingCount = ['count-once', 'count-twice', 'count-three'] as const;
 
 function start(root: HTMLElement): void {
   const storage: SaveStorage = {
@@ -37,22 +39,30 @@ function start(root: HTMLElement): void {
   root.before(feedback);
 
   let state: Stage7State | undefined;
+  let displayedView: ReturnType<typeof getView> | undefined;
   let watching = false;
   let nightAdPending = false;
   const audio = createAuctionAudio();
   let muted = false;
   let showingPlatform = false;
-  document.addEventListener('visibilitychange', () => audio.setPaused(document.hidden || showingPlatform));
+  let sdkPaused = false;
+  let blurred = false;
+  const paused = () => document.hidden || blurred || showingPlatform || sdkPaused;
+  const syncPause = () => audio.setPaused(paused());
+  document.addEventListener('visibilitychange', syncPause);
+  window.addEventListener('blur', () => { blurred = true; syncPause(); });
+  window.addEventListener('focus', () => { blurred = false; syncPause(); });
+  syncPause();
   async function platformWindow<T>(run: () => Promise<T>): Promise<T> {
     showingPlatform = true;
-    audio.setPaused(true);
+    syncPause();
     const panels = [root, ...document.querySelectorAll<HTMLElement>('dialog[open]')].filter(el => !el.inert);
     panels.forEach(el => { el.inert = true; });
     try { return await run(); }
     finally {
       panels.forEach(el => { el.inert = false; });
       showingPlatform = false;
-      audio.setPaused(document.hidden);
+      syncPause();
     }
   }
   let tipsHidden = false;
@@ -89,30 +99,44 @@ function start(root: HTMLElement): void {
     }
     const visit = result.state.paidVisit?.record;
     const previous = state;
-    const won = result.state.base.base.game.phase === 'reveal' && previous.base.base.game.phase === 'inspection';
+    const previousView = displayedView!;
+    const previousGame = previous.base.base.game;
+    const game = result.state.base.base.game;
+    const won = game.phase === 'reveal' && (previousGame.phase === 'inspection' || previousGame.phase === 'bidding');
     const rivalBid = command.type === 'auctionTick' && result.state.base.base.game.phase === 'inspection'
       && (result.state.round?.bids.length ?? 0) > (previous.round?.bids.length ?? 0);
-    const lost = command.type === 'auctionTick' && result.state.base.base.game.phase === 'result';
-    show(result.state, '', visit !== undefined && visit !== state.paidVisit?.record);
-    if (won || lost || rivalBid || command.type === 'openBox' || command.type === 'bid') {
-      audio.play(won || lost ? 'win' : command.type === 'openBox' ? 'reveal' : 'bid');
+    const lost = command.type === 'auctionTick' && game.phase === 'result';
+    const view = show(result.state, '', visit !== undefined && visit !== previous.paidVisit?.record);
+    if (won || lost || rivalBid || command.type === 'bid' || command.type === 'openBox') {
       if (!muted && window.navigator.userActivation?.isActive) navigator.vibrate?.(20);
     }
-    const game = result.state.base.base.game;
-    if (won && game.phase === 'reveal') audio.announce(`Лот ваш за ${rubles(game.purchasePrice)}!`);
-    else if (lost) audio.announce(getView(result.state).closingCall ?? 'Торги окончены.');
-    else if (command.type === 'startAuction' || command.type === 'bid' || command.type === 'auctionTick') {
-      const currentAuction = getView(result.state).auction;
-      if (currentAuction?.running) {
-        const line = auctioneerLine(currentAuction);
-        const previousAuction = getView(previous).auction;
-        if (command.type === 'startAuction' || !previousAuction || line !== auctioneerLine(previousAuction)) audio.announce(line);
-      }
+    if (won || lost) {
+      audio.play('gavel');
+      audio.announce(won ? 'sold-player' : previous.round?.bids.length ? 'sold-rival' : 'unsold');
+    } else if (command.type === 'startAuction') {
+      audio.announce('auction-start');
+    } else if (command.type === 'bid' || rivalBid) {
+      audio.play('bid');
+      audio.announce(rivalBid ? bidQuestions[(view.auction?.offerIndex ?? 0) % bidQuestions.length]! : 'bid-accepted');
+    } else if (command.type === 'auctionTick' && view.auction?.running) {
+      const count = closingCount[view.auction.elapsed - auctionCallStart];
+      if (count) audio.announce(count);
+    } else if (previousView.auction?.running && !view.auction?.running) {
+      audio.stopVoice();
     }
+    if (command.type === 'openBox') audio.play('box-open');
+    if (command.type === 'inspect') audio.play('find');
+    if (game.bank > previousGame.bank && (command.type === 'instantSale' || command.type === 'acceptOffer' ||
+        command.type === 'sellItem' || command.type === 'sellAll' || command.type === 'sellVehicle' ||
+        command.type === 'phone' && (command.choice === 'sell' || command.choice === 'specialSale'))) audio.play('sale');
+    if (command.type === 'buyHouse' || command.type === 'buyVehicle' || command.type === 'buyPersonalCar' ||
+        command.type === 'buyBaggage') audio.play('purchase');
+    if (view.phone.available && !incomingRing(view) &&
+        (view.phone.unread > previousView.phone.unread || view.marketUnread > previousView.marketUnread)) audio.play('notification');
     if (command.type === 'buyHouse') {
       houseShowroom.close();
       openNewGarage(root, command.level, () => dispatch({ type: 'navigate', room: 'garage',
-        expectedRevision: result.state.base.base.game.revision }), () => audio.play('unlock'));
+        expectedRevision: result.state.base.base.game.revision }), audio.play);
     }
     if (command.type === 'sleep' && !entitlement(result.state.receipts ?? [],'remove_forced_ads', purchaseDay(result.state))) {
       const returnFocus = root.contains(document.activeElement);
@@ -206,10 +230,11 @@ function start(root: HTMLElement): void {
     });
   }
   let auctionTimer: number | undefined;
-  function show(nextState: Stage7State, message = '', animateVisit = false): void {
+  function show(nextState: Stage7State, message = '', animateVisit = false) {
     state = nextState;
     notify(message);
     const view = getView(state);
+    displayedView = view;
     const auctionRef = view.auction && view.screen.phase === 'inspection'
       ? { lotNumber: view.screen.lotNumber, offerIndex: view.auction.offerIndex } : undefined;
     const send: Stage7Dispatch = command => dispatch(auctionRef ? { ...command, auctionRef } : command);
@@ -217,7 +242,7 @@ function start(root: HTMLElement): void {
     if (view.auction && state.round) {
       const tick = () => {
         if (state !== nextState) return;
-        if (document.hidden || document.querySelector('dialog[open], .game-menu[open], .tour-curtain')) {
+        if (paused() || document.querySelector('dialog[open], .game-menu[open], .tour-curtain')) {
           auctionTimer = window.setTimeout(tick, 500);
         } else send({ type: 'auctionTick', expectedRevision: view.screen.revision });
       };
@@ -226,15 +251,16 @@ function start(root: HTMLElement): void {
     mountStage7(root, view, send, animateVisit, () => {
       if (view.screen.phase === 'job') dispatch({ type:'navigate', room:'home', expectedRevision:view.screen.revision });
       if (state?.base.base.game.phase === 'hub') openShop();
-    });
+    }, audio.play);
     showroom.update(view);
     houseShowroom.update(view);
     phone.update(view);
+    audio.setPhone(Boolean(incomingRing(view)), view.phone.available && (Boolean(view.phone.session) || view.phone.houseVisit === 'talk'));
     if (!checkedPurchases && nextState.base.base.game.phase === 'hub' && nextState.base.opening === null) {
       checkedPurchases = true;
       void restorePurchases();
     }
-    if (nextState.base.opening !== null) return;
+    if (nextState.base.opening !== null) return view;
     const menu = element('details', 'game-menu');
     const tipsToggle = actionButton('', 'garage__button', () => setTips(!tipsHidden, true));
     function setTips(hidden: boolean, focusMenu = false): void {
@@ -269,6 +295,7 @@ function start(root: HTMLElement): void {
     header?.querySelector('.game-menu')?.remove();
     header?.append(menu);
     renderTips();
+    return view;
   }
 
   function startNew(): void {
@@ -306,7 +333,9 @@ function start(root: HTMLElement): void {
   resume();
   // The opening scene can still be downloading when its controls are mounted.
   const openingImage = root.querySelector('img');
-  const painted = () => requestAnimationFrame(() => { void signalGameReady(); });
+  const painted = () => requestAnimationFrame(() => {
+    void signalGameReady(value => { sdkPaused = value; syncPause(); });
+  });
   if (openingImage) void openingImage.decode().catch(() => {}).then(painted);
   else painted();
 }

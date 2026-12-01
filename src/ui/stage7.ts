@@ -7,6 +7,7 @@ import { mountStage5 } from './mount';
 import { relationshipGoalFor } from './relationship';
 import { mountPaidVisit } from './stage7-trip';
 import { auctioneerLine, clearInspection, showInspection } from './auction-bidders';
+import type { SoundEffect } from './auction-audio';
 import { personalCarPicture, vehicleName, vehiclePicture } from './vehicle';
 import { mountLife } from './life';
 import './stage7.css';
@@ -49,7 +50,7 @@ function familyDatePanel(view: Stage7View, dispatch: Stage7Dispatch): HTMLElemen
 }
 
 export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage7Dispatch, animateVisit = false,
-  openShop?: () => void): void {
+  openShop?: () => void, play: (cue: SoundEffect) => void = () => {}): void {
   const { screen, calendar, paidVisit } = view;
   if (screen.phase !== 'inspection') clearInspection(root);
   const lifeFocus = root.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.lifeFocus : undefined;
@@ -122,6 +123,7 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     root.querySelectorAll<HTMLElement>('.auction-layout button, .cargo-target').forEach(button => { button.inert = true; });
     function closeDoor() {
       if (!curtain.isConnected) return;
+      play('door-close');
       const returning = !view.tour?.possible;
       root.classList.toggle('tour-returning', returning);
       root.classList.add('tour-moving');
@@ -181,7 +183,7 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
       showInspection(root, root.querySelector<HTMLElement>('.door-picture')!, screen.lotNumber,
         auction.participants.filter(p => p.id !== 'player').map(p => p.name), (view.tour?.stop ?? 1) > 1,
         () => dispatch({ type: 'startAuction', expectedRevision }),
-        advanceTour);
+        advanceTour, play);
     } else {
       bid.textContent = leading ? 'Ваша ставка лидирует' : 'Ставка ' + rubles(auction.ask);
       bid.disabled = leading || auction.skipped || auction.ask > view.auctionBank;

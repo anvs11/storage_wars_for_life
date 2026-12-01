@@ -1,15 +1,19 @@
 import { carBenefits, motorEvents, personalCars } from './personal-cars';
-import type { Stage7State } from './stage7-engine';
+import type { Stage7Command, Stage7State } from './stage7-engine';
 import { initialLife, isTurntable, lifeStats, weekOf } from './life';
 import { finishOuting, outingAvailable } from './stage7-calendar';
 import { economyFor, settleSales, updateStage5 } from './stage5-engine';
 import { applySpending } from './stage3-engine';
-import { phoneTopics } from './phone-dialogue';
+import { casualScenes, phoneTopics } from './phone-dialogue';
 import type { PhoneTopic } from './phone-dialogue';
+import { changeAffinity, weightedScore } from './affinity';
+import type { AffinityProgress, Scores } from './affinity';
+import { breakupThreshold, completeDiscussion, datingThreshold, inRelationship, recentSharedMemory, relationshipGraceDays, relationshipHistory, relationshipView } from './relationship-dialogue';
+import type { RelationshipDiscussion, RelationshipExchange } from './relationship-dialogue';
 
 import scenes from './social-scenes.json';
 import { homeActivities, housePrestige, houseLevel } from './houses';
-export const sceneById = new Map(scenes.map(scene => [scene.id, scene]));
+export const sceneById = new Map([...scenes, ...casualScenes].map(scene => [scene.id, scene]));
 const endings = {
   intro: ['Рада, что мы познакомились ближе.', 'Буду ждать следующего разговора.'],
   daily: ['С тобой и обычный день интереснее.', 'Договорились, до вечера.'],
@@ -17,6 +21,7 @@ const endings = {
   conflict: ['Спасибо, что выслушал меня до конца.', 'Хорошо, дадим друг другу время.'],
   event: ['Буду рада узнать, что у тебя получится дальше.', 'Отдыхай. Сегодня и правда был длинный день.'],
   future: ['Хорошо, что мы можем об этом говорить.', 'Не будем торопиться.'],
+  dating: ['Мне приятно, что мы можем так разговаривать.', 'Хорошо, напишу тебе позже.'],
   antique: ['Хорошо. Для оценки буду ждать подробностей о находке.', 'Если найдёте что-то необычное, пишите.'],
   tools: ['Договорились. Когда будет комплект, обсудим условия.', 'Хорошо, вернёмся к осмотру позже.'],
   premium: ['Благодарю. Обсудим предложение, когда вещь будет в наличии.', 'Останемся на связи.'],
@@ -27,11 +32,11 @@ function closingLine(group: string, index?: number) {
 }
 export type Channel = 'neighbor' | 'antique' | 'tools' | 'premium';
 interface Reply { closing?: number; viaCall?: true; revision?: number; scene: string; answer: number; day: number; context?: string }
-type Scores = Record<typeof lifeStats[number], number>;
 type Meeting = 'walk' | 'cinema' | 'drive';
 export const contactStatus = 45;
+export const moveInAffinity = 90;
 export const orderBudget = 18000;
-export const phoneChoices = ['relationshipLater', 'stayFriends', 'finishScene', 'callTopic', 'callMood', 'callPlan', 'endCall', 'bookHome','bookDrive', 'motorEvent', 'read', 'reply', 'text', 'answer', 'skipCall', 'callBackLater', 'declineCall', 'call',
+export const phoneChoices = ['smallTalk', 'discussRelationship', 'relationshipLater', 'stayFriends', 'finishScene', 'callTopic', 'callMood', 'callPlan', 'endCall', 'bookHome','bookDrive', 'motorEvent', 'read', 'reply', 'text', 'answer', 'skipCall', 'callBackLater', 'declineCall', 'call',
   'bookWalk', 'bookCinema', 'attend', 'reschedule', 'cancel', 'apologize', 'friendship', 'mutual', 'commit', 'introduce', 'sell', 'pickUpHouse', 'inviteHome', 'declineHome', 'laterHome', 'visitHome', 'sceneReply', 'specialSale', 'declineSpecial'] as const;
 export type PhoneChoice = typeof phoneChoices[number];
 export interface PhoneCommand {
@@ -60,7 +65,12 @@ interface Call {
 export interface PhoneState {
   readonly session?: { id: number; mood?: number; scene?: string; context?: string; answer?: number; plan?: number; promised: boolean };
   readonly homeHistory?: readonly { activity: number; day: number; listened?: true }[];
-  readonly relationshipLog?: readonly { day: number; revision: number; choice: 'commit' | 'mutual' | 'friendship' | 'relationshipLater' | 'stayFriends' }[];
+  readonly relationshipLog?: readonly RelationshipExchange[];
+  readonly relationshipDiscussion?: RelationshipDiscussion;
+  readonly affinityProgress?: AffinityProgress;
+  readonly datingSince?: number;
+  readonly relationshipContactDay?: number;
+  readonly breakupDay?: number;
   readonly motorVisits?: readonly number[];
   readonly lastDrive?: { day: number; car: typeof personalCars[number]['id'] };
   readonly replies?: readonly Reply[];
@@ -70,7 +80,7 @@ export interface PhoneState {
   readonly homeInvitationDay?: number;
   readonly houseVisit?: 'missed' | 'ring' | 'talk' | 'invited' | 'visited' | 'declined' | 'later';
   readonly scores: Scores;
-  readonly consent: 'friends' | 'mutual' | 'close';
+  readonly consent: 'friends' | 'mutual' | 'dating' | 'close';
   readonly milestone: boolean;
   readonly messages: readonly Message[];
   readonly read: number;
@@ -101,25 +111,23 @@ export function initialPhone(state: Stage7State): PhoneState {
 }
 
 export const phoneFor = (state: Stage7State): PhoneState => state.phone ?? initialPhone(state);
-const weightedScore = ({ trust, interest, reliability, memories }: Scores) => 35 * trust + 25 * interest + 25 * reliability + 15 * memories;
 export const relationshipScore = (phone: PhoneState) => Math.floor(weightedScore(phone.scores) / 100);
 export function relationshipTier(phone: PhoneState): string {
-  const score = weightedScore(phone.scores);
-  if (score < 2500) return 'Охлаждение';
-  if (score >= 8000 && phone.consent === 'close' && phone.milestone) return 'Близкие отношения';
-  if (score >= 5000 && phone.consent !== 'friends') return 'Взаимная симпатия';
+  if (phone.consent === 'close') return 'Близкие отношения';
+  if (phone.consent === 'dating') return 'Встречаетесь';
+  if (relationshipScore(phone) < 25) return 'Охлаждение';
   return 'Дружба';
+}
+
+export function canMoveIn(phone: PhoneState): boolean {
+  if (!inRelationship(phone) || phone.conflict) return false;
+  if (phone.consent === 'close') return relationshipScore(phone) >= datingThreshold;
+  return phone.datingSince !== undefined && (phone.meetDay ?? 0) > phone.datingSince && relationshipScore(phone) >= moveInAffinity;
 }
 
 export function phoneAvailable(state: Stage7State): boolean {
   return state.base.opening === null && state.base.base.game.phase === 'hub' &&
     !state.base.base.relationshipOpen && state.calendar.period !== 'night' && !state.paidVisit?.open;
-}
-
-function change(phone: PhoneState, effect: Partial<Scores>): PhoneState {
-  const scores = { ...phone.scores };
-  for (const key of lifeStats) scores[key] = Math.max(0, Math.min(100, scores[key] + (effect[key] ?? 0)));
-  return { ...phone, scores };
 }
 
 function addMessage(phone: PhoneState, topic: PhoneTopic, id: number, day: number, choice?: PhoneChoice): PhoneState {
@@ -130,7 +138,7 @@ function addMessage(phone: PhoneState, topic: PhoneTopic, id: number, day: numbe
 
 function penalize(phone: PhoneState, day: number): PhoneState {
   return phone.penaltyDay === day ? phone : {
-    ...change(phone, { trust: -8, reliability: -12, interest: -3 }), penaltyDay: day, conflict: true,
+    ...changeAffinity(phone, { trust: -8, reliability: -12, interest: -3 }, day, 'reconcile'), penaltyDay: day, conflict: true,
   };
 }
 
@@ -141,17 +149,29 @@ function suitableItem(state: Stage7State, id?: string) {
 }
 
 function contactAvailable(state: Stage7State, phone: PhoneState): boolean {
-  return state.base.base.game.status >= contactStatus || relationshipTier(phone) === 'Близкие отношения';
+  return state.base.base.game.status >= contactStatus || inRelationship(phone) && relationshipScore(phone) >= datingThreshold;
 }
 
 function hasMotorContact(phone: PhoneState, channel: Channel): boolean {
   return phone.motorVisits?.some(index => motorEvents[index]?.contact === channel) ?? false;
 }
 
+export const recentRepliesLimit = 40;
+function addReply(phone: PhoneState, reply: Reply) {
+  const replies = [...(phone.replies ?? []), reply];
+  if (replies.length <= sceneById.size + recentRepliesLimit) return replies;
+  const latest = new Map(replies.map(entry => [entry.scene, entry]));
+  // Keep the record of every one-shot scene and the visible portion of the chat.
+  return replies.filter((entry, index) => latest.get(entry.scene) === entry || index >= replies.length - recentRepliesLimit);
+}
+
 function conversations(state: Stage7State, phone: PhoneState, known: boolean) {
   const game = state.base.base.game;
   const level = houseLevel(state.base.house, state.base.workshop, game.assets.includes('home'));
   const history = phone.replies ?? [];
+  const lastByScene = new Map(history.map(entry => [entry.scene, entry]));
+  const dating = inRelationship(phone);
+  const day = state.calendar.day;
   const channels: Channel[] = [];
   if (known) channels.push('neighbor');
   if (level >= 2 || hasMotorContact(phone, 'antique')) channels.push('antique');
@@ -160,18 +180,25 @@ function conversations(state: Stage7State, phone: PhoneState, known: boolean) {
   return channels.map(channel => {
     const eligible = channel !== 'neighbor' ? [channel] : [
       ...(phone.conflict ? ['conflict'] : []), ...(phone.news?.length ? ['event'] : []),
-      ...(phone.consent !== 'friends' ? ['future'] : []), 'intro', 'daily', 'date'];
+      ...(dating ? ['dating', 'future'] : []), 'intro', 'daily', 'date'];
     const last = history.filter(entry => {
       const group = sceneById.get(entry.scene)?.group;
-      return channel === 'neighbor' ? !['antique','tools','premium'].includes(group ?? '') : group === channel;
+      return channel === 'neighbor' ? !['antique', 'tools', 'premium', 'casual'].includes(group ?? '') : group === channel;
     }).at(-1);
-    const fresh = scenes.filter(scene => eligible.includes(scene.group) && !history.some(r => r.scene === scene.id));
-    const urgent = fresh.filter(scene => scene.group === 'conflict' || scene.group === 'event');
-    const repeatable = channel === 'neighbor' ? scenes.filter(s => s.group === 'daily' && history.some(r =>
-      r.scene === s.id && state.calendar.day - r.day >= 7)) : [];
-    const pool = urgent.length ? urgent : fresh.length ? fresh : repeatable;
-    const scene = pool[(state.calendar.day - 1) % Math.max(1, pool.length)];
-    return { channel, scene: last?.day === state.calendar.day || channel === 'neighbor' && phone.talkDay === state.calendar.day ? undefined : scene, last,
+    const fresh = scenes.filter(scene => eligible.includes(scene.group) && !lastByScene.has(scene.id));
+    const urgent = fresh.filter(scene => scene.group === 'conflict');
+    const events = fresh.filter(scene => scene.group === 'event');
+    const backlog = channel === 'neighbor' && phone.news?.length ? scenes.filter(s => s.group === 'event') : [];
+    const dated = (phone.meetDay ?? 0) > (phone.datingSince ?? 0);
+    const romantic = fresh.filter(scene => scene.group === 'dating' &&
+      (scene.id !== 'dating-01' || !dated) && (scene.id !== 'dating-03' || dated));
+    const lastRomantic = history.filter(entry => sceneById.get(entry.scene)?.group === 'dating').at(-1);
+    const nextRomantic = day - (lastRomantic?.day ?? -1) >= 2 ? romantic : [];
+    const repeatable = channel === 'neighbor' ? scenes.filter(s => s.group === 'daily' && day - (lastByScene.get(s.id)?.day ?? day) >= 7) : [];
+    const everyday = fresh.filter(scene => !['conflict', 'event', 'dating'].includes(scene.group));
+    const pool = [urgent, nextRomantic, events, backlog, everyday, repeatable].find(group => group.length) ?? [];
+    const scene = pool[(day - 1) % Math.max(1, pool.length)];
+    return { channel, scene: last?.day === day || channel === 'neighbor' && phone.talkDay === day ? undefined : scene, last,
       context: scene?.group === 'event' ? phone.news?.[0] : undefined };
   });
 }
@@ -213,11 +240,13 @@ export function phoneView(state: Stage7State) {
   const { day, period } = state.calendar;
   const known = relationshipStep !== 'unmet';
   const latest = phone.messages.at(-1);
-  const score = weightedScore(phone.scores);
+  const score = relationshipScore(phone);
   const cinemaPrice = economyFor(state.base).offerPrice('cinema');
   const level = houseLevel(state.base.house, state.base.workshop, game.assets.includes('home'));
-  const deferred = phone.relationshipLog?.at(-1);
-  const paused = deferred?.day === day && (deferred.choice === 'relationshipLater' || deferred.choice === 'stayFriends');
+  const relationship = relationshipView(phone, day, known);
+  const casualHistory = phone.replies?.filter(reply => sceneById.get(reply.scene)?.group === 'casual') ?? [];
+  const smallTalk = known && !phone.session && phone.houseVisit !== 'talk' && !relationship.active && casualHistory.at(-1)?.day !== day
+    ? casualScenes.filter(scene => !casualHistory.some(reply => reply.scene === scene.id && day - reply.day < 7)) : [];
   const rated = state.base.reviews?.filter(r=>!r.excluded) ?? [];
   const activities = homeActivities.map((activity, index) => ({ ...activity, index, unlocked: activity.level <= level,
     ready: activity.cost <= game.bank && !phone.homeHistory?.some(entry => entry.activity === index && day - entry.day < 3) }));
@@ -226,11 +255,13 @@ export function phoneView(state: Stage7State) {
     return state.base.room === 'home' && !!activity?.unlocked && activity.ready && outingAvailable(period) && !phone.conflict;
   }
   const dateScene = phone.session?.answer === 0 ? phone.session.scene : undefined;
-  const invitation = dateScene === 'date-02' ? { kind:'cinema' as const, title:'Сходим в кино?', allowed: game.bank >= cinemaPrice && game.status >= 8 && outingAvailable(period) }
+  const invitation = dateScene === 'date-02' || dateScene === 'dating-02'
+    ? { kind:'cinema' as const, title:'Сходим в кино?', allowed: game.bank >= cinemaPrice && game.status >= 8 && outingAvailable(period) }
     : { kind:'walk' as const, title:'Может, выйдем прогуляться?', allowed:true };
   return {
     invitation, callScene: phone.session?.scene ? sceneById.get(phone.session.scene) : undefined,
-    session: phone.session, activities, homeHistory: phone.homeHistory ?? [], relationshipLog: phone.relationshipLog ?? [],
+    session: phone.session, activities, homeHistory: phone.homeHistory ?? [],
+    relationship, smallTalk, relationshipHistory: (phone.relationshipLog ?? []).flatMap(relationshipHistory),
     prestige: housePrestige[level] + (state.personalCar ? carBenefits[state.personalCar].prestige : 0),
     lastDrive: phone.lastDrive,
     canDrive: !!state.personalCar && period === 'evening',
@@ -250,30 +281,29 @@ export function phoneView(state: Stage7State) {
         previous: entry.last && sceneById.get(entry.last.scene)?.answers[entry.last.answer] };
     }),
     houseVisit: phone.houseVisit, available: phoneAvailable(state), known, canMeetNeighbor: game.status >= 8,
-    score: relationshipScore(phone), tier: relationshipTier(phone), status: game.status,
+    score, tier: relationshipTier(phone), status: game.status,
     sellerRating: rated.length
       ? (rated.reduce((sum, { stars }) => sum + stars, 0) / rated.length).toFixed(1).replace('.', ',') : null,
     neighborHistory: (phone.replies ?? []).flatMap(reply => {
       const scene = sceneById.get(reply.scene);
       if (!scene || reply.viaCall || ['antique', 'tools', 'premium'].includes(scene.group)) return [];
       return [{ day: reply.day, revision: reply.revision ?? 0,
+        opening: 'starter' in scene && typeof scene.starter === 'string' ? scene.starter : undefined,
         prompt: [reply.context, scene.line].filter(Boolean).join(' '),
         answer: scene.answers[reply.answer]!,
         closing: closingLine(scene.group, reply.closing), reaction: scene.reactions[reply.answer]! }];
     }),
     messages: phone.messages.map(message => ({ ...message, text: phoneTopics[message.topic][message.variant]! })),
     unread: phone.messages.filter(({ id }) => id > phone.read).length,
-    canReply: known && Boolean(latest && !latest.choice && latest.day === day) && phone.talkDay !== day && !phone.conflict,
+    canReply: known && Boolean(latest && latest.topic !== 'breakup' && !latest.choice && latest.day === day) && phone.talkDay !== day && !phone.conflict,
     canText: known && phone.talkDay !== day && !phone.conflict, canAnswer: !phone.session && phone.talkDay !== day, canCall: !phone.session && known && phone.talkDay !== day && !phone.conflict,
     call: phone.call ? { ...phone.call, text: phoneTopics.call[phone.call.id % phoneTopics.call.length]! } : undefined,
-    meeting: phone.meeting, canBook: known && !phone.conflict && score >= 2500 && !phone.meeting &&
+    meeting: phone.meeting, canBook: known && !phone.conflict && score >= 25 && !phone.meeting &&
       phone.meetDay !== day && day < Number.MAX_SAFE_INTEGER,
     cinemaPrice, canCinema: game.bank >= cinemaPrice && game.status >= 8 && outingAvailable(period),
     canAttend: Boolean(phone.meeting && phone.meeting.day === day &&
       (phone.meeting.kind === 'home' ? baseHomeReady() : phone.meeting.kind === 'walk' || (phone.meeting.kind === 'drive' ? !!state.personalCar && period === 'evening' : game.bank >= cinemaPrice && game.status >= 8 && outingAvailable(period)))),
-    conflict: phone.conflict === true, canFriendship: phone.consent !== 'friends',
-    canMutual: !paused && phone.consent === 'friends' && score >= 5000 && !phone.conflict,
-    canCommit: !paused && phone.consent === 'mutual' && phone.milestone && score >= 8000 && !phone.conflict,
+    conflict: phone.conflict === true,
     contact: phone.contact === true, canIntroduce: !phone.contact && contactAvailable(state, phone),
     order: phone.order, canSell: Boolean(phone.order && day <= phone.order.due && suitableItem(state, phone.order.itemId)),
   };
@@ -294,6 +324,14 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
   }
   let next: PhoneState;
   switch (command.choice) {
+    case 'smallTalk': {
+      const scene = view.smallTalk.find(topic => topic.id === command.sceneId);
+      const answer = command.target;
+      if (!scene || answer === undefined || ![0, 1, 2].includes(answer)) return state;
+      next = { ...(phone.conflict || answer === 2 ? phone : changeAffinity(phone, { interest: 2, memories: 1 }, day, 'talk')),
+        replies: addReply(phone, { revision: id, scene: scene.id, day, answer }) };
+      break;
+    }
     case 'bookHome': {
       const activity = view.activities.find(a => a.index === command.target);
       if (!view.canBook || !activity?.unlocked || !activity.ready || !outingAvailable(period)) return state;
@@ -308,8 +346,8 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
         command.sceneId !== String(session.id) || answer === undefined || ![0,1,2].includes(answer)) return state;
       next = { ...phone, session: { ...session, answer },
         ...(scene.group === 'event' && phone.news?.[0] === session.context ? { news: phone.news?.slice(1) ?? [] } : {}),
-        replies: [...(phone.replies ?? []).filter(r => r.scene !== scene.id), { revision: id, scene: scene.id, day, answer,
-          ...(session.context ? {context: session.context} : {}), viaCall: true }] };
+        replies: addReply(phone, { revision: id, scene: scene.id, day, answer,
+          ...(session.context ? {context: session.context} : {}), viaCall: true }) };
       break;
     }
     case 'callMood':
@@ -325,7 +363,7 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
         if (answer === undefined || ![0, 1, 2].includes(answer)) return state;
         if (command.choice === 'callMood') {
           if (session.mood !== undefined) return state;
-          next = { ...change(phone, { [answer === 0 ? 'interest' : 'trust']: 4, reliability: session.promised ? 9 : 0 }),
+          next = { ...changeAffinity(phone, { [answer === 0 ? 'interest' : 'trust']: 4, reliability: session.promised ? 9 : 0 }, day, 'talk'),
             talkDay: day, session: { ...session, mood: answer } };
         } else {
           if (session.mood === undefined || session.plan !== undefined || session.scene && session.answer === undefined || answer < 2 && !phone.meeting && (!view.canBook || !view.invitation.allowed)) return state;
@@ -365,17 +403,18 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
       const scene = conversation?.scene;
       const answer = command.target;
       if (!scene || scene.id !== command.sceneId || answer === undefined || ![0,1,2].includes(answer)) return state;
-      next = { ...(command.channel === 'neighbor' && answer < 2 ? change(phone, answer === 0 ? { interest: 1 } : { trust: 1 }) : phone),
+      next = { ...(command.channel === 'neighbor' && answer < 2
+        ? changeAffinity(phone, answer === 0 ? { interest: 4, memories: 1 } : { trust: 3, interest: 1 }, day, 'talk') : phone),
         ...(command.channel === 'neighbor' ? { talkDay: day } : {}),
-        replies: [...(phone.replies ?? []).filter(r => r.scene !== scene.id), { revision: id, scene: scene.id, answer, day, ...(conversation?.context ? { context: conversation.context } : {}) }] };
+        replies: addReply(phone, { revision: id, scene: scene.id, answer, day, ...(conversation?.context ? { context: conversation.context } : {}) }) };
       const homeDate = scene.id === 'date-07' ? 1 : scene.id === 'date-10' ? 4 : scene.id === 'date-13' ? 5 : undefined;
       if (homeDate !== undefined && answer === 0 && view.canBook && outingAvailable(period) &&
         view.activities[homeDate]?.ready && view.activities[homeDate]?.unlocked) {
         next = { ...next, meeting: { id, kind:'home', activity:homeDate, day } };
       }
       if (scene.group === 'event') next = { ...next, news: phone.news?.slice(1) ?? [] };
-      if (['date-01', 'date-02'].includes(scene.id) && answer === 0 && view.canBook) {
-        const kind = scene.id === 'date-02' ? 'cinema' : 'walk';
+      if (['date-01', 'date-02', 'dating-01', 'dating-02', 'dating-07'].includes(scene.id) && answer === 0 && view.canBook) {
+        const kind = scene.id === 'date-02' || scene.id === 'dating-02' ? 'cinema' : 'walk';
         if (kind !== 'cinema' || view.canCinema) next = { ...next, meeting: { id, kind, day } };
       }
       break;
@@ -392,7 +431,8 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
       break;
     case 'visitHome':
       if (phone.houseVisit !== 'invited' || base.room !== 'home') return state;
-      return { ...state, phone: { ...change(phone, { memories: 8 }), houseVisit: 'visited' },
+      return { ...state, phone: { ...changeAffinity(phone, { trust: 4, memories: 9, reliability: 3, interest: 3 }, day, 'visit'),
+        houseVisit: 'visited', milestone: true, meetDay: day },
         calendar: finishOuting(state.calendar), base: updateStage5(base, {}) };
     case 'read': {
       const last = phone.messages.at(-1)?.id ?? 0;
@@ -411,7 +451,7 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
         next = { ...phone, session: startCall(false) };
         break;
       }
-      next = addMessage({ ...change(phone, { interest: 4, ...(choice === 'reply' ? { reliability: 3 } : {}) }),
+      next = addMessage({ ...changeAffinity(phone, { interest: 4, ...(choice === 'reply' ? { reliability: 3 } : {}) }, day, 'talk'),
         talkDay: day, read: id }, 'hello', id, day, choice);
       break;
     }
@@ -468,14 +508,15 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
         if (!activity || command.sceneId !== undefined && command.sceneId !== 'listen') return state;
         const listened = command.sceneId === 'listen';
         return { ...state, calendar: finishOuting(state.calendar), base: updateStage5(base, {}, game.bank - activity.cost),
-          phone: { ...change(rest, { [listened ? 'trust' : activity.stat]: 4 }), milestone: true, meetDay: day,
+          phone: { ...changeAffinity(rest, { trust: 4, interest: 3, reliability: 3, memories: 6, [listened ? 'trust' : activity.stat]: 7 }, day, 'home'),
+            milestone: true, meetDay: day,
             homeHistory: [...(phone.homeHistory ?? []).slice(-29), { activity: activity.index, day, ...(listened ? {listened: true as const} : {}) }] } };
       }
       const paid = meeting.kind === 'cinema' ? applySpending(game, 'cinema', economyFor(base)) : game;
       if (meeting.kind === 'cinema' && paid === game) return state;
       const award = meeting.kind === 'walk' && !phone.socialMeeting ? 2 : 0;
       if (!Number.isSafeInteger(paid.status + award)) return state;
-      next = addMessage({ ...change(rest, { trust: 11, interest: 12, reliability: 11, memories: 17 }),
+      next = addMessage({ ...changeAffinity(rest, { trust: 11, interest: 12, reliability: 11, memories: 17 }, day, meeting.kind),
         ...(meeting.kind === 'drive' && state.personalCar ? { lastDrive: { day, car: state.personalCar } } : {}),
         milestone: true, meetDay: day, socialMeeting: true, read: id }, meeting.kind, id, day, 'attend');
       const calendar = finishOuting(state.calendar);
@@ -490,20 +531,33 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
     case 'apologize': {
       if (!phone.conflict) return state;
       const { conflict: _resolved, ...rest } = phone;
-      next = addMessage({ ...change(rest, { trust: 5, reliability: 5 }), read: id }, 'reconcile', id, day, 'apologize');
+      next = addMessage({ ...changeAffinity(rest, { trust: 5, reliability: 5 }, day, 'reconcile'), read: id }, 'reconcile', id, day, 'apologize');
+      break;
+    }
+    case 'discussRelationship': {
+      const offered = view.relationship.next;
+      if (!offered || command.sceneId !== offered.topic) return state;
+      const memory = recentSharedMemory(phone);
+      next = { ...phone, relationshipDiscussion: { topic: offered.topic, day, id,
+        ...(offered.revisit ? { revisit: offered.revisit } : memory && offered.topic !== 'separation' ? { memory } : {}) } };
       break;
     }
     case 'relationshipLater':
     case 'stayFriends':
-      if (!(view.canMutual || command.choice === 'relationshipLater' && view.canCommit)) return state;
-      next = { ...phone, relationshipLog: [...(phone.relationshipLog ?? []).slice(-19), { day, revision: id, choice: command.choice }] };
-      break;
     case 'friendship':
     case 'mutual':
-    case 'commit':
-      if (!(command.choice === 'friendship' ? view.canFriendship : command.choice === 'mutual' ? view.canMutual : view.canCommit)) return state;
-      next = { ...phone, relationshipLog: [...(phone.relationshipLog ?? []).slice(-19), { day, revision: id, choice: command.choice }], consent: command.choice === 'commit' ? 'close' : command.choice === 'mutual' ? 'mutual' : 'friends' };
+    case 'commit': {
+      const { relationshipDiscussion: discussion, datingSince, relationshipContactDay, ...rest } = phone;
+      const active = view.relationship.active;
+      if (!discussion || command.target !== discussion.id || !active?.answers.some(a => a.choice === command.choice && a.available)) return state;
+      const consent = command.choice === 'commit' ? 'dating' : command.choice === 'friendship' || command.choice === 'stayFriends'
+        ? 'friends' : phone.consent;
+      next = { ...rest, consent,
+        ...(inRelationship({ ...phone, consent }) && relationshipContactDay !== undefined ? { relationshipContactDay } : {}),
+        ...(consent === 'dating' ? { datingSince: command.choice === 'commit' ? day : datingSince ?? day } : {}),
+        relationshipLog: completeDiscussion(phone.relationshipLog ?? [], { day, revision: id, choice: command.choice, discussion }) };
       break;
+    }
     case 'introduce':
       if (!view.canIntroduce) return state;
       next = { ...phone, contact: true };
@@ -519,7 +573,33 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
   return { ...state, phone: next, base: updateStage5(base, {}) };
 }
 
-export function maintainPhone(before: Stage7State, next: Stage7State, command: { type: string }): Stage7State {
+function maintainDating(before: Stage7State, next: Stage7State, phone: PhoneState, command: Stage7Command): PhoneState {
+  if (!inRelationship(phone) || next.base.base.relationshipStep === 'movedIn') return phone;
+  const prior = phoneFor(before);
+  const { day } = next.calendar;
+  const spoke = phone.talkDay === day && phone.talkDay !== prior.talkDay ||
+    command.type === 'phone' && ['smallTalk', 'apologize', 'declineCall'].includes(command.choice);
+  const met = phone.meetDay === day && phone.meetDay !== prior.meetDay ||
+    next.paidVisit?.record !== before.paidVisit?.record && next.paidVisit?.record.together;
+  const contactDay = spoke || met || !inRelationship(prior) ? day : phone.relationshipContactDay ?? before.calendar.day;
+  let updated = { ...phone, relationshipContactDay: contactDay };
+  const silence = day - contactDay;
+  const newDay = day !== before.calendar.day;
+  if (newDay && silence > relationshipGraceDays) {
+    const loss = -Math.min(4, Math.max(1, relationshipScore(phone) - breakupThreshold));
+    updated = changeAffinity(updated, { trust: loss, interest: loss, reliability: loss, memories: loss }, day, 'reconcile');
+  }
+  const id = next.base.base.game.revision;
+  if (relationshipScore(updated) <= breakupThreshold && weightedScore(updated.scores) < weightedScore(prior.scores)) {
+    const { datingSince: _start, relationshipContactDay: _contact, relationshipDiscussion: _discussion,
+      meeting: _meeting, session: _session, ...rest } = updated;
+    return addMessage({ ...rest, consent: 'friends', breakupDay: day,
+      messages: rest.messages.filter(message => message.id !== id) }, 'breakup', id, day);
+  }
+  return newDay && silence === relationshipGraceDays ? addMessage(updated, 'distance', id, day) : updated;
+}
+
+export function maintainPhone(before: Stage7State, next: Stage7State, command: Stage7Command): Stage7State {
   if (before === next) return next;
   const known = next.base.base.relationshipStep !== 'unmet';
   if (!known && !next.phone && !next.base.base.game.assets.includes('home')) return next;
@@ -533,8 +613,12 @@ export function maintainPhone(before: Stage7State, next: Stage7State, command: {
     const previous = before.life ?? initialLife(before.base.base.relationshipStep);
     const effect: Partial<Scores> = {};
     for (const key of lifeStats) effect[key] = (next.life[key] - previous[key]) * 8;
-    if (previous.broken === next.life.broken || !next.life.broken) phone = change(phone, effect);
+    if (previous.broken === next.life.broken || !next.life.broken) phone = changeAffinity(phone, effect, day, 'story');
     else phone = penalize(phone, day);
+  }
+  if (command.type === 'confirmMoveIn') {
+    const { datingSince: _start, relationshipDiscussion: _discussion, relationshipContactDay: _contact, ...rest } = phone;
+    phone = { ...rest, consent: 'close', milestone: true };
   }
   if (known && command.type === 'buyHouse') {
     const { homeInvitationDay: _previous, ...rest } = phone;
@@ -586,6 +670,6 @@ export function maintainPhone(before: Stage7State, next: Stage7State, command: {
         price: Math.round(item.value * 1.15), due: Math.min(Number.MAX_SAFE_INTEGER, day + 3) } };
     }
   }
-  phone = refreshOrders(next, phone);
+  phone = refreshOrders(next, maintainDating(before, next, phone, command));
   return original === phone && !before.phone && !joined && !next.phone ? next : { ...next, phone };
 }

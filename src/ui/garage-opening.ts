@@ -1,12 +1,13 @@
 import { actionButton, element } from './dom';
 import { houses } from '../game/houses';
 import type { HouseLevel } from '../game/houses';
+import type { SoundEffect } from './auction-audio';
 
 const interiors = import.meta.glob<string>('./assets/house-garage-*.jpg', {
   eager: true, import: 'default', query: '?url',
 });
 
-export function openNewGarage(root: HTMLElement, level: HouseLevel, enter: () => void, unlockSound: () => void): void {
+export function openNewGarage(root: HTMLElement, level: HouseLevel, enter: () => void, play: (cue: SoundEffect) => void): void {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return enter();
   const dialog = element('dialog', 'garage-opening');
   dialog.setAttribute('aria-labelledby', 'opening-house-name');
@@ -18,8 +19,9 @@ export function openNewGarage(root: HTMLElement, level: HouseLevel, enter: () =>
   const lock = actionButton('Открыть замок', 'garage-opening__lock', () => {
     lock.disabled = true;
     skip.focus();
-    unlockSound();
+    play('lock-cut');
     shutter.classList.add('garage-opening__shutter--raised');
+    window.setTimeout(() => { if (dialog.isConnected) play('door-open'); }, 120);
     timer = window.setTimeout(finish, 900);
   });
   let timer: number | undefined;

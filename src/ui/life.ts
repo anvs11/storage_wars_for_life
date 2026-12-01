@@ -1,4 +1,5 @@
 import { choiceLabels } from '../game/life';
+import { moveInAffinity } from '../game/phone';
 import type { Stage7Command, Stage7Dispatch, Stage7View } from '../game/stage7-engine';
 import recordPlayer from './assets/scene-turntable.png';
 import { actionButton, element, rubles } from './dom';
@@ -24,10 +25,10 @@ export function mountLife(root: HTMLElement, view: Stage7View, dispatch: Stage7D
     const meter = element('progress', 'life-meter');
     meter.max = 100;
     meter.value = view.phone.score;
-    meter.setAttribute('aria-label', 'Отношения');
-    story.append(element('p', '', `${view.phone.tier} · ${view.phone.score} из 100`), meter);
+    meter.setAttribute('aria-label', 'Симпатия');
+    story.append(element('p', '', view.phone.tier), element('p', '', `Симпатия · ${view.phone.score} из 100`), meter);
     if (screen.nextGoal?.action === 'confirmMoveIn' && !screen.allowedActions.includes('confirmMoveIn')) {
-      story.append(element('p', 'hub__detail', 'Прежде чем съезжаться, поговорите о близких отношениях в телефоне.'));
+      story.append(element('p', 'hub__detail', `Сначала обсудите чувства в телефоне. Когда начнёте встречаться, проведите ещё одну встречу в другой день и наберите ${moveInAffinity} очков симпатии.`));
     }
     if (life.last) story.append(element('p', 'hub__detail', choiceLabels[life.last]));
     if (life.scene) {

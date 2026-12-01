@@ -7,6 +7,7 @@ import { isVenue } from '../game/stage7-events';
 import { offerMessage } from './hub';
 import riverside from './assets/visit-riverside.webp';
 import { closingChoices, contactStatus } from '../game/phone';
+import { datingThreshold } from '../game/relationship-dialogue';
 import type { PhoneChoice } from '../game/phone';
 import type { Stage7Dispatch, Stage7View } from '../game/stage7-engine';
 import type { Room } from '../game/stage5-contract';
@@ -15,13 +16,23 @@ import { actionButton, element, rubles } from './dom';
 import './phone.css';
 import { sellerIdentity, sellerProfile } from './seller-profile';
 
-type App = 'leisure' | 'home' | 'chat' | 'calls' | 'conversation' | 'meetings' | 'contacts' | 'profile';
-const names: Record<App, string> = { leisure: 'Досуг и улучшения', home: 'Телефон', chat: 'Личные сообщения', calls: 'Звонки', conversation: 'Разговор', meetings: 'Встречи', contacts: 'Контакты', profile: 'Профиль' };
+type App = 'leisure' | 'home' | 'chat' | 'smallTalk' | 'calls' | 'conversation' | 'meetings' | 'contacts' | 'profile';
+const names: Record<App, string> = { leisure: 'Досуг и улучшения', home: 'Телефон', chat: 'Личные сообщения', smallTalk: 'Темы для разговора', calls: 'Звонки', conversation: 'Разговор', meetings: 'Встречи', contacts: 'Контакты', profile: 'Профиль' };
 const playerLines: Partial<Record<PhoneChoice, string>> = {
   reply: 'Спасибо, что спросила. Расскажу, когда увидимся.', text: 'Привет! Как твой день?',
   call: 'Есть минутка поговорить?', answer: 'Привет, теперь могу говорить.',
   declineCall: 'Сегодня не получится созвониться.', apologize: 'Прости, что не предупредил.',
 };
+
+export function incomingRing(view: Stage7View) {
+  const { phone } = view;
+  if (!phone.available || view.paidVisit?.open || view.screen.phase === 'relationship' ||
+      phone.session || phone.houseVisit === 'talk') return undefined;
+  if (phone.houseVisit === 'ring') return { house: true } as const;
+  const call = phone.call;
+  if (call && call.due !== null && !call.hidden) return { house: false, id: call.id } as const;
+  return undefined;
+}
 
 export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchReview = showRewardedVideo) {
   const dialog = element('dialog', 'game-phone');
@@ -38,8 +49,8 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
   let error = '';
   let pendingSale = false;
   let previousCount: number | undefined;
+  let casualTopic: string | undefined;
   let leaving = false;
-  let discussion = false;
   const localClock = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   function refreshClock() {
     const text = localClock.format(new Date());
@@ -50,22 +61,13 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
   }
   window.setInterval(refreshClock, 1000);
 
-  function ringFor(phone: Stage7View['phone']) {
-    if (phone.session || phone.houseVisit === 'talk') return undefined;
-    if (phone.houseVisit === 'ring') return { house: true } as const;
-    const call = phone.call;
-    if (call && call.due !== null && !call.hidden) return { house: false, id: call.id } as const;
-    return undefined;
-  }
-
   function respondToRing(accept: boolean) {
-    const ring = ringFor(view.phone);
+    const ring = incomingRing(view);
     if (!ring || accept && !ring.house && !view.phone.canAnswer) return;
     const choice = ring.house ? accept ? 'pickUpHouse' : 'laterHome' : accept ? 'answer' : 'skipCall';
     dispatch({ type: 'phone', choice, ...(!ring.house ? { target: ring.id } : {}), expectedRevision: view.screen.revision });
     if (accept && !dialog.open && (view.phone.session || view.phone.houseVisit === 'talk')) {
       app = 'conversation';
-      discussion = false;
       pendingSale = false;
       render();
       dialog.showModal();
@@ -112,7 +114,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
     };
     const open = (next: App) => {
       app = next;
-      discussion = false;
+      casualTopic = undefined;
       pendingSale = false;
       error = '';
       render('title');
@@ -134,7 +136,10 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
     title.tabIndex = -1;
     title.dataset.phoneKey = 'title';
     const header = element('header', 'game-phone__header');
-    if (app !== 'home') header.append(button('Назад', 'back', () => open(app === 'conversation' ? 'calls' : 'home')));
+    if (app !== 'home') header.append(button('Назад', 'back', () => {
+      if (app === 'smallTalk' && casualTopic) open('smallTalk');
+      else open(app === 'smallTalk' ? 'chat' : app === 'conversation' ? 'calls' : 'home');
+    }));
     header.append(title, button('Закрыть', 'close', () => dialog.close()));
     const status = element('p', 'game-phone__status');
     const clock = element('time', '', calendar.time);
@@ -308,7 +313,18 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
         if (phone.canMeetNeighbor && meet.disabled) note('Открой телефон во дворе или между торгами.');
         stack.append(meet);
       } else {
-        stack.append(portrait(), element('strong', '', 'Василиса'));
+        const summary = element('div', 'game-phone__neighbor');
+        const profile = element('div', '');
+        const meter = element('meter', '');
+        meter.min = 0;
+        meter.max = 100;
+        meter.value = phone.score;
+        meter.setAttribute('aria-label', 'Симпатия');
+        profile.append(element('strong', '', 'Василиса'), element('p', 'game-phone__note', phone.tier),
+          element('p', 'game-phone__affinity', `Симпатия · ${phone.score} / 100`), meter);
+        summary.append(portrait(), profile);
+        stack.append(summary);
+        const { active, next, daysUntil } = phone.relationship;
         const history = element('div', 'game-phone__chat');
         history.setAttribute('aria-label', 'Переписка с соседкой');
         const bubble = (text: string, outgoing = false) =>
@@ -318,21 +334,22 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
             day: message.day, revision: message.id, incoming: message.text,
             answer: message.choice ? playerLines[message.choice] : undefined, prompt: undefined,
           }));
-        const changes = phone.relationshipLog.map(e => ({ ...e, prompt: 'Как ты видишь наши отношения?',
-          answer: {relationshipLater:'Мне нужно время.', stayFriends:'Я дорожу нашей дружбой.', mutual:'Мне тоже хочется стать ближе.', commit:'Я хочу быть с тобой.', friendship:'Мне важно сохранить дружбу.'}[e.choice],
-          incoming: {relationshipLater:'Конечно. Не хочу тебя торопить.', stayFriends:'Спасибо, что сказал прямо. Я тоже ценю нашу дружбу.', mutual:'Я рада, что это взаимно.', commit:'Мне хорошо рядом с тобой. Давай попробуем!', friendship:'Спасибо за честность. Останемся друзьями.'}[e.choice] }));
-        const timeline = [...exchanges, ...changes, ...phone.neighborHistory.map(reply => ({ ...reply, incoming: reply.reaction }))];
+        const timeline: { day: number; revision: number; opening?: string | undefined; prompt?: string | undefined; answer?: string | undefined;
+          incoming?: string | undefined; closing?: string | undefined }[] = [
+          ...exchanges, ...phone.relationshipHistory, ...phone.neighborHistory.map(reply => ({ ...reply, incoming: reply.reaction })),
+        ];
+        if (active) timeline.push({ day: active.day, revision: active.id, prompt: active.prompt });
         timeline.sort((a, b) => a.day - b.day || a.revision - b.revision);
-        for (const entry of timeline.slice(-20)) {
+        for (const entry of timeline) {
+          if (entry.opening) bubble(entry.opening, true);
           if (entry.prompt) bubble(entry.prompt);
           if (entry.answer) bubble(entry.answer, true);
           if (entry.incoming) bubble(entry.incoming);
-          if ('closing' in entry && typeof entry.closing === 'string') bubble(entry.closing);
+          if (entry.closing) bubble(entry.closing);
         }
         const conversation = phone.conversations.find(c => c.channel === 'neighbor');
         const scene = conversation?.scene;
-        const justDiscussed = phone.relationshipLog.at(-1)?.revision === revision;
-        if (scene && !discussion && !justDiscussed) {
+        if (scene && !active) {
           bubble([conversation.context, scene.line].filter(Boolean).join(' '));
           const replies = element('div', 'game-phone__stack');
           scene.answers.forEach((answer, target) => replies.append(button(answer, scene.id + target, () =>
@@ -340,30 +357,52 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
           stack.append(history, replies);
         } else if (history.childElementCount) stack.append(history);
         else note('Здесь будут ваши сообщения.');
-        if (conversation && !discussion && !justDiscussed) finishScene(conversation);
+        if (active) {
+          for (const reply of active.answers) stack.append(send(reply.answer, reply.choice, reply.available, active.id, reply.choice === 'commit'));
+        } else if (conversation) finishScene(conversation);
         const latest = phone.messages.at(-1);
         if (phone.unread) stack.append(send('Отметить прочитанным', 'read', true, latest?.id));
-        if (!discussion && !justDiscussed && phone.canReply) stack.append(send('Ответить', 'reply', true, latest?.id, true));
-        else if (!discussion && !justDiscussed && phone.canText) stack.append(send('Спросить, как день', 'text', true, undefined, true));
+        if (!active && !scene && phone.canReply) stack.append(send('Ответить', 'reply', true, latest?.id, true));
+        else if (!active && !scene && phone.canText) stack.append(send('Спросить, как день', 'text', true, undefined, true));
+        if (phone.smallTalk.length) stack.append(button('Просто пообщаться', 'small-talk', () => open('smallTalk')));
         if (phone.meeting) stack.append(button('Встреча в календаре · день ' + phone.meeting.day, 'chat-agenda', () => open('meetings')));
-        if (phone.relationshipLog.at(-1)?.day === calendar.day && phone.canBook) stack.append(button('Договориться о встрече', 'after-consent', () => open('meetings')));
+        else if (!active && phone.canBook) stack.append(button('Договориться о встрече', 'chat-agenda', () => open('meetings')));
         if (phone.conflict) {
           note('Ты пропустил договорённость. Можно объясниться.');
           stack.append(send('Извиниться', 'apologize', true, undefined, true));
         }
-        note(phone.tier + ' · ' + phone.score + ' / 100');
-        if (phone.canMutual || phone.canCommit || phone.canFriendship) {
-          if (!discussion) stack.append(button('Обсудить отношения', 'relationship', () => { discussion = true; render('title'); }));
-          else {
-            note(phone.canMutual ? 'Мне кажется, между нами что-то есть. У тебя тоже?' : 'Хочешь поговорить о нас?');
-            if (phone.canMutual) stack.append(send('Да, мне тоже хочется стать ближе', 'mutual'));
-            if (phone.canCommit) stack.append(send('Хочу быть с тобой', 'commit'));
-            if (phone.canFriendship) stack.append(send('Мне важно сохранить дружбу', 'friendship'));
-            if (phone.canMutual) stack.append(send('Мне важно сохранить дружбу', 'stayFriends'));
-            if (phone.canMutual || phone.canCommit) stack.append(send('Мне нужно время', 'relationshipLater'));
-            else stack.append(button('Оставим всё как есть', 'later', () => { discussion = false; render('relationship'); }));
+        if (next) {
+          const begin = button(next.label, 'relationship', () => dispatch({ type: 'phone', choice: 'discussRelationship',
+            sceneId: next.topic, expectedRevision: revision }), next.topic === 'dating');
+          if (next.topic === 'separation') {
+            const options = element('details', 'game-phone__relationship');
+            options.append(element('summary', '', 'Статус отношений'), begin);
+            stack.append(options);
+          } else {
+            stack.append(begin);
           }
+        } else if (!active && daysUntil && phone.tier === 'Дружба') {
+          note(`К этому разговору можно вернуться в день ${calendar.day + daysUntil}.`);
+        } else if (!active && !phone.conflict && phone.tier === 'Дружба') {
+          if (phone.score < datingThreshold) note(`Разговор о чувствах откроется при ${datingThreshold} очках симпатии.`);
+          else if (!phone.relationship.canAccept) note('Проведите время вместе, чтобы открыть разговор о чувствах.');
         }
+      }
+    }
+    if (app === 'smallTalk') {
+      const scene = phone.smallTalk.find(topic => topic.id === casualTopic);
+      if (scene) {
+        const exchange = element('div', 'game-phone__chat');
+        exchange.append(element('p', 'game-phone__bubble game-phone__bubble--me', scene.starter),
+          element('p', 'game-phone__bubble', scene.line));
+        stack.append(exchange);
+        scene.answers.forEach((answer, target) => stack.append(button(answer, 'casual-answer-' + target, () =>
+          dispatch({ type: 'phone', choice: 'smallTalk', sceneId: scene.id, target, expectedRevision: revision }))));
+      } else {
+        for (const topic of phone.smallTalk) stack.append(button(topic.title, topic.id, () => {
+          casualTopic = topic.id;
+          render('casual-answer-0');
+        }));
       }
     }
     if (app === 'calls') {
@@ -551,7 +590,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
         if (dialog.open) dialog.close();
         return;
       }
-      const ring = ringFor(view.phone);
+      const ring = incomingRing(view);
       incoming.hidden = ring === undefined;
       accept.disabled = ring?.house === false && !view.phone.canAnswer;
       if (!dialog.open) dialog.before(incoming);
@@ -564,7 +603,6 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
       const onYard = view.screen.phase === 'home';
       const trigger = actionButton(onYard ? '' : 'Телефон', 'game-phone-trigger', () => {
         app = view.phone.session || view.phone.houseVisit === 'talk' ? 'conversation' : 'home';
-        discussion = false;
         render();
         dialog.showModal();
         dialog.querySelector<HTMLElement>('[data-phone-key="close"]')?.focus();
@@ -587,7 +625,6 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
         const active = (document.activeElement as HTMLElement)?.dataset.phoneKey;
         error = '';
         pendingSale = false;
-        if (view.phone.relationshipLog.length !== previous?.phone.relationshipLog.length) discussion = false;
         if (view.phone.session && view.phone.session.id !== previous?.phone.session?.id ||
           view.phone.houseVisit === 'talk' && previous?.phone.houseVisit !== 'talk') {
           app = 'conversation';
@@ -595,6 +632,12 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
         } else if (app === 'conversation' && !view.phone.session && view.phone.houseVisit !== 'talk') {
           app = 'calls';
           render('title');
+        } else if (app === 'smallTalk' && !view.phone.smallTalk.length) {
+          app = 'chat';
+          casualTopic = undefined;
+          render('title');
+        } else if (app === 'chat' && view.phone.relationship.active && !previous?.phone.relationship.active) {
+          render(view.phone.relationship.active.answers.find(reply => reply.available)?.choice ?? 'title');
         } else render(active ?? 'title');
       }
     },

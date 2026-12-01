@@ -16,7 +16,7 @@ import { hasBonusAuction, requiresLongBed } from './transport';
 import { breakPromise, changeLife, initialLife, isTurntable, lifeScene, lifeScore, referralFor, weekOf } from './life';
 import { houseLevel } from './houses';
 import type { HouseLevel } from './houses';
-import { applyPhone, maintainPhone, phoneFor, phoneView, relationshipTier } from './phone';
+import { applyPhone, canMoveIn, maintainPhone, phoneFor, phoneView } from './phone';
 import type { PhoneCommand, PhoneState } from './phone';
 import type { LifeChoice, LifeState } from './life';
 import { cityRewardBonus } from './houses';
@@ -495,7 +495,7 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
     return reduce(rest, command);
   }
   if (command.type === 'phone') return applyPhone(state, command);
-  if (command.type === 'confirmMoveIn' && relationshipTier(phoneFor(state)) !== 'Близкие отношения') return state;
+  if (command.type === 'confirmMoveIn' && !canMoveIn(phoneFor(state))) return state;
   if (command.type === 'grantPurchase') {
     const r = command.receipt;
     if (game.phase !== 'hub' || !validReceipt(r) || r.day !== purchaseDay(state) ||
@@ -710,7 +710,7 @@ export function getView(state: Stage7State): Stage7View {
   const promised = base.items.find(({ id }) => id === life.promise?.itemId);
   const stage5 = getStage5View(base);
   const screen = stage5.phase === 'hub' ? { ...stage5, allowedActions:stage5.allowedActions.filter(a=>a !== 'callAirport'), offers: stage5.offers.filter(({ id }) => id !== 'home') }
-    : stage5.phase === 'relationship' && relationshipTier(phoneFor(state)) !== 'Близкие отношения'
+    : stage5.phase === 'relationship' && !canMoveIn(phoneFor(state))
       ? { ...stage5, allowedActions: stage5.allowedActions.filter(action => action !== 'confirmMoveIn') } : stage5;
   const leisure = game.phase === 'hub' && !base.base.relationshipOpen && base.opening === null
     ? getStage5View({ ...base, room: null }) : undefined;

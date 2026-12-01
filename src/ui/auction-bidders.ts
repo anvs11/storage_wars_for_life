@@ -10,6 +10,7 @@ import semyon from './assets/bidder-semyon.jpg';
 import viktor from './assets/bidder-viktor.jpg';
 import viktoria from './assets/bidder-viktoria.jpg';
 import { element, rubles } from './dom';
+import type { SoundEffect } from './auction-audio';
 
 const portraits: Record<string, string> = {
   Ирина: irina, Лев: lev, Марина: marina, Олег: oleg, Семён: semyon, Виктор: viktor, Виктория: viktoria,
@@ -49,7 +50,7 @@ export function clearInspection(root: HTMLElement) {
 }
 
 export function showInspection(root: HTMLElement, scene: HTMLElement, lot: number, names: string[], subsequent: boolean,
-  startBidding: () => void, skip: () => void) {
+  startBidding: () => void, skip: () => void, play: (cue: SoundEffect) => void) {
   let visit = visits.get(root);
   if (!visit || visit.lot !== lot) {
     const pool = [...introductions];
@@ -81,6 +82,8 @@ export function showInspection(root: HTMLElement, scene: HTMLElement, lot: numbe
       lock.setAttribute('aria-hidden', 'true');
       lock.append(element('i', 'cutter-arm'), element('i', 'cutter-arm cutter-arm--lower'));
       overlay.append(lock);
+      window.setTimeout(() => { if (overlay.isConnected && !overlay.inert) play('lock-cut'); }, 370);
+      window.setTimeout(() => { if (overlay.isConnected && !overlay.inert) play('door-open'); }, 450);
     }
     function tick() {
       if (!overlay.isConnected || overlay.inert) return;

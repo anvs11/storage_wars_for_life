@@ -1,6 +1,7 @@
 import type { Payments } from './purchases';
 
 interface YandexSdk {
+  on?(event: 'game_api_pause' | 'game_api_resume', callback: () => void): void;
   getPayments?(): Promise<Payments>;
   environment?: { i18n?: { lang?: string } };
   features?: { LoadingAPI?: { ready(): void } };
@@ -41,8 +42,12 @@ function loadSdk(): Promise<YandexSdk | null> {
   return sdk;
 }
 
-export async function signalGameReady(): Promise<void> {
+export async function signalGameReady(onPauseChange?: (paused: boolean) => void): Promise<void> {
   const platform = await loadSdk();
+  if (onPauseChange) {
+    platform?.on?.('game_api_pause', () => onPauseChange(true));
+    platform?.on?.('game_api_resume', () => onPauseChange(false));
+  }
   const preferred = platform?.environment?.i18n?.lang ?? navigator.language;
   document.documentElement.dataset.preferredLanguage = preferred;
   // Russian is currently the only shipped translation.

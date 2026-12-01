@@ -94,6 +94,12 @@
 .game-phone__status time { font-size: 1.15rem; font-weight: 750; color: #22332b; font-variant-numeric: tabular-nums; }
 .game-phone__stack, .game-phone__chat { display: grid; gap: .55rem; }
 .game-phone__chat { max-height: min(32dvh, 235px); overflow: auto; }
+.game-phone__neighbor { display: flex; align-items: center; gap: .75rem; }
+.game-phone__neighbor > div { flex: 1; min-width: 0; }
+.game-phone__neighbor meter { display: block; width: 100%; height: .7rem; }
+.game-phone__affinity { font-weight: 650; font-size: .88rem; color: #693b42; }
+.game-phone__relationship > summary { cursor: pointer; min-height: 44px; align-content: center; }
+.game-phone__relationship > button { width: 100%; }
 .game-phone__stack p { margin: 0; }
 .game-phone__summary { padding: .75rem; background: #fff; border-radius: 13px; }
 .game-phone__summary p { color: var(--muted); font-size: .78rem; }

@@ -10,7 +10,8 @@ import { applyCommand as actStage5, newGame as newStage5 } from './stage5-engine
 import type { Stage7Command, Stage7State } from './stage7-engine';
 import type { OwnedItem } from './stage5-engine';
 import type { LifeChoice } from './life';
-import { initialPhone, phoneChoices, phoneFor, relationshipTier } from './phone';
+import { canMoveIn, initialPhone, phoneChoices, phoneFor, relationshipTier } from './phone';
+import { affinityDailyLimit, weightedScore } from './affinity';
 import { phoneTopics } from './phone-dialogue';
 import type { PhoneChoice } from './phone';
 
@@ -75,6 +76,8 @@ const neighbor = { type: 'openRelationship' } as const;
 const leaveNeighbor = { type: 'returnToHub' } as const;
 const lifeChoice = (choice: LifeChoice) => ({ type: 'chooseLife', choice } as const);
 const phoneChoice = (choice: PhoneChoice, target?: number) => ({ type: 'phone', choice, ...(target === undefined ? {} : { target }) } as const);
+const discuss = (sceneId: 'friendship' | 'dating' | 'separation') => ({ ...phoneChoice('discussRelationship'), sceneId });
+const uniformScores = (score: number) => ({ trust: score, interest: score, reliability: score, memories: score });
 
 for (const [tier, openingBid, requiredStatus] of [['selected', 8000, 15], ['antique', 30000, 30]] as const) {
   it(`quotes the actual ${tier} entry and enforces the last ruble`, () => {
@@ -153,7 +156,7 @@ it('активирует входящий звонок после выхода �
   expect(send(reconciled, phoneChoice('apologize'))).toBe(reconciled);
 });
 
-it('даёт бесплатную прогулку при нулевом банке и требует явных решений о сближении', () => {
+it('даёт бесплатную прогулку при нулевом банке и уменьшает награду за ежедневное повторение', () => {
   const start = play(funded(0, 8), home, neighbor, lifeChoice('leave'), leaveNeighbor);
   expect(getView(start).phone).toMatchObject({ score: 30, tier: 'Дружба', canBook: true, canCinema: false });
   const scheduled = play(start, phoneChoice('bookWalk'));
@@ -170,14 +173,156 @@ it('даёт бесплатную прогулку при нулевом бан�
     if (index < 4) day = reachMorning(day, day.calendar.day + 1);
   }
   expect(day.base.base.game.bank).toBe(0);
-  expect(getView(day).phone.score).toBeGreaterThanOrEqual(80);
+  expect(getView(day).phone.score).toBe(39);
   expect(getView(day).phone.tier).toBe('Дружба');
   expect(send(day, phoneChoice('commit'))).toBe(day);
-  const close = reload(play(day, phoneChoice('mutual'), phoneChoice('commit'), phoneChoice('introduce')));
-  expect(getView(close).phone).toMatchObject({ tier: 'Близкие отношения', contact: true });
-  const friends = play(close, phoneChoice('friendship'));
-  expect(getView(friends).phone).toMatchObject({ tier: 'Дружба', contact: true });
-  expect(friends.base.base.game.status).toBe(start.base.base.game.status + 2);
+  expect(send(day, discuss('dating'))).toBe(day);
+  expect(day.base.base.game.status).toBe(start.base.base.game.status + 2);
+});
+
+it('открывает предложение встречаться на 14-й день при ежедневном общении и чередовании встреч', () => {
+  let state = play(funded(50000, 8), home, neighbor, lifeChoice('talk'), leaveNeighbor);
+  for (let day = 1; day <= 14; day++) {
+    const topic = getView(state).phone.conversations.find(entry => entry.channel === 'neighbor')!.scene!;
+    state = play(state, { ...phoneChoice('sceneReply', 1), channel: 'neighbor', sceneId: topic.id },
+      phoneChoice(day % 2 ? 'bookWalk' : 'bookCinema'));
+    state = play(state, phoneChoice('attend', getView(state).phone.meeting!.id));
+    if (getView(state).paidVisit?.open) state = play(state, closePhoto, home);
+    expect(state.phone!.affinityProgress!.earned).toBeLessThanOrEqual(affinityDailyLimit);
+    if (day < 14) {
+      expect(getView(state).phone.score).toBeLessThan(80);
+      expect(getView(state).phone.tier).toBe('Дружба');
+      expect(send(state, discuss('dating'))).toBe(state);
+      state = reachMorning(state, day + 1);
+    }
+  }
+  expect(getView(state).phone).toMatchObject({ tier: 'Дружба', relationship: { next: { topic: 'dating' } } });
+  const talking = reload(play(state, discuss('dating')));
+  const active = getView(talking).phone.relationship.active!;
+  expect(active.prompt).toContain('после кино');
+  expect(active.prompt).not.toContain('встречаться');
+  expect(active.answers.find(reply => reply.choice === 'commit')?.answer)
+    .toBe('Мне очень хорошо с тобой. Я долго думал и решил, что не хочу быть тебе просто другом. Давай встречаться?');
+  expect(send(talking, discuss('dating'))).toBe(talking);
+  expect(send(talking, phoneChoice('commit', active.id + 1))).toBe(talking);
+  const couple = reload(play(talking, phoneChoice('commit', active.id), phoneChoice('introduce')));
+  expect(getView(couple).phone).toMatchObject({ tier: 'Встречаетесь', contact: true, relationship: { daysUntil: 1 } });
+  expect(getView(couple).phone.relationship.active).toBeUndefined();
+  expect(send(couple, phoneChoice('commit', active.id))).toBe(couple);
+  expect(couple.phone!.datingSince).toBe(14);
+  const morning = reachMorning(couple, 15);
+  expect(getView(morning).phone.conversations.find(entry => entry.channel === 'neighbor')!.scene?.group).toBe('dating');
+  const higher = { ...phoneFor(morning), scores: uniformScores(90) };
+  expect(canMoveIn(higher)).toBe(false);
+  expect(canMoveIn({ ...higher, meetDay: 15 })).toBe(true);
+});
+
+it('восстанавливает v13 с 74 очками и хранит вопрос, ответ и паузу в переписке', () => {
+  const met = reachMorning(play(funded(0, 8), home, neighbor, lifeChoice('leave'), leaveNeighbor), 7);
+  const legacy = { ...met, base: { ...met.base, legacyExcess: 0 }, phone: { ...phoneFor(met), scores: uniformScores(74),
+    consent: 'mutual' as const, milestone: true,
+    relationshipLog: [{ day: 7, revision: revision(met), choice: 'mutual' as const }] } };
+  const storage = memory();
+  const old = JSON.stringify({ version: 13, state: legacy });
+  storage.setItem(SAVE_KEY, old);
+  const loaded = load(storage);
+  if (loaded.kind !== 'loaded') throw Error(loaded.kind);
+  expect(getView(loaded.state).phone).toMatchObject({ score: 74, tier: 'Дружба', relationship: { next: { topic: 'friendship' } } });
+  const afterOpen = applySavedCommand(storage, loaded.state, { ...discuss('friendship'), expectedRevision: revision(loaded.state) });
+  if (afterOpen.kind !== 'saved') throw Error(afterOpen.kind);
+  expect(storage.getItem(SAVE_KEY + '.before-v14')).toBe(old);
+  const active = reload(afterOpen.state);
+  const question = getView(active).phone.relationship.active!;
+  expect(question.prompt).toContain('как ты себя чувствуешь');
+  expect(send(active, discuss('friendship'))).toBe(active);
+  const finished = reload(play(active, phoneChoice('mutual', question.id)));
+  expect(getView(finished).phone).toMatchObject({ score: 74, tier: 'Дружба' });
+  expect(getView(finished).phone.relationshipHistory.filter(entry => entry.prompt === question.prompt)).toHaveLength(1);
+  expect(getView(reachMorning(finished, 8)).phone.relationship.next).toBeUndefined();
+});
+
+it('разблокирует разговор при 80, уважает отказ три дня и позволяет отложить его до завтра', () => {
+  const met = reachMorning(play(funded(0, 8), home, neighbor, lifeChoice('leave'), leaveNeighbor), 7);
+  const profile = { ...met, phone: { ...phoneFor(met), scores: uniformScores(79), milestone: true } };
+  expect(send(profile, discuss('dating'))).toBe(profile);
+  const ready = { ...profile, phone: { ...profile.phone, scores: uniformScores(80) } };
+  const pending = reload(play(ready, discuss('dating')));
+  const id = getView(pending).phone.relationship.active!.id;
+  const declined = reload(play(pending, phoneChoice('stayFriends', id)));
+  expect(getView(declined).phone).toMatchObject({ tier: 'Дружба', score: 80, relationship: { daysUntil: 3 } });
+  expect(getView(reachMorning(declined, 9)).phone.relationship.next).toBeUndefined();
+  const later = reload(play(pending, phoneChoice('relationshipLater', id)));
+  expect(getView(later).phone.relationship.next).toBeUndefined();
+  const resumed = play(reachMorning(later, 8), discuss('dating'));
+  expect(getView(resumed).phone.relationship.active?.prompt).toContain('Мы отложили разговор');
+  const reopened = play(reachMorning(declined, 10), discuss('dating'));
+  expect(getView(reopened).phone.relationship.active?.prompt).toContain('остаться друзьями');
+  const freshId = getView(reopened).phone.relationship.active!.id;
+  expect(send(reopened, phoneChoice('commit', id))).toBe(reopened);
+  const accepted = reload(play(reopened, phoneChoice('commit', freshId)));
+  const history = getView(accepted).phone.relationshipHistory;
+  expect(history.filter(entry => entry.answer).map(entry => entry.answer))
+    .toEqual(['Мне важно сохранить дружбу.', 'Мне очень хорошо с тобой. Я долго думал и решил, что не хочу быть тебе просто другом. Давай встречаться?']);
+  expect(history.at(-1)?.incoming).toContain('Да, я тоже этого хочу.');
+  const split = play(reachMorning(accepted, 11), discuss('separation'));
+  const friends = reload(play(split, phoneChoice('friendship', getView(split).phone.relationship.active!.id)));
+  expect(getView(friends).phone).toMatchObject({ tier: 'Дружба', score: 80, relationship: { daysUntil: 3 } });
+  expect(weightedScore(friends.phone!.scores)).toBe(weightedScore(ready.phone.scores));
+});
+
+function datingProfile() {
+  const met = play(funded(50000, 8), home, neighbor, lifeChoice('leave'), leaveNeighbor, home);
+  const ready = { ...met, phone: { ...phoneFor(met), scores: uniformScores(80), milestone: true } };
+  const asking = play(ready, discuss('dating'));
+  return play(asking, phoneChoice('commit', asking.phone!.relationshipDiscussion!.id));
+}
+
+it('предупреждает о паузе, снижает симпатию по дням и сохраняет разрыв до нового набора 80 очков', () => {
+  const couple = reload(datingProfile());
+  const quiet = reachMorning(couple, 3);
+  expect(getView(quiet).phone.score).toBe(80);
+  const warned = reload(reachMorning(quiet, 4));
+  expect(getView(warned).phone.score).toBe(80);
+  expect(warned.phone?.messages.filter(message => message.topic === 'distance')).toHaveLength(1);
+  const cooler = reload(reachMorning(warned, 5));
+  expect(getView(cooler).phone.score).toBe(76);
+  expect(getView(cooler).phone.tier).toBe('Встречаетесь');
+  const breakup = reload(reachMorning(cooler, 12));
+  expect(getView(breakup).phone).toMatchObject({ score: 50, tier: 'Дружба' });
+  expect(breakup.phone?.messages.at(-1)?.topic).toBe('breakup');
+  expect(breakup.phone?.datingSince).toBeUndefined();
+  expect(send(breakup, discuss('dating'))).toBe(breakup);
+  let backOnTrack = reachMorning(breakup, 13);
+  expect(getView(backOnTrack).phone.score).toBe(50);
+  expect(backOnTrack.phone?.messages.filter(message => message.topic === 'breakup')).toHaveLength(1);
+  for (let day = 13; day <= 24 && getView(backOnTrack).phone.score < 80; day++) {
+    backOnTrack = reachMorning(backOnTrack, day);
+    backOnTrack = play(backOnTrack, phoneChoice('text'), phoneChoice(day % 2 ? 'bookWalk' : 'bookCinema'));
+    backOnTrack = play(backOnTrack, phoneChoice('attend', backOnTrack.phone!.meeting!.id));
+    if (getView(backOnTrack).paidVisit?.open) backOnTrack = play(backOnTrack, closePhoto, home);
+  }
+  expect(getView(backOnTrack).phone.relationship.next?.topic).toBe('dating');
+  const tryingAgain = reload(play(backOnTrack, discuss('dating')));
+  expect(getView(tryingAgain).phone.relationship.active?.prompt).toContain('После нашего расставания');
+  expect(getView(play(tryingAgain, phoneChoice('commit', tryingAgain.phone!.relationshipDiscussion!.id))).phone.tier).toBe('Встречаетесь');
+});
+
+it('повседневная тема сохраняет переписку, прерывает молчание и оставляет обычные сюжетные реплики', () => {
+  const warned = reachMorning(datingProfile(), 4);
+  const view = getView(warned).phone;
+  expect(view.smallTalk).toHaveLength(6);
+  const films = { ...phoneChoice('smallTalk', 0), sceneId: 'casual-films' };
+  const chatted = reload(play(warned, films));
+  expect(chatted.phone?.relationshipContactDay).toBe(4);
+  expect(getView(chatted).phone.neighborHistory.at(-1)).toMatchObject({
+    opening: view.smallTalk[0]!.starter, answer: view.smallTalk[0]!.answers[0], reaction: view.smallTalk[0]!.reactions[0],
+  });
+  expect(getView(chatted).phone.conversations).toEqual(view.conversations);
+  expect(send(chatted, films)).toBe(chatted);
+  const tomorrow = reachMorning(chatted, 5);
+  expect(getView(tomorrow).phone.score).toBeGreaterThanOrEqual(80);
+  expect(getView(tomorrow).phone.smallTalk).toHaveLength(5);
+  expect(send(tomorrow, films)).toBe(tomorrow);
 });
 
 it('проводит платное кино через досуг и сохраняет фото', () => {
@@ -207,17 +352,17 @@ it('закрывает запрос Леры и объявление одной 
 });
 
 it('держит схему локальных реплик полной и проверяет точные пороги', () => {
-  expect(Object.values(phoneTopics).flat()).toHaveLength(39);
-  expect(new Set(Object.values(phoneTopics).flat()).size).toBe(39);
+  expect(Object.values(phoneTopics).flat()).toHaveLength(41);
+  expect(new Set(Object.values(phoneTopics).flat()).size).toBe(41);
   expect(new Set(phoneChoices).size).toBe(phoneChoices.length);
-  const set = (score: number) => ({ trust: score, interest: score, reliability: score, memories: score });
-  const phone = { ...initialPhone(funded(0)), milestone: true, consent: 'close' as const };
-  expect(relationshipTier({ ...phone, scores: set(24) })).toBe('Охлаждение');
-  expect(relationshipTier({ ...phone, scores: set(25) })).toBe('Дружба');
-  expect(relationshipTier({ ...phone, scores: set(50) })).toBe('Взаимная симпатия');
-  expect(relationshipTier({ ...phone, scores: set(79) })).toBe('Взаимная симпатия');
-  expect(relationshipTier({ ...phone, scores: set(80) })).toBe('Близкие отношения');
-  expect(phoneFor(funded(0)).scores).toEqual(set(30));
+  const phone = initialPhone(funded(0));
+  expect(relationshipTier({ ...phone, scores: uniformScores(24) })).toBe('Охлаждение');
+  expect(relationshipTier({ ...phone, scores: uniformScores(25) })).toBe('Дружба');
+  expect(relationshipTier({ ...phone, scores: uniformScores(79), consent: 'mutual' })).toBe('Дружба');
+  expect(relationshipTier({ ...phone, scores: uniformScores(80) })).toBe('Дружба');
+  expect(relationshipTier({ ...phone, scores: uniformScores(80), consent: 'dating' })).toBe('Встречаетесь');
+  expect(relationshipTier({ ...phone, scores: uniformScores(80), consent: 'close' })).toBe('Близкие отношения');
+  expect(phone.scores).toEqual(uniformScores(30));
 });
 
 it('витрина разрешает перепрыгнуть ступень и сохраняет владение, зачёт и независимые цели', () => {
@@ -722,7 +867,7 @@ it('переносит незавершённые торги v5 в утро и �
   expect(load(storage)).toEqual({ kind: 'loaded', state: migrated });
   const expectedRevision = revision(migrated);
   expect(applySavedCommand(storage, migrated, { type: 'pass', expectedRevision }).kind).toBe('saved');
-  expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(13);
+  expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(14);
   expect(JSON.parse(storage.getItem(BACKUP_KEY)!).version).toBe(5);
   storage.setItem(SAVE_KEY, JSON.stringify({ version: 6, state: { ...bidding, calendar: { day: 1, period: 'evening' } } }));
   expect(load(storage)).toMatchObject({ kind: 'recovered', state: migrated });
@@ -1079,7 +1224,7 @@ it('выставляет заказ мастера за комплект и пл
   expect(send(sold, cmd)).toBe(sold);
 });
 
-it('в библиотеке 135 разных сцен с тремя ответами и репликой собеседника', async () => {
+it('в библиотеке 148 разных сцен с тремя ответами и репликой собеседника', async () => {
   const { sceneById } = await import('./phone');
   const groups = new Map<string,number>();
   for (const s of sceneById.values()) {
@@ -1087,11 +1232,11 @@ it('в библиотеке 135 разных сцен с тремя ответа
     expect(s.perspective.length).toBeGreaterThan(5);
     groups.set(s.group,(groups.get(s.group) ?? 0) + 1);
   }
-  expect(Object.fromEntries(groups)).toEqual({ intro:10,daily:20,date:15,event:20,future:15,conflict:10,antique:15,tools:15,premium:15 });
-  expect(new Set([...sceneById.values()].map(s => s.line)).size).toBe(135);
+  expect(Object.fromEntries(groups)).toEqual({ intro:10,daily:20,date:15,event:20,future:15,conflict:10,antique:15,tools:15,premium:15,dating:7,casual:6 });
+  expect(new Set([...sceneById.values()].map(s => s.line)).size).toBe(148);
 });
 
-it('поднимает v9 без задних поздравлений и хранит его копию при записи v12', () => {
+it('поднимает v9 без задних поздравлений и хранит его копию при записи v14', () => {
   const current = reload(funded(5000, 18));
   const store = memory();
   const old = JSON.stringify({ version: 9, state: current });
@@ -1102,7 +1247,7 @@ it('поднимает v9 без задних поздравлений и хра
   expect(getView(migrated.state).phone.houseVisit).toBeUndefined();
   expect(save(store, migrated.state).ok).toBe(true);
   expect(store.getItem(SAVE_KEY + '.before-v10')).toBe(old);
-  expect(JSON.parse(store.getItem(SAVE_KEY)!).version).toBe(13);
+  expect(JSON.parse(store.getItem(SAVE_KEY)!).version).toBe(14);
 });
 
 it('возвращает во двор до ставки и после принятой ставки с тем же банком и следующим номером лота', () => {

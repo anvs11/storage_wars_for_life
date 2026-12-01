@@ -16,8 +16,11 @@ import { economyFor, jewelryLimit, openCargoItems, projectedExcess, storageUsage
 import { hasBonusAuction, trailerIds, transportModels } from '../game/transport';
 import type { TransportState } from '../game/transport';
 import type { Fleet } from '../game/showroom';
-import { sceneById, initialPhone, orderBudget, phoneChoices } from '../game/phone';
+import { sceneById, initialPhone, orderBudget, phoneChoices, recentRepliesLimit } from '../game/phone';
 import type { PhoneState } from '../game/phone';
+import { affinityDailyLimit, affinitySources } from '../game/affinity';
+import { relationshipChoices, relationshipHistoryLimit, relationshipRevisits, relationshipTopics, sharedMemories, validRelationshipAnswer } from '../game/relationship-dialogue';
+import type { RelationshipDiscussion } from '../game/relationship-dialogue';
 import { phoneTopics } from '../game/phone-dialogue';
 import type { PhoneTopic } from '../game/phone-dialogue';
 import { isTurntable, lifeChoices, lifeEvents, lifeStats, weekOf } from '../game/life';
@@ -32,7 +35,7 @@ import type { LoadResult, SavedCommandResult, SaveResult, SaveStorage } from './
 import { decodeStage5, isOwned, isStage5State, isTransport } from './stage5-save';
 
 import { auctionCloseAt, validRound } from '../game/open-bidding';
-const version = 13;
+const version = 14;
 const previousPeriods = ['morning', 'afternoon', 'evening', 'night'] as const;
 const minimumPeriod = (period: Period): number => period === 'lateAfternoon' ? 2 : previousPeriods.indexOf(period);
 
@@ -211,13 +214,29 @@ function isFleet(value: unknown, active: TransportState, personal: unknown, city
 
 function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is PhoneState {
   if (!isRecord(value)) return false;
-  const { session, homeHistory, relationshipLog, motorVisits, lastDrive, scores, consent, milestone, messages, read, call, meeting, order, contact, orderWeek,
+  const { session, homeHistory, relationshipLog, relationshipDiscussion, affinityProgress, datingSince, relationshipContactDay, breakupDay, motorVisits, lastDrive, scores, consent, milestone, messages, read, call, meeting, order, contact, orderWeek,
     callDay, talkDay, meetDay, penaltyDay, socialMeeting, conflict, houseVisit, homeInvitationDay, news, replies, specialistDay, specialOrders, ...extra } = value;
   const revision = base.base.game.revision;
   const validId = (id: unknown) => isMoney(id) && id > 0 && id <= revision;
   const pastDay = (day: unknown) => isMoney(day) && day > 0 && day <= calendar.day;
   const validDue = (day: unknown, horizon: number) => isMoney(day) && day > 0 && day - calendar.day <= horizon;
   const option = (n: unknown) => isMoney(n) && n <= 2;
+  function isDiscussion(entry: unknown): entry is RelationshipDiscussion {
+    return isRecord(entry) && exactKeys(entry, ['topic', 'day', 'id', ...(Object.hasOwn(entry, 'memory') ? ['memory'] : []),
+      ...(Object.hasOwn(entry, 'revisit') ? ['revisit'] : [])]) &&
+      relationshipTopics.some(topic => topic === entry.topic) && validId(entry.id) && pastDay(entry.day) &&
+      (entry.memory === undefined || entry.topic !== 'separation' && sharedMemories.some(memory => memory === entry.memory)) &&
+      (entry.revisit === undefined || entry.topic === 'dating' && entry.memory === undefined &&
+        relationshipRevisits.some(revisit => revisit === entry.revisit));
+  }
+  if (relationshipDiscussion !== undefined && !isDiscussion(relationshipDiscussion)) return false;
+  if (consent === 'dating' ? !pastDay(datingSince) : datingSince !== undefined) return false;
+  if (relationshipContactDay !== undefined && (!pastDay(relationshipContactDay) || consent !== 'dating' && consent !== 'close') ||
+      breakupDay !== undefined && !pastDay(breakupDay)) return false;
+  if (affinityProgress !== undefined && (!isRecord(affinityProgress) || !exactKeys(affinityProgress, ['day', 'earned', 'last']) ||
+    !pastDay(affinityProgress.day) || !isMoney(affinityProgress.earned) || affinityProgress.earned > affinityDailyLimit ||
+    !isRecord(affinityProgress.last) || Object.entries(affinityProgress.last).some(([source, day]) =>
+      !affinitySources.some(kind => kind === source) || !pastDay(day) || Number(day) > Number(affinityProgress.day)))) return false;
   if (session !== undefined && (!isRecord(session) || !validId(session.id) || typeof session.promised !== 'boolean' ||
     session.scene !== undefined && (typeof session.scene !== 'string' || !sceneById.has(session.scene)) ||
     session.answer !== undefined && (!option(session.answer) || !session.scene || session.mood === undefined) ||
@@ -225,8 +244,10 @@ function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is
     session.mood !== undefined && !option(session.mood) || session.plan !== undefined && (!option(session.plan) || session.mood === undefined))) return false;
   if (homeHistory !== undefined && (!Array.isArray(homeHistory) || homeHistory.length > 30 || homeHistory.some(e =>
     !isRecord(e) || !pastDay(e.day) || !isMoney(e.activity) || !homeActivities[e.activity] || e.listened !== undefined && e.listened !== true))) return false;
-  if (relationshipLog !== undefined && (!Array.isArray(relationshipLog) || relationshipLog.length > 20 || relationshipLog.some(e =>
-    !isRecord(e) || !pastDay(e.day) || !validId(e.revision) || !['mutual','friendship','commit','relationshipLater','stayFriends'].some(v => v === e.choice)))) return false;
+  if (relationshipLog !== undefined && (!Array.isArray(relationshipLog) || relationshipLog.length > relationshipHistoryLimit || relationshipLog.some(e =>
+    !isRecord(e) || !pastDay(e.day) || !validId(e.revision) || !relationshipChoices.some(choice => choice === e.choice) ||
+    e.discussion !== undefined && (!isDiscussion(e.discussion) || !validRelationshipAnswer(e.discussion.topic, e.choice) ||
+      e.discussion.day > Number(e.day) || e.discussion.id >= Number(e.revision))))) return false;
   if (motorVisits !== undefined && (!Array.isArray(motorVisits) || new Set(motorVisits).size !== motorVisits.length ||
       !motorVisits.every(i => isMoney(i) && i <= 3))) return false;
   if (lastDrive !== undefined && (!isRecord(lastDrive) || !pastDay(lastDrive.day) || !personalCars.some(c => c.id === lastDrive.car))) return false;
@@ -237,15 +258,15 @@ function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is
     new Set(order.ids).size !== order.ids.length || order.ids.length !== order.prices.length ||
     !order.prices.every(p => isMoney(p) && p > 0) || !validDue(order.due, 2)))) return false;
   if (specialistDay !== undefined && (!isRecord(specialistDay) || Object.entries(specialistDay).some(([key, day]) => !['antique','tools'].includes(key) || !pastDay(day)))) return false;
-  if (replies !== undefined && (!Array.isArray(replies) || replies.length > sceneById.size ||
+  if (replies !== undefined && (!Array.isArray(replies) || replies.length > sceneById.size + recentRepliesLimit ||
     replies.some(r => !isRecord(r) || typeof r.scene !== 'string' || !sceneById.has(r.scene) || r.closing !== undefined && r.closing !== 0 && r.closing !== 1 || r.viaCall !== undefined && r.viaCall !== true || !isMoney(r.answer) || r.answer > 2 || !pastDay(r.day) || (r.revision !== undefined && !validId(r.revision)) || (r.context !== undefined && (typeof r.context !== 'string' || r.context.length > 150))) ||
-    new Set(replies.map(r => r.scene)).size !== replies.length)) return false;
+    new Set(replies.map(r => r.revision ?? r.scene)).size !== replies.length)) return false;
   if (homeInvitationDay !== undefined && !pastDay(homeInvitationDay)) return false;
   if (houseVisit !== undefined && !['missed', 'ring', 'talk', 'invited', 'visited', 'declined', 'later'].some(x => x === houseVisit)) return false;
   if (Object.keys(extra).length || !isRecord(scores) || !exactKeys(scores, lifeStats) ||
       !lifeStats.every(key => { const score = scores[key]; return isMoney(score) && score <= 100; }) ||
-      !['friends', 'mutual', 'close'].some(tier => tier === consent) || typeof milestone !== 'boolean' ||
-      consent === 'close' && !milestone || !Array.isArray(messages) || messages.length > 24 ||
+      !['friends', 'mutual', 'dating', 'close'].some(tier => tier === consent) || typeof milestone !== 'boolean' ||
+      (consent === 'close' || consent === 'dating') && !milestone || !Array.isArray(messages) || messages.length > 24 ||
       !isMoney(read) || read > revision || [contact, socialMeeting, conflict].some(flag => flag !== undefined && flag !== true) ||
       [callDay, talkDay, meetDay, penaltyDay].some(day => day !== undefined && !pastDay(day)) ||
       orderWeek !== undefined && (!isMoney(orderWeek) || orderWeek > weekOf(calendar.day) || contact !== true)) return false;
@@ -367,7 +388,7 @@ function decodeWithFlea(serialized: string | null): Stage7State | null {
   try {
     const value: unknown = JSON.parse(serialized);
     if (isRecord(value)) {
-      if (value.version === version || value.version === 12) return readStage7(value.state, fleaCapacity, false, true);
+      if (value.version === version || value.version === 13 || value.version === 12) return readStage7(value.state, fleaCapacity, false, true);
       if (value.version === 11 || value.version === 10 || value.version === 9) {
         return readStage7(value.state, fleaCapacity, false, true, true);
       }
@@ -419,7 +440,7 @@ export function save(storage: SaveStorage, state: Stage7State): SaveResult {
         let header;
         try { header = JSON.parse(old); } catch { continue; }
         if (!header || !Number.isInteger(header.version) || header.version >= version) continue;
-        const key = SAVE_KEY + (header.version === 12 ? '.before-v13' : header.version === 11 ? '.before-v12' : header.version === 10 ? '.before-v11' : header.version === 9 ? '.before-v10' : '.before-v9');
+        const key = SAVE_KEY + `.before-v${Math.max(9, header.version + 1)}`;
         if (storage.getItem(key) === null && decode(old)) storage.setItem(key, old);
       }
     } catch { return { ok: false, message: 'Не удалось сохранить резервную копию перед обновлением.' }; }
