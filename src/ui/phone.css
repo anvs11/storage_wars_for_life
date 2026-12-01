@@ -124,6 +124,21 @@
 .game-phone .garage__button--primary { background: var(--amber); }
 .game-phone .hub__reason { color: #9c2f22; }
 .game-phone .garage__button:disabled { opacity: .6; }
+.game-phone .game-phone__locked-contact > button {
+  width: 100%; border-color: #d9c9b2; background: #eee3d2; color: #685b48;
+}
+.game-phone .game-phone__locked-contact > button:focus-visible {
+  outline-color: #815a31;
+}
+.game-phone__contact-lock { margin-inline-end: .45rem; font-size: .85em; }
+.game-phone__stack .game-phone__contact-hint {
+  display: none; margin-block-start: .3rem; padding: .5rem .65rem;
+  border-inline-start: 2px solid #ad8248; border-radius: 4px; background: #fff8ed;
+}
+.game-phone__locked-contact > button:is(:focus-visible, [aria-expanded='true']) + .game-phone__contact-hint { display: block; }
+@media (hover: hover) {
+  .game-phone__locked-contact:hover > .game-phone__contact-hint { display: block; }
+}
 .seller-identity { display: flex; align-items: center; gap: .8rem; text-align: left; }
 .seller-identity img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; border: 2px solid #c59351; }
 .seller-profile { display: grid; gap: .55rem; padding: .85rem; border-radius: 15px; background: #fff; color: #27332c; }

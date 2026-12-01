@@ -302,7 +302,9 @@ export function phoneView(state: Stage7State) {
     messages: phone.messages.map(message => ({ ...message, text: phoneTopics[message.topic][message.variant]! })),
     unread: phone.messages.filter(({ id }) => id > phone.read).length,
     canReply: known && Boolean(latest && latest.topic !== 'breakup' && !latest.choice && latest.day === day) && phone.talkDay !== day && !phone.conflict,
-    canText: known && phone.talkDay !== day && !phone.conflict, canAnswer: !phone.session && phone.talkDay !== day, canCall: !phone.session && known && phone.talkDay !== day && !phone.conflict,
+    canText: known && phone.talkDay !== day && !phone.conflict,
+    canAnswer: !phone.session && phone.houseVisit !== 'talk' && phone.call?.due != null && day <= phone.call.due,
+    canCall: !phone.session && known && phone.talkDay !== day && !phone.conflict,
     call: phone.call ? { ...phone.call, text: phoneTopics.call[phone.call.id % phoneTopics.call.length]! } : undefined,
     meeting: phone.meeting,
     meetingName: initiativeScenes.find(scene => scene.id === phone.replies?.find(reply => reply.revision === phone.meeting?.id)?.scene)?.title,
@@ -477,7 +479,7 @@ export function applyPhone(state: Stage7State, command: PhoneCommand): Stage7Sta
         if (command.choice === 'callBackLater' ? call.promised || day >= Number.MAX_SAFE_INTEGER : call.hidden) return state;
         next = { ...rest, call: { ...call, hidden: true, ...(command.choice === 'callBackLater' ? { promised: true, due: day + 1 } : {}) } };
       } else if (command.choice === 'answer') {
-        if (phone.session || phone.talkDay === day) return state;
+        if (!view.canAnswer) return state;
         next = { ...rest, session: startCall(!!call.promised), read: id };
       } else next = addMessage({ ...rest, read: id }, 'decline', id, day, command.choice);
       break;

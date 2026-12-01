@@ -188,6 +188,68 @@
 }
 .garage-placement:is(:hover, :focus-visible, .garage-placement--debug) { z-index: 120; }
 .garage-placement:is(:hover, :focus-visible, .garage-placement--debug) .garage-piece__label { opacity: 1; }
+.garage-jewelry-chest::before {
+  left: 9%; bottom: 0; width: 89%; height: 12%;
+  transform: skewY(var(--shelf-slope));
+  background: #1a100bb3; filter: blur(clamp(1px, .16vw, 3px));
+}
+@media (pointer: coarse) {
+  .garage-placement.garage-jewelry-chest { z-index: 121; }
+}
+.garage-jewelry-chest__art {
+  display: block; width: 100%; height: auto; pointer-events: none;
+  transform: skewY(var(--shelf-slope));
+  filter: brightness(.90) saturate(.88);
+}
+.stage5:has(.shelf-scene) .object-dialog.object-dialog--jewelry {
+  box-sizing: border-box; width: min(720px, calc(100% - 24px)); max-height: calc(100dvh - 24px);
+  max-width: none; margin: auto; border-color: #897456; border-radius: 18px;
+  background: #141e1c; box-shadow: 0 22px 72px #040706c9; color: #fcf3e1;
+}
+.stage5:has(.shelf-scene) .object-dialog--jewelry:not(:has(.garage-jewelry-list > :nth-child(2))) { width: min(480px, calc(100% - 24px)); }
+.stage5:has(.shelf-scene) .object-dialog.object-dialog--jewelry::backdrop { background: #0d1714ab; }
+.garage__panel.garage-jewelry__panel {
+  display: grid; gap: clamp(.75rem, 2.4vw, 1.25rem); padding: clamp(.85rem, 3vw, 1.55rem);
+  margin: 0; border: 0; background: linear-gradient(145deg, #23332e, #111a18 70%);
+}
+.garage-jewelry__header { display: flex; align-items: start; justify-content: space-between; gap: .75rem; }
+.garage-jewelry__header > button { flex: 0 0 auto; width: auto; white-space: nowrap; }
+.garage-jewelry__header .garage__heading { margin: 0; font-size: clamp(1.3rem, 3vw, 1.85rem); }
+.garage-jewelry__header .stage5__capacity { margin: .28rem 0 0; color: #d8c3a4; font-size: .84rem; text-wrap: pretty; }
+.garage-jewelry__empty { margin: 0; padding: 1rem; border: 1px solid #6d5d46; border-radius: 11px; color: #e5d5bc; }
+.garage-jewelry-list {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: .75rem; align-items: stretch; margin: 0; padding: 0; list-style: none;
+}
+.garage-jewelry__card {
+  display: grid; grid-template-columns: 1fr; align-content: start;
+  width: 100%; height: 100%; padding: 0; overflow: hidden;
+  border: 1px solid #7d694e; border-radius: 12px;
+  background: #1e2925; color: #fcf3e1; cursor: pointer; text-align: left; font: inherit;
+}
+.garage-jewelry__card:hover { border-color: #dabc82; background: #2a352e; }
+.garage-jewelry__card:focus-visible { outline: 2px solid #fff6db; outline-offset: 2px; }
+.garage-jewelry__art {
+  display: grid; place-items: center; overflow: hidden; width: 100%; aspect-ratio: 2 / 1;
+  background: radial-gradient(ellipse at 50% 40%, #554736, #2d2a22 57%, #191e1c);
+  box-shadow: inset 0 -13px 24px #080b09a1; border-bottom: 1px solid #897456;
+}
+.object-dialog .garage-jewelry__art img {
+  width: 76%; height: 92%; min-height: 0; object-fit: contain;
+  filter: drop-shadow(0 6px 6px #090906bc);
+}
+.garage-jewelry__fallback { color: #e5c995; font-size: 2rem; }
+.garage-jewelry__info { display: grid; justify-items: start; gap: .2rem; padding: .64rem .75rem .75rem; }
+.garage-jewelry__name { font-size: 1.02rem; line-height: 1.22; overflow-wrap: anywhere; }
+.garage-jewelry__condition { color: #ddd0b9; font-size: .82rem; }
+.garage-jewelry__estimate-label { margin-top: .25rem; color: #ddd0b9; font-size: .73rem; }
+.garage-jewelry__estimate { color: #ffcf85; font-weight: 750; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.garage-jewelry__panel--detail .garage-jewelry__art { max-height: 210px; border: 1px solid #897456; border-radius: 12px; }
+@media (max-width: 550px) {
+  .garage-jewelry-list { grid-template-columns: 1fr; }
+  .garage-jewelry__card { grid-template-columns: minmax(74px, 34%) minmax(0, 1fr); align-content: stretch; }
+  .garage-jewelry__card .garage-jewelry__art { height: 100%; border-bottom: 0; border-right: 1px solid #897456; }
+}
 .garage-placement--debug::after { outline: 2px solid #fff; border-radius: 6px; }
 .garage-placement__debug {
   position: absolute; z-index: 110; border: 1px dashed #b3efd3;

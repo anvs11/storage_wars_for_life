@@ -13,7 +13,7 @@ import garage4 from './assets/house-garage-4.jpg';
 import garage5 from './assets/house-garage-5.jpg';
 import { outdoorFind } from '../game/stage5-engine';
 import garage from './assets/stage5-garage.jpg';
-import { placeGarageItems } from './garage-layout';
+import { jewelryChest, placeGarageItems } from './garage-layout';
 import { sellerProfile } from './seller-profile';
 import courier from './assets/stage6-courier.jpg';
 import caseClosed from './assets/stage6-suitcase-closed.png';
@@ -60,12 +60,15 @@ function capacityLabel(label: string, capacity: Capacity): string {
   return `${label} · занято ${capacity.used} из ${capacity.limit}, свободно ${capacity.limit - capacity.used}`;
 }
 
+function estimateLabel({ min, max }: GarageItemView['estimate']): string {
+  return min === max ? rubles(min) : `${rubles(min)}–${rubles(max)}`;
+}
+
 function itemFacts(item: GarageItemView): HTMLDListElement {
   const facts = element('dl', 'garage__facts');
   addFact(facts, 'Состояние', conditions[item.condition]);
   addFact(facts, 'Риск поломки', `${breakageChance[item.condition]}%`);
-  const { min, max } = item.estimate;
-  addFact(facts, 'Оценка', min === max ? rubles(min) : `${rubles(min)}–${rubles(max)}`);
+  addFact(facts, 'Оценка', estimateLabel(item.estimate));
   if (outdoorFind(item)) addFact(facts, 'Хранение', `У ворот · 0 мест в гараже · груз ${item.size}`);
   else addFact(facts, 'Занимает мест', String(item.size));
   return facts;
@@ -420,7 +423,6 @@ function mountRoomContents(screen: HTMLElement, view: RoomView, button: Control,
 function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send: (action: Action) => void): void {
   const storage = element('section', 'garage-storage');
   storage.append(element('p', 'stage5__capacity', capacityLabel('Гараж', view.garage)));
-  if (view.jewelry) storage.append(element('p', 'stage5__capacity', capacityLabel('Шкатулка', view.jewelry)));
   const scene = element('section', 'shelf-scene');
 
   scene.setAttribute('aria-label', 'Вещи в гараже');
@@ -431,11 +433,23 @@ function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send
   scene.append(plaque);
   const dialog = element('dialog', 'object-dialog');
   dialog.setAttribute('aria-labelledby', 'owned-item-title');
-  const details = element('section', 'garage__panel');
+  const dialogDetails = element('section', 'garage__panel');
   const inspector = element('aside', 'garage-inspector');
 
-  function inspect(item: GarageItemView, source: HTMLElement): void {
-    const graphic = sceneSprite(item.name);
+  function jewelArt(item: GarageItemView): HTMLElement {
+    const showcase = element('span', 'garage-jewelry__art');
+    const picture = sceneSprite(item.name);
+    if (picture) showcase.append(picture);
+    else {
+      const fallback = element('span', 'garage-jewelry__fallback', '◇');
+      fallback.setAttribute('aria-hidden', 'true');
+      showcase.append(fallback);
+    }
+    return showcase;
+  }
+
+  function inspect(item: GarageItemView, source: HTMLElement, back?: () => void): void {
+    const graphic = back ? jewelArt(item) : sceneSprite(item.name);
     const publish = actionButton('К объявлению', primaryClass, () => {
       dialog.close();
       send({ type: 'navigate', room: 'market' });
@@ -443,13 +457,17 @@ function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send
       for (let details = price?.closest('details'); details; details = details.parentElement?.closest('details')) details.open = true;
       price?.focus();
     });
+    const docked = !back && matchMedia('(min-width: 900px)').matches;
+    const details = docked ? element('section', 'garage__panel') : dialogDetails;
     const heading = element('h2', 'garage__heading', item.name);
-    heading.id = 'owned-item-title';
-    const docked = matchMedia('(min-width: 900px)').matches;
+    if (!docked) heading.id = 'owned-item-title';
+    if (back) heading.tabIndex = -1;
     const close = actionButton('Закрыть', buttonClass, () => dialog.close());
     const discard = element('details', 'stage5__confirm');
     discard.append(element('summary', '', 'Освободить место'),
       button(`Подтвердить отказ: ${item.name}`, { type: 'discardItem', itemId: item.id }, `discard:${item.id}`));
+    details.classList.toggle('garage-jewelry__panel', Boolean(back));
+    details.classList.toggle('garage-jewelry__panel--detail', Boolean(back));
     details.replaceChildren(heading);
     if (graphic) details.append(graphic);
     details.append(element('p', 'stage5__copy', item.clue), itemFacts(item), publish, discard);
@@ -468,18 +486,72 @@ function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send
     }
     if (docked) inspector.replaceChildren(details);
     else {
+      dialog.classList.toggle('object-dialog--jewelry', Boolean(back));
+      if (back) details.append(actionButton('К шкатулке', buttonClass, back));
       details.append(close);
       dialog.replaceChildren(details);
-      dialog.addEventListener('close', () => source.focus({ preventScroll: true }), { once: true });
-      dialog.showModal();
-      close.focus();
+      if (!dialog.open) {
+        dialog.addEventListener('close', () => source.focus({ preventScroll: true }), { once: true });
+        dialog.showModal();
+      }
+      if (back) {
+        dialog.scrollTop = 0;
+        heading.focus({ preventScroll: true });
+      } else close.focus();
     }
   }
 
-  dialog.append(details);
-  const indoor = view.items.filter(item => !outdoorFind(item));
+  dialog.append(dialogDetails);
+  const jewels = view.items.filter(item => item.position === 'jewelryBox');
+  const shelfItems = view.items.filter(item => item.position !== 'jewelryBox');
+  const indoor = shelfItems.filter(item => !outdoorFind(item));
   const overflow = placeGarageItems(scene, indoor, inspect, level);
-  const outside = view.items.filter(outdoorFind);
+  const chest = jewelryChest(level, openChest);
+  scene.append(chest);
+  function openChest(selectedId?: string): void {
+    const details = dialogDetails;
+    const heading = element('h2', 'garage__heading', 'Шкатулка');
+    heading.id = 'owned-item-title';
+    heading.tabIndex = -1;
+    const list = element('ul', 'garage-jewelry-list');
+    let selected: HTMLButtonElement | undefined;
+    for (const item of jewels) {
+      const row = element('li', '');
+      const card = actionButton('', 'garage-jewelry__card', () => inspect(item, chest, () => openChest(item.id)));
+      if (selectedId === item.id) selected = card;
+      const info = element('span', 'garage-jewelry__info');
+      const name = element('strong', 'garage-jewelry__name', item.name);
+      name.id = 'jewel-name-' + item.id;
+      const condition = element('span', 'garage-jewelry__condition', conditions[item.condition]);
+      condition.id = 'jewel-condition-' + item.id;
+      const estimate = element('span', 'garage-jewelry__estimate-label', 'Оценка');
+      estimate.id = 'jewel-estimate-label-' + item.id;
+      const price = element('span', 'garage-jewelry__estimate', estimateLabel(item.estimate));
+      price.id = 'jewel-estimate-' + item.id;
+      card.setAttribute('aria-labelledby', name.id);
+      card.setAttribute('aria-describedby', `${condition.id} ${estimate.id} ${price.id}`);
+      info.append(name, condition, estimate, price);
+      card.append(jewelArt(item), info);
+      row.append(card);
+      list.append(row);
+    }
+    const header = element('header', 'garage-jewelry__header');
+    const title = element('div', '');
+    title.append(heading);
+    if (view.jewelry) title.append(element('p', 'stage5__capacity', capacityLabel('Места', view.jewelry)));
+    header.append(title, actionButton('Закрыть', buttonClass, () => dialog.close()));
+    details.classList.add('garage-jewelry__panel');
+    details.classList.remove('garage-jewelry__panel--detail');
+    details.replaceChildren(header, jewels.length ? list : element('p', 'garage-jewelry__empty', 'Пока здесь нет драгоценностей.'));
+    dialog.classList.add('object-dialog--jewelry');
+    dialog.replaceChildren(details);
+    if (!dialog.open) {
+      dialog.addEventListener('close', () => chest.focus({ preventScroll: true }), { once: true });
+      dialog.showModal();
+    }
+    (selected ?? heading).focus();
+  }
+  const outside = shelfItems.filter(outdoorFind);
   if (outside.length) {
     const yard = element('details', 'garage-outdoor');
     yard.append(element('summary', '', 'У ворот · ' + outside.length));
@@ -490,7 +562,7 @@ function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send
     storage.append(yard);
   }
   const tray = element('div', 'garage-tray');
-  for (const item of view.items.slice(0, 3)) {
+  for (const item of shelfItems.slice(0, 3)) {
     const picture = sceneSprite(item.name);
     const pick = actionButton(picture ? '' : item.name, 'garage-tray__pick', () => inspect(item, pick));
     pick.setAttribute('aria-label', 'Карточка: ' + item.name);
@@ -503,7 +575,7 @@ function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send
   const workspace = element('div', 'garage-workspace');
   workspace.append(scene, inspector);
   screen.append(workspace, overflow, storage);
-  if (view.items[0] && matchMedia('(min-width: 900px)').matches) inspect(view.items[0], scene);
+  if (shelfItems[0] && matchMedia('(min-width: 900px)').matches) inspect(shelfItems[0], scene);
   screen.append(dialog);
 }
 

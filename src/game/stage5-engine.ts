@@ -129,7 +129,10 @@ export function migrateStage4(base: Stage4State): Stage5State {
 
 export const carLimit = 4;
 export const garageLimit = 8;
-export const jewelryLimit = 4;
+export function jewelryLimit(state: Stage5State): number {
+  const game = state.base.game;
+  return 3 + houseLevel(state.house, state.workshop, 'assets' in game && game.assets.includes('home'));
+}
 const upgrades = {
   garage: { price: 11000, current: garageLimit, next: 16 },
   car: { price: 18000, current: carLimit, next: 8 },
@@ -283,13 +286,14 @@ function cargoFor(state: Stage5State, game: CargoGame) {
   const transport = game.phase === 'reveal';
   const vehicleLimit = vehicleFor(state).capacity;
   const roomLimit = houseLimit(state);
+  const chestLimit = jewelryLimit(state);
   return {
-    boxes, items, revenue, reserved, used, jewelry, transport, vehicleLimit, roomLimit,
+    boxes, items, revenue, reserved, used, jewelry, transport, vehicleLimit, roomLimit, chestLimit,
     blocked(item: GarageItemView): string | null {
       if (state.cargo.includes(item.id)) return null;
       const reason = transport ? transportBlock(state, game, item, reserved) : null;
       if (reason) return reason;
-      if (item.position === 'jewelryBox') return jewelry + item.size > jewelryLimit ? 'В шкатулке нет места.' : null;
+      if (item.position === 'jewelryBox') return jewelry + item.size > chestLimit ? 'В шкатулке нет места.' : null;
       if (state.legacyExcess !== undefined && outdoorFind(item)) return null;
       return used + item.size > roomLimit ? 'В гараже нет места.' : null;
     },
@@ -357,7 +361,7 @@ export function finishCargo(
   if (game.phase !== 'reveal' && !(game.phase === 'baggageInventory' && state.baggageArrived)) return null;
   const cargo = cargoFor(state, game);
   const selected = cargo.items.filter(({ id }) => state.cargo.includes(id));
-  if (cargo.used > cargo.roomLimit + (state.legacyExcess ?? 0) || cargo.jewelry > jewelryLimit ||
+  if (cargo.used > cargo.roomLimit + (state.legacyExcess ?? 0) || cargo.jewelry > cargo.chestLimit ||
       (cargo.transport && (cargo.reserved > cargo.vehicleLimit || selected.some(item => transportBlock(state, game, item, 0))))) return null;
   const remaining = cargo.boxes.length > 0 || selected.length !== cargo.items.length;
   if (remaining && !leaveRemaining) return null;
@@ -637,7 +641,7 @@ export function getView(state: Stage5State): Stage5View {
       homeImproved: game.assets.includes('home'),
       ...(state.workshop ? { workshop: true } as const : {}),
       ...(state.house ? { house: state.house } : {}),
-      jewelry: { used: storageUsage(state.items, true), limit: jewelryLimit },
+      jewelry: { used: storageUsage(state.items, true), limit: jewelryLimit(state) },
       upgrades: (['garage', 'car', 'shelves'] as const).filter((target) => !state.capacityUpgrades.includes(target) && (state.legacyExcess === undefined || target === 'car') &&
         (target !== 'car' || !state.transport) && (target !== 'shelves' || state.capacityUpgrades.includes('garage')))
         .map((target) => ({ target, ...upgrades[target], available: bank >= upgrades[target].price })),
@@ -659,7 +663,7 @@ export function getView(state: Stage5State): Stage5View {
       purchasePrice: game.purchasePrice, revenue: cargo.revenue,
       car: { used: cargo.reserved, limit: cargo.vehicleLimit }, garage: { used: cargo.used, limit: cargo.roomLimit },
       vehicle: vehicleFor(state),
-      jewelry: { used: cargo.jewelry, limit: jewelryLimit },
+      jewelry: { used: cargo.jewelry, limit: cargo.chestLimit },
       boxes: cargo.boxes.filter(box => game.phase !== 'reveal' || box.id !== game.lot.screenId).map(({ id, name }) => ({ id, name })),
       items: cargo.items.map((item) => ({
         ...itemView(item, bank, state.workshop), selected: state.cargo.includes(item.id), blocked: cargo.blocked(item),

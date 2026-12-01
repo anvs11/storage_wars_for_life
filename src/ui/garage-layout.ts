@@ -1,6 +1,12 @@
 import type { GarageItemView } from '../game/stage5-contract';
 import { actionButton, element } from './dom';
 import { garageSprite } from './scene-sprites';
+import type { HouseLevel } from '../game/houses';
+import chest1 from './assets/jewelry-chest-1.png';
+import chest2 from './assets/jewelry-chest-2.png';
+import chest3 from './assets/jewelry-chest-3.png';
+import chest4 from './assets/jewelry-chest-4.png';
+import chest5 from './assets/jewelry-chest-5.png';
 
 type Surface = 'upper' | 'middle' | 'lower' | 'bench' | 'floor' | 'oversize';
 type Slot = readonly [surface: Surface, x: number, y: number, width: number, height: number];
@@ -21,6 +27,33 @@ const builtInSlots: readonly Slot[] = [
 ];
 const debug = import.meta.env.DEV && new URLSearchParams(location.search).has('garage-layout');
 
+// Each base sits just behind the front lip, on the photographed shelf surface.
+const chests = [
+  [chest1, .110, .331, .091, 9],
+  [chest2, .110, .370, .089, 7],
+  [chest3, .088, .293, .077, 11],
+  [chest4, .095, .294, .053, 12],
+  [chest5, .063, .389, .060, 10],
+] as const;
+
+export function jewelryChest(level: HouseLevel, open: () => void): HTMLButtonElement {
+  const [image, x, y, width, shelfSlope] = chests[level - 1]!;
+  const chest = actionButton('', 'garage-piece garage-placement garage-jewelry-chest', open);
+  chest.dataset.screenFocus = 'jewelry-chest';
+  chest.setAttribute('aria-label', 'Открыть шкатулку');
+  chest.setAttribute('aria-haspopup', 'dialog');
+  chest.style.setProperty('--x', `${x * 100}%`);
+  chest.style.setProperty('--y', `${y * 100}%`);
+  chest.style.setProperty('--w', `${width * 100}%`);
+  chest.style.setProperty('--shelf-slope', `${shelfSlope}deg`);
+  chest.style.setProperty('--depth', String(Math.round(y * 100) + 2));
+  const art = element('img', 'garage-jewelry-chest__art');
+  art.src = image;
+  art.alt = '';
+  chest.append(art, element('span', 'garage-piece__label', 'Шкатулка'));
+  return chest;
+}
+
 function homeSurfaces(item: GarageItemView): readonly Surface[] {
   if (item.position === 'jewelryBox') return [];
   if (/велосипед|напольный светильник|ширма/i.test(item.name)) return ['oversize'];
@@ -38,7 +71,7 @@ function piece(item: GarageItemView, inspect: (item: GarageItemView, source: HTM
 }
 
 export function placeGarageItems(board: HTMLElement, items: readonly GarageItemView[],
-  inspect: (item: GarageItemView, source: HTMLElement) => void, level = 1, outside = false): HTMLElement {
+  inspect: (item: GarageItemView, source: HTMLElement) => void, level: HouseLevel = 1, outside = false): HTMLElement {
   const slots: Slot[] = level === 1 ? [...builtInSlots] : [];
   if (outside) {
     const gate = [.72, .75, .68, .74, .70][level - 1]!;
@@ -51,6 +84,13 @@ export function placeGarageItems(board: HTMLElement, items: readonly GarageItemV
     }
     slots.push(['bench', .82, [.52,.55,.51,.54][level - 2]!, .13,.14],
       ['bench', .945, [.55,.58,.54,.56][level - 2]!, .10,.13], ...builtInSlots.filter(s => s[0] === 'floor' || s[0] === 'oversize'));
+  }
+  if (!outside) {
+    const [, x, , width] = chests[level - 1]!;
+    for (let index = slots.length - 1; index >= 0; index--) {
+      const [surface, slotX, , slotWidth] = slots[index]!;
+      if (surface === 'upper' && Math.abs(slotX - x) < (width + slotWidth) / 2) slots.splice(index, 1);
+    }
   }
   const occupied = new Set<Slot>();
   const overflow = element('details', 'garage-overflow');

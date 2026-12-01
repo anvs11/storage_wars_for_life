@@ -35,7 +35,7 @@ import type { LoadResult, SavedCommandResult, SaveResult, SaveStorage } from './
 import { decodeStage5, isOwned, isStage5State, isTransport } from './stage5-save';
 
 import { auctionCloseAt, validRound } from '../game/open-bidding';
-const version = 15;
+const version = 16;
 const previousPeriods = ['morning', 'afternoon', 'evening', 'night'] as const;
 const minimumPeriod = (period: Period): number => period === 'lateAfternoon' ? 2 : previousPeriods.indexOf(period);
 
@@ -393,7 +393,7 @@ function decodeWithFlea(serialized: string | null): Stage7State | null {
   try {
     const value: unknown = JSON.parse(serialized);
     if (isRecord(value)) {
-      if (value.version === version || value.version === 14 || value.version === 13 || value.version === 12)
+      if (value.version === version || value.version === 15 || value.version === 14 || value.version === 13 || value.version === 12)
         return readStage7(value.state, fleaCapacity, false, true);
       if (value.version === 11 || value.version === 10 || value.version === 9) {
         return readStage7(value.state, fleaCapacity, false, true, true);
@@ -421,7 +421,7 @@ function decode(serialized: string | null): Stage7State | null {
   let jewelry = storageUsage([...base.items, ...selected], true);
   const returned = flea.items.map((item): OwnedItem => {
     if (item.position !== 'jewelryBox') return item;
-    if (jewelry + item.size > jewelryLimit) return { ...item, position: 'shelf' };
+    if (jewelry + item.size > jewelryLimit(base)) return { ...item, position: 'shelf' };
     jewelry += item.size;
     return item;
   });

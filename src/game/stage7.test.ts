@@ -180,6 +180,40 @@ it('даёт бесплатную прогулку при нулевом бан�
   expect(day.base.base.game.status).toBe(start.base.base.game.status + 2);
 });
 
+it('разрешает ответить на вечерний входящий после дневной переписки, сохранив дневной лимит симпатии', () => {
+  const met = play(funded(0, 8), home, neighbor, lifeChoice('leave'), leaveNeighbor, phoneChoice('text'), home);
+  const evening = reload(play(met, wait, wait, wait));
+  expect(evening.calendar.period).toBe('evening');
+  const phone = getView(evening).phone;
+  expect(phone.canAnswer).toBe(true);
+  const received = reload(play(evening, phoneChoice('answer', phone.call!.id)));
+  expect(received.phone?.call).toBeUndefined();
+  const mood = play(received, { ...phoneChoice('callMood', 0), sceneId: String(received.phone!.session!.id) });
+  expect(mood.phone?.scores).toEqual(evening.phone?.scores);
+  expect(send(mood, phoneChoice('answer', phone.call!.id))).toBe(mood);
+});
+
+it('расширяет шкатулку от 4 до 8 слотов вместе с домом и сохраняет украшения v15', () => {
+  const start = play(funded(5000000), home);
+  const jewel = (index: number): OwnedItem => ({
+    ...start.base.items[0]!, id: 'stored-jewel-' + index, name: 'Серебряное кольцо', size: 1, position: 'jewelryBox',
+  });
+  const original = { ...start, base: { ...start.base, legacyExcess: 0,
+    items: [...start.base.items, ...Array.from({ length: 4 }, (_, index) => jewel(index))] } };
+  const storage = memory();
+  storage.setItem(SAVE_KEY, JSON.stringify({ version: 15, state: original }));
+  const loaded = load(storage);
+  if (loaded.kind !== 'loaded') throw Error(loaded.kind);
+  let state = loaded.state;
+  expect(getView(state).screen).toMatchObject({ jewelry: { used: 4, limit: 4 } });
+  for (const level of [2, 3, 4, 5] as const) {
+    state = play(state, { type: 'buyHouse', level });
+    state = reload({ ...state, base: { ...state.base, items: [...state.base.items, jewel(level + 2)] } });
+    expect(getView(state).screen).toMatchObject({ jewelry: { used: level + 3, limit: level + 3 } });
+  }
+  expect(save(storage, { ...state, base: { ...state.base, items: [...state.base.items, jewel(8)] } }).ok).toBe(false);
+});
+
 it('открывает предложение встречаться на 14-й день при ежедневном общении и чередовании встреч', () => {
   let state = play(funded(50000, 8), home, neighbor, lifeChoice('talk'), leaveNeighbor);
   for (let day = 1; day <= 14; day++) {
@@ -893,7 +927,7 @@ it('переносит незавершённые торги v5 в утро и �
   expect(load(storage)).toEqual({ kind: 'loaded', state: migrated });
   const expectedRevision = revision(migrated);
   expect(applySavedCommand(storage, migrated, { type: 'pass', expectedRevision }).kind).toBe('saved');
-  expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(15);
+  expect(JSON.parse(storage.getItem(SAVE_KEY)!).version).toBe(16);
   expect(JSON.parse(storage.getItem(BACKUP_KEY)!).version).toBe(5);
   storage.setItem(SAVE_KEY, JSON.stringify({ version: 6, state: { ...bidding, calendar: { day: 1, period: 'evening' } } }));
   expect(load(storage)).toMatchObject({ kind: 'recovered', state: migrated });
@@ -1308,7 +1342,7 @@ it('поднимает v9 без задних поздравлений и хра
   expect(getView(migrated.state).phone.houseVisit).toBeUndefined();
   expect(save(store, migrated.state).ok).toBe(true);
   expect(store.getItem(SAVE_KEY + '.before-v10')).toBe(old);
-  expect(JSON.parse(store.getItem(SAVE_KEY)!).version).toBe(15);
+  expect(JSON.parse(store.getItem(SAVE_KEY)!).version).toBe(16);
 });
 
 it('возвращает во двор до ставки и после принятой ставки с тем же банком и следующим номером лота', () => {

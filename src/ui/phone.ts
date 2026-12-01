@@ -284,35 +284,6 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
       tile('Профиль', 'profile', '◎', () => open('profile'));
       stack.append(apps);
     }
-    for (const c of phone.conversations) {
-      if (app !== 'contacts' || c.channel === 'neighbor') continue;
-      const speaker = { neighbor: 'Василиса', antique: 'Антиквар', tools: 'Мастер по технике', premium: 'Лера' }[c.channel];
-      const avatar = portrait();
-      const index = { antique:10, tools:12, premium:11 }[c.channel];
-      avatar.src = new URL(`./assets/social-${index}.webp`,import.meta.url).href;
-      avatar.alt = speaker;
-      stack.append(avatar, element('strong', '', speaker));
-      if (c.previous) note('Вы: ' + c.previous);
-      if (c.reaction) note(speaker + ': ' + c.reaction);
-      if (c.closing) note(c.closing);
-      finishScene(c);
-      if (c.scene) {
-        const scene = c.scene;
-        note([c.context, scene.line]);
-        scene.answers.forEach((answer, target) => stack.append(button(answer, scene.id + target, () =>
-          dispatch({ type: 'phone', choice: 'sceneReply', sceneId: scene.id, channel: c.channel, target, expectedRevision: revision }))));
-      }
-      if (!c.offer && c.channel === 'antique') note('Ищу целую керамику, старинные часы или серебро. Привези находку в гараж — предложу цену.');
-      if (!c.offer && c.channel === 'tools') note('Ищу исправный инструмент и технику. Отложи хорошие вещи, обсудим комплект.');
-      if (c.offer) {
-        const offer = c.offer;
-        note(`Предложение действительно по день ${offer.due} включительно.`);
-        stack.append(button('Отказаться от предложения', 'decline-' + c.channel, () =>
-          dispatch({ type: 'phone', choice: 'declineSpecial', channel: c.channel, itemId: offer.itemId, expectedRevision: revision })));
-        stack.append(button(`Продать «${offer.name}» за ${rubles(offer.price)}`, 'special-' + c.channel, () =>
-          dispatch({ type: 'phone', choice: 'specialSale', channel: c.channel, itemId: offer.itemId, expectedRevision: revision })));
-      }
-    }
     if (app === 'chat') {
       if (!phone.known) {
         note(phone.canMeetNeighbor ? 'Василиса дома. Можно зайти познакомиться.' : 'Знакомство откроется при 8 очках социального рейтинга.');
@@ -429,7 +400,6 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
         stack.append(incoming);
         note(due === null ? 'Звонок будет доступен после возвращения.' : `Василиса ждёт звонка до конца дня ${due}.`);
         stack.append(send(hidden ? 'Перезвонить' : 'Ответить', 'answer', phone.canAnswer && due !== null, id, true));
-        if (!phone.canAnswer) note('Вы уже поговорили сегодня. Можно договориться о звонке на завтра.');
         if (!hidden) stack.append(send('Пропустить звонок', 'skipCall', due !== null, id));
         if (!promised) stack.append(send('Пообещать перезвонить завтра', 'callBackLater', due !== null, id));
         stack.append(send('Предупредить, что занят', 'declineCall', due !== null, id));
@@ -542,16 +512,66 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
     if (app === 'contacts') {
       if (phone.known) stack.append(portrait(), element('strong','','Василиса · ' + phone.tier), button('Написать', 'neighbor-chat', () => open('chat')),
         button('Позвонить', 'neighbor-call', () => open('calls')), button('Пригласить домой', 'neighbor-home', () => open('meetings')));
+      function lockedContact(label: string, channel: string, condition: string) {
+        const entry = element('div', 'game-phone__locked-contact');
+        const hint = paragraph('game-phone__note game-phone__contact-hint', condition);
+        hint.id = 'contact-hint-' + channel;
+        const control = button(label, 'locked-' + channel, () => {
+          control.setAttribute('aria-expanded', String(control.getAttribute('aria-expanded') !== 'true'));
+        });
+        const lock = element('span', 'game-phone__contact-lock', '🔒');
+        lock.setAttribute('aria-hidden', 'true');
+        control.prepend(lock);
+        control.setAttribute('aria-controls', hint.id);
+        control.setAttribute('aria-describedby', hint.id);
+        control.setAttribute('aria-expanded', 'false');
+        entry.append(control, hint);
+        stack.append(entry);
+      }
+
+      const contacts = [
+        ['antique', 'Антиквар', 10, 'Знакомство откроется после покупки синего деревянного дома или посещения выставки антиквариата либо слёта коллекционеров.'],
+        ['tools', 'Мастер по технике', 12, 'Знакомство откроется после покупки дома с мастерской или посещения закрытой встречи мастеров.'],
+        ['premium', 'Лера', 11, `Лера откроется через близкие отношения с Василисой, при ${contactStatus} очках социального рейтинга или после приёма частных покупателей.`],
+      ] as const;
+      for (const [channel, speaker, avatarIndex, condition] of contacts) {
+        const c = phone.conversations.find(candidate => candidate.channel === channel);
+        if (!c) {
+          if (channel === 'premium' && phone.canIntroduce) stack.append(send('Познакомиться с Лерой', 'introduce', true, undefined, true));
+          else lockedContact(channel === 'premium' ? 'Познакомиться с Лерой' : speaker, channel, condition);
+          continue;
+        }
+        const avatar = portrait();
+        avatar.src = new URL(`./assets/social-${avatarIndex}.webp`,import.meta.url).href;
+        avatar.alt = speaker;
+        stack.append(avatar, element('strong', '', channel === 'premium' ? 'Лера · коллекционер' : speaker));
+        if (c.previous) note('Вы: ' + c.previous);
+        if (c.reaction) note(speaker + ': ' + c.reaction);
+        if (c.closing) note(c.closing);
+        finishScene(c);
+        if (c.scene) {
+          const scene = c.scene;
+          note([c.context, scene.line]);
+          scene.answers.forEach((answer, target) => stack.append(button(answer, scene.id + target, () =>
+            dispatch({ type: 'phone', choice: 'sceneReply', sceneId: scene.id, channel, target, expectedRevision: revision }))));
+        }
+        if (!c.offer && channel === 'antique') note('Ищу целую керамику, старинные часы или серебро. Привези находку в гараж — предложу цену.');
+        if (!c.offer && channel === 'tools') note('Ищу исправный инструмент и технику. Отложи хорошие вещи, обсудим комплект.');
+        if (c.offer && channel !== 'premium') {
+          const offer = c.offer;
+          note(`Предложение действительно по день ${offer.due} включительно.`);
+          stack.append(button('Отказаться от предложения', 'decline-' + channel, () =>
+            dispatch({ type: 'phone', choice: 'declineSpecial', channel, itemId: offer.itemId, expectedRevision: revision })));
+          stack.append(button(`Продать «${offer.name}» за ${rubles(offer.price)}`, 'special-' + channel, () =>
+            dispatch({ type: 'phone', choice: 'specialSale', channel, itemId: offer.itemId, expectedRevision: revision })));
+        }
+      }
       for (const event of phone.motorEvents.filter(event => event.unlocked)) {
         stack.append(send(event.title + (event.visited ? ' · знакомство состоялось' : ' · ' + rubles(event.fee)),
           'motorEvent', !event.visited && event.affordable, event.index));
       }
       if (phone.motorEvents[1]?.visited) note('После слёта коллекционеры дают +30% к оценке за новые заказы на антиквариат стоимостью от 15 000 ₽.');
-      if (!phone.contact) {
-        note(`Лера откроется через близкие отношения или при ${contactStatus} очках социального рейтинга.`);
-        stack.append(send('Познакомиться с Лерой', 'introduce', phone.canIntroduce, undefined, true));
-      } else {
-        stack.append(element('strong', '', 'Лера · коллекционер'));
+      if (phone.contact) {
         if (!phone.order) note('Ищет исправный проигрыватель. Сообщение появится, если подходящая находка будет в гараже.');
         else {
           const { id, itemName, price, due } = phone.order;

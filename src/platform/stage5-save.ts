@@ -122,7 +122,7 @@ export function isStage5State(value: unknown, boxed: readonly OwnedItem[] = [], 
     ? isMoney(value.legacyExcess) && value.legacyExcess <= Math.max(0, legacyLimit - houseLimit(checked)) + fleaCapacity
       && projectedExcess(checked, legacySizes) === value.legacyExcess
     : storageUsage(stored, false) <= legacyLimit;
-  return shippable && fits && storageUsage(stored, true) <= jewelryLimit;
+  return shippable && fits && storageUsage(stored, true) <= jewelryLimit(checked);
 }
 
 export function decodeStage5(serialized: string | null): Stage5State | null {
