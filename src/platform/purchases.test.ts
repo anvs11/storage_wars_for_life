@@ -1,5 +1,19 @@
 import { it, expect, vi } from 'vitest';
-import { settlePurchase } from './purchases';
+import { availableOffers, settlePurchase, type PlatformProduct } from './purchases';
+
+it('B01 filters incomplete and unknown SKUs, keeps SDK TST prices and excludes production currency', () => {
+  const known: PlatformProduct = {
+    id: 'coins_25000', title: 'Starter capital', description: '25 000 in-game rubles',
+    price: '49 TST', priceValue: '49', priceCurrencyCode: 'TST', imageURI: '',
+    getPriceCurrencyImage: () => 'https://example.test/tst.svg',
+  };
+  const other = { ...known, id: 'review_protection_7d', title: 'Защита рейтинга', price: '79 ЯН', priceValue: '79', priceCurrencyCode: 'YAN' };
+  const unknown = { ...known, id: 'unreleased' };
+  const invalid = { ...known, id: 'coins_70000', price: '', priceValue: '' };
+  expect(availableOffers([], true)).toEqual([]);
+  expect(availableOffers([unknown, known, invalid, other, known], true)).toEqual([known]);
+  expect(availableOffers([known, other], false)).toEqual([other]);
+});
 
 it('повторяет непогашенную покупку после ошибки записи и ошибки SDK',async () => {
   const purchase = {productID:'coins_70000',purchaseToken:'one'};

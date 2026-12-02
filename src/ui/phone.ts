@@ -46,6 +46,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
   let app: App = 'home';
   let leisureTab: 'Город' | 'Дома' | 'Улучшения' = 'Город';
   let watchingReview = false;
+  let confirmedReview: { index: number; revision: number } | undefined;
   let error = '';
   let pendingSale = false;
   let previousCount: number | undefined;
@@ -61,11 +62,11 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
   }
   window.setInterval(refreshClock, 1000);
 
-  function respondToRing(accept: boolean) {
+  async function respondToRing(accept: boolean) {
     const ring = incomingRing(view);
     if (!ring || accept && !ring.house && !view.phone.canAnswer) return;
     const choice = ring.house ? accept ? 'pickUpHouse' : 'laterHome' : accept ? 'answer' : 'skipCall';
-    dispatch({ type: 'phone', choice, ...(!ring.house ? { target: ring.id } : {}), expectedRevision: view.screen.revision });
+    await dispatch({ type: 'phone', choice, ...(!ring.house ? { target: ring.id } : {}), expectedRevision: view.screen.revision });
     if (accept && !dialog.open && (view.phone.session || view.phone.houseVisit === 'talk')) {
       app = 'conversation';
       pendingSale = false;
@@ -119,10 +120,10 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
       error = '';
       render('title');
     };
-    const go = (room: Room | 'auctions', selector?: string) => {
+    const go = async (room: Room | 'auctions', selector?: string) => {
       leaving = true;
       dialog.close();
-      dispatch({ type: 'navigate', room, expectedRevision: revision });
+      await dispatch({ type: 'navigate', room, expectedRevision: revision });
       const target = selector && root.querySelector<HTMLButtonElement>(selector);
       if (target) {
         if (selector === '[data-open-house-showroom]') target.dataset.directShowroom = 'true';
@@ -231,17 +232,23 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
       note(negative ? `Удалений за видео осталось: ${view.reviewRemaining} из 3.` : 'Отрицательных отзывов нет.');
       view.sellerReviews.forEach((r,index) => {
         if (r.stars > 3 || r.excluded) return;
-        const remove = button(`Убрать за видео · ${r.buyer} · ${r.item} · ${r.stars}/5`, 'review-' + index, async () => {
+        const retry = confirmedReview?.index === index && confirmedReview.revision === revision;
+        const remove = button(retry ? 'Повторить исключение отзыва' : `Убрать за видео · ${r.buyer} · ${r.item} · ${r.stars}/5`,
+          'review-' + index, async () => {
           if (watchingReview) return;
           watchingReview = true;
           remove.disabled = true;
-          const result = await watchReview();
+          const result = retry ? 'rewarded' : await watchReview();
+          if (result === 'rewarded' && revision === view.screen.revision) {
+            confirmedReview = { index, revision };
+            const applied = await dispatch({type:'excludeReview',index,expectedRevision:revision});
+            if (applied !== false || view.screen.revision !== revision) confirmedReview = undefined;
+          } else if (result !== 'rewarded')
+            error = result === 'closed' ? 'Просмотр завершён без изменения рейтинга.' : 'Видео сейчас недоступно.';
           watchingReview = false;
-          if (result === 'rewarded') dispatch({type:'excludeReview',index,expectedRevision:revision});
-          else error = result === 'closed' ? 'Просмотр завершён без изменения рейтинга.' : 'Видео сейчас недоступно.';
           if (dialog.open) render('title');
         });
-        remove.disabled = !view.reviewRemaining || watchingReview;
+        remove.disabled = !view.reviewRemaining || watchingReview || Boolean(confirmedReview?.revision === revision && !retry);
         stack.append(remove);
       });
     }
@@ -617,6 +624,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
     update(next: Stage7View) {
       const previous = view;
       view = next;
+      if (confirmedReview?.revision !== view.screen.revision) confirmedReview = undefined;
       const count = Number(view.phone.houseVisit === 'ring') + view.marketUnread + view.phone.unread + Number(Boolean(view.phone.call && !view.phone.call.hidden));
       const newNotification = previousCount !== undefined && count > previousCount;
       previousCount = count;

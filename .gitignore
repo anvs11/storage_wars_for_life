@@ -1,5 +1,12 @@
 node_modules/
 dist/
+dist-backend/
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
 /release/*.zip
 
 /release/stage20-qa/

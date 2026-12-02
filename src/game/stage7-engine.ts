@@ -87,7 +87,7 @@ type Command = Stage5Command | PhoneCommand | {
   | { readonly type: 'detachTrailer'; readonly expectedRevision: number; readonly target: Extract<ShowroomTarget, { category: 'trailers' }> };
 
 export type Stage7Command = Command & { readonly auctionRef?: { readonly lotNumber: number; readonly offerIndex: number } };
-export type Stage7Dispatch = (command: Stage7Command) => void;
+export type Stage7Dispatch = (command: Stage7Command) => void | Promise<unknown>;
 
 export interface Stage7View {
   readonly tour?: { stop: number; nextPrice: number; possible: boolean };
@@ -397,7 +397,8 @@ export function applyCommand(state: Stage7State, command: Stage7Command): Stage7
     next = {...next, base:updateStage5(next.base,{},next.base.base.game.bank + state.paidBalance)};
   }
   if (state.paidBalance && next.base.base.game.bank < state.base.base.game.bank &&
-    !(state.base.base.game.phase === 'inspection' && next.base.base.game.phase === 'reveal')) {
+    !((state.base.base.game.phase === 'inspection' || state.base.base.game.phase === 'bidding') &&
+      next.base.base.game.phase === 'reveal')) {
     const spent = state.base.base.game.bank - next.base.base.game.bank;
     next = { ...next, paidBalance:Math.max(0,state.paidBalance - spent) };
   }
@@ -429,6 +430,11 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
   const earned = game.bank - (state.paidBalance ?? 0);
   if (command.type === 'enterAuction' && state.paidBalance && game.phase === 'hub' &&
     nextAuctionEconomy(base).openingBid(command.tier, game.offerSeeds[command.tier],game.lotNumber + 1) > earned) return state;
+  if (command.type === 'bid' && state.paidBalance && base.lotEdition < 12 &&
+      (game.phase === 'inspection' || game.phase === 'bidding')) {
+    const auction = getStage5View(base);
+    if ((auction.phase === 'inspection' || auction.phase === 'bidding') && auction.nextBidAmount > earned) return state;
+  }
   if (command.type === 'callAirport') return state;
   if (command.type === 'nextGarageOnTour') return nextGarageOnTour(state);
   if (state.tourUnloading && (command.type === 'instantSale' || command.type === 'toggleCargo')) {
@@ -476,9 +482,10 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
       if (offer.next && elapsed >= Math.min(offer.next.delay, auctionCloseAt - 1)) return bid(offer.next.id);
       if (elapsed < auctionCloseAt) return record({ ...round, elapsed });
       if (offer.leader === 'player') {
+        const { round: _closed, ...rest } = state;
+        if (offer.standing > earned) return reduce(rest, { type: 'pass', expectedRevision: game.revision });
         const bought = { ...game, ...emptyInventory, revision: game.revision + 1, phase: 'reveal' as const,
           activeOpponentIds: [], bank: game.bank - offer.standing, purchasePrice: offer.standing };
-        const { round: _closed, ...rest } = state;
         return { ...rest, base: { ...base, base: { ...profile, relationshipOpen: false, game: bought } } };
       }
       const closed = reduce(state, { type: 'pass', expectedRevision: game.revision });
@@ -715,13 +722,14 @@ export function getView(state: Stage7State): Stage7View {
   const leisure = game.phase === 'hub' && !base.base.relationshipOpen && base.opening === null
     ? getStage5View({ ...base, room: null }) : undefined;
   const homeScreen = screen.phase === 'home' && state.personalCar ? { ...screen, personalCar: state.personalCar } : screen;
+  const earned = game.bank - (state.paidBalance ?? 0);
   let auction: Stage7View['auction'];
   let closingCall: string | undefined;
   if (base.lotEdition >= 12 && game.phase === 'inspection') {
     const round = state.round ?? initialRound;
     const offer = offerAt(game.lot, game.lotSeed ?? 0, round, economy.advancePrice);
     const roster = state.tourRosterSeed === undefined ? [] : biddersFor(state.tourRosterSeed);
-    const bidders = [...game.lot.opponents.map((p, i) => ({ ...p, name: roster[i] ?? p.name })), { id: 'player', name: 'Вы', limit: game.bank }];
+    const bidders = [...game.lot.opponents.map((p, i) => ({ ...p, name: roster[i] ?? p.name })), { id: 'player', name: 'Вы', limit: earned }];
     auction = { ...round, offerIndex: round.bids.length, running: state.round !== undefined, ask: offer.ask, standing: offer.standing, leader: offer.leader,
       participants: bidders.map(({ id, name, limit }) => ({ id, name, amount: offer.amounts.get(id),
         out: state.round !== undefined && id !== offer.leader && limit < offer.ask })) };
@@ -732,7 +740,6 @@ export function getView(state: Stage7State): Stage7View {
     closingCall = winner ? `Победитель — ${winner}. Цена ${offer.standing.toLocaleString('ru-RU')} ₽.` : 'Ставок нет. Лот остался непроданным.';
   }
   const tour = tourOffer(state);
-  const earned = game.bank - (state.paidBalance ?? 0);
   const auctionScreen = auction && homeScreen.phase === 'inspection' ? {
     ...homeScreen, nextBidAmount: auction.ask,
     opponents: (homeScreen.opponents ?? []).map((opponent, index) => ({ ...opponent, name: auction.participants[index]!.name })),
@@ -741,6 +748,8 @@ export function getView(state: Stage7State): Stage7View {
       if (action === 'bid') return auction.ask <= earned && auction.leader !== 'player' && !auction.skipped;
       return true;
     }),
+  } : (homeScreen.phase === 'inspection' || homeScreen.phase === 'bidding') && homeScreen.nextBidAmount > earned ? {
+    ...homeScreen, allowedActions: homeScreen.allowedActions.filter(action => action !== 'bid'),
   } : homeScreen.phase === 'hub' && state.paidBalance ? {
     ...homeScreen, auctions:homeScreen.auctions.map(a => a.availability === 'ready' && a.openingBid > earned
       ? {...a, availability:'fundsLocked' as const} : a),

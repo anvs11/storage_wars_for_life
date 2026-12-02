@@ -436,8 +436,23 @@ export function load(storage: SaveStorage): LoadResult<Stage7State> {
   return loadSnapshot(storage, decode);
 }
 
+export { decode as decodeStage7Snapshot };
+
+function stage7Snapshot(state: Stage7State) {
+  const modern = state.base.legacyExcess !== undefined;
+  return readStage7(state, fleaCapacity, false, modern)
+    ? { version: modern ? version : 8, state }
+    : null;
+}
+
+export function encodeStage7Snapshot(state: Stage7State): string | null {
+  const snapshot = stage7Snapshot(state);
+  return snapshot ? JSON.stringify(snapshot) : null;
+}
+
 export function save(storage: SaveStorage, state: Stage7State): SaveResult {
-  if (!readStage7(state, fleaCapacity, false, state.base.legacyExcess !== undefined)) return { ok: false, message: 'Не удалось проверить новое сохранение. Повторите действие.' };
+  const snapshot = stage7Snapshot(state);
+  if (!snapshot) return { ok: false, message: 'Не удалось проверить новое сохранение. Повторите действие.' };
   if (state.base.legacyExcess !== undefined) {
     try {
       for (const slot of [SAVE_KEY, BACKUP_KEY]) {
@@ -451,7 +466,7 @@ export function save(storage: SaveStorage, state: Stage7State): SaveResult {
       }
     } catch { return { ok: false, message: 'Не удалось сохранить резервную копию перед обновлением.' }; }
   }
-  return writeSnapshot(storage, { version: state.base.legacyExcess === undefined ? 8 : version, state }, decode);
+  return writeSnapshot(storage, snapshot, decode);
 }
 
 export function resetSave(storage: SaveStorage, fresh: Stage7State): SaveResult {

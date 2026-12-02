@@ -1,19 +1,54 @@
-import { products, type Product } from '../game/purchases';
+import { isProduct, type Product } from '../game/purchases';
 
 export interface PlatformPurchase { productID: string; purchaseToken: string }
-export interface PlatformProduct { id: string; price: string; imageURI: string }
-export interface Payments {
+export interface PlatformProduct {
+  id: string;
+  title: string;
+  description: string;
+  price: string;
+  priceValue: string;
+  priceCurrencyCode: string;
+  imageURI: string;
+  getPriceCurrencyImage(size: 'small' | 'medium' | 'svg'): string;
+}
+
+interface PaymentCatalog {
   getCatalog(): Promise<PlatformProduct[]>;
+  consumePurchase(token: string): Promise<void>;
+}
+
+export interface Payments extends PaymentCatalog {
   getPurchases(): Promise<PlatformPurchase[]>;
   purchase(options: {id: Product}): Promise<PlatformPurchase>;
-  consumePurchase(token: string): Promise<void>;
+}
+
+export interface SignedPayment {
+  signature: string;
+}
+
+export interface SignedPayments extends PaymentCatalog {
+  getPurchases(): Promise<SignedPayment>;
+  purchase(options: { id: Product; developerPayload: string }): Promise<SignedPayment>;
+}
+
+export function availableOffers(entries: readonly PlatformProduct[], testOnly: boolean): PlatformProduct[] {
+  if (!Array.isArray(entries)) return [];
+  const offers = new Map<string, PlatformProduct>();
+  for (const entry of entries) {
+    if (!entry || !isProduct(entry.id) || typeof entry.price !== 'string' || !entry.price.trim() ||
+        typeof entry.priceValue !== 'string' || !entry.priceValue.trim() ||
+        typeof entry.priceCurrencyCode !== 'string' || !/^[A-Z]{3}$/.test(entry.priceCurrencyCode) ||
+        (entry.priceCurrencyCode === 'TST') !== testOnly) continue;
+    offers.set(entry.id, entry);
+  }
+  return [...offers.values()];
 }
 
 // Grant returns true only when the token is already recorded or the new snapshot was committed.
 export async function settlePurchase(payments: Payments, purchase: PlatformPurchase,
   grant: (id: Product, token: string) => boolean): Promise<void> {
-  if (!Object.hasOwn(products,purchase.productID) || !purchase.purchaseToken) return;
-  const product = purchase.productID as Product;
+  if (!isProduct(purchase.productID) || !purchase.purchaseToken) return;
+  const product = purchase.productID;
   if (!grant(product,purchase.purchaseToken)) throw Error('Начисление ожидает сохранения.');
   if (product !== 'remove_forced_ads') await payments.consumePurchase(purchase.purchaseToken);
 }

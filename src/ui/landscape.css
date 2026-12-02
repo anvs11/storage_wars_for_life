@@ -8,6 +8,35 @@
   background: #11191a;
 }
 
+.rotate-game[open] {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: max(1.5rem, var(--safe-top)) max(1.5rem, var(--safe-right))
+    max(1.5rem, var(--safe-bottom)) max(1.5rem, var(--safe-left));
+  background: #112623;
+  color: #fff3d6;
+  text-align: center;
+}
+.rotate-game::backdrop { background: #112623; }
+.rotate-game h2, .rotate-game p { margin: 0; }
+.rotate-game__icon {
+  width: 66px;
+  height: 40px;
+  border: 3px solid #ffc96e;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 4px #112623, inset 0 0 0 6px #436458;
+}
+
 body {
   box-sizing: border-box;
   display: flex;

@@ -10,10 +10,13 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:yandex": "tsc --noEmit && vite build --mode yandex",
+    "build:backend": "tsc --noEmit && vite build --config backend/vite.config.ts",
+    "start:backend": "node --env-file-if-exists=.env dist-backend/server.js",
     "test": "vitest run",
     "preview": "vite preview"
   },
   "devDependencies": {
+    "@types/node": "22.15.3",
     "typescript": "5.9.3",
     "vite": "8.3.8",
     "vitest": "5.1.1"

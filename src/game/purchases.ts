@@ -7,11 +7,15 @@ export const products = {
 } as const;
 
 export type Product = keyof typeof products;
+export function isProduct(value: unknown): value is Product {
+  return typeof value === 'string' && Object.hasOwn(products, value);
+}
+
 export interface Receipt { readonly productID: Product; readonly purchaseToken: string; readonly day: number }
 export function validReceipt(value: unknown): value is Receipt {
   if (!value || typeof value !== 'object') return false;
   const r = value as Partial<Receipt>;
-  return typeof r.productID === 'string' && Object.hasOwn(products,r.productID) &&
+  return isProduct(r.productID) &&
     typeof r.purchaseToken === 'string' && r.purchaseToken.length > 0 && r.purchaseToken.length <= 4096 &&
     Number.isSafeInteger(r.day) && Number(r.day) >= 1;
 }

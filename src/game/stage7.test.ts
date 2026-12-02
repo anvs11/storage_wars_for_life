@@ -1717,7 +1717,13 @@ it('разделяет недельный лимит монет и снятие 
   for (const index of [0,1,2]) current = reload(play(current,{type:'excludeReview',index}));
   expect(send(current,{type:'excludeReview',index:3})).toBe(current);
   expect(current.base.reviews?.filter(r=>r.excluded)).toHaveLength(3);
-  expect(reload(play(current,{type:'creditVideo',week:0})).base.base.game.bank).toBe(1000);
+  current = reload(play(current,{type:'creditVideo',week:0}));
+  expect(current.base.base.game.bank).toBe(1000);
+  const following = reload(reachMorning(current, 8));
+  expect(getView(following).reviewRemaining).toBe(3);
+  const removed = reload(play(following, { type: 'excludeReview', index: 3 }));
+  expect(removed.reviewAllowance).toEqual({ week: 1, count: 1 });
+  expect(removed.videoWallet).toEqual({ week: 0, count: 1, coins: 1000 });
 });
 
 it('выдаёт только недостающий капитал в пустом гараже без SDK', () => {
@@ -1757,6 +1763,38 @@ it('переносит неизрасходованные платные ден�
   const garage = reload(play(reset,{type:'skipStory'}));
   expect(garage.base.base.game.bank).toBe(25000);
   expect(garage.receipts).toEqual(current.receipts);
+});
+
+it('показывает и принимает старую ставку только за заработанный банк, сохраняя платный остаток', () => {
+  const start = (bank: number) => play(funded(bank), { type: 'grantPurchase',
+    receipt: { productID: 'coins_25000', purchaseToken: 'legacy-bid-test', day: 1 } }, auctions, enter, { type: 'bid' });
+  const insufficient = start(2999);
+  const blocked = getView(insufficient).screen;
+  expect(blocked).toMatchObject({ phase: 'bidding', nextBidAmount: 3000 });
+  if (blocked.phase !== 'bidding') throw Error('Expected legacy bidding');
+  expect(blocked.allowedActions).not.toContain('bid');
+  expect(send(insufficient, { type: 'bid' })).toBe(insufficient);
+  const won = play(start(3000), { type: 'bid' });
+  expect(won.base.base.game).toMatchObject({ phase: 'reveal', bank: 25_000, purchasePrice: 3000 });
+  expect(won.paidBalance).toBe(25_000);
+});
+
+it('одобрённая защита исключает только новый отрицательный отзыв и сохраняет старый', () => {
+  const earlier = { buyer: 'Покупатель', item: 'Лампа', stars: 2 as const, text: 'Товар сломался вскоре после покупки.' };
+  for (let seed = 1; seed <= 128; seed++) {
+    const yard = play(migrateStage5(newStage5(Math.imul(seed, 0x9e3779b9) >>> 0)), { type: 'skipStory' });
+    const state = play({ ...yard, base: { ...yard.base, reviews: [earlier] } },
+      { type: 'grantPurchase', receipt: { productID: 'review_protection_7d', purchaseToken: 'protect-new', day: 1 } },
+      { type: 'navigate', room: 'market' }, { type: 'publish', itemId: 'home-lamp', price: 750 },
+      { type: 'navigate', room: 'inbox' });
+    const listing = state.base.listings[0]!;
+    const sale = { type: 'acceptOffer', listingId: listing.id, offerId: marketOffers(listing)[0]!.id } as const;
+    const without = play({ ...state, receipts: [] }, sale).base.reviews?.at(-1);
+    if (!without || without.stars > 3) continue;
+    expect(reload(play(state, sale)).base.reviews).toEqual([earlier, { ...without, excluded: true }]);
+    return;
+  }
+  throw Error('Expected a seeded negative review');
 });
 
 

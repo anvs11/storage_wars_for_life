@@ -1,3 +1,6 @@
+import { rubles } from '../game/money';
+export { rubles };
+
 export function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className: string,
@@ -7,12 +10,6 @@ export function element<K extends keyof HTMLElementTagNameMap>(
   node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
-}
-
-const rubleFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
-
-export function rubles(amount: number): string {
-  return `${amount < 0 ? '−' : ''}${rubleFormat.format(Math.abs(amount))} ₽`;
 }
 
 export function bankFor(amount: number): HTMLParagraphElement {

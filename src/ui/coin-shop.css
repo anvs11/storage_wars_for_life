@@ -15,7 +15,8 @@
 .coin-pack__label { padding:.85rem .8rem .3rem; }
 .coin-pack__label h3 { font-size:clamp(.82rem,1.6vw,1.03rem); font-weight:600; }
 .coin-pack__amount { display:block; font:bold clamp(1.55rem,3.2vw,2.3rem)/1.35 Georgia,serif; }
-.coin-shop__price { padding:.48rem .65rem; min-height:44px; color:#122d24; background:#ffce70; border:1px solid #a68045; border-radius:.45rem; font-weight:bold; cursor:pointer; }
+.coin-shop__price { display:inline-flex; align-items:center; justify-content:center; gap:.3rem; padding:.48rem .65rem; min-height:44px; color:#122d24; background:#ffce70; border:1px solid #a68045; border-radius:.45rem; font-weight:bold; cursor:pointer; }
+.coin-shop__currency { width:1.1em; height:1.1em; object-fit:contain; }
 .coin-pack .coin-shop__price { margin:auto .75rem .75rem; }
 .coin-shop__price:disabled { color:#5f6251; border-color:#c7ba9e; background:#e3d9c1; cursor:default; }
 .coin-shop__terms,.coin-shop__availability { display:block; color:#d2dfd0; font-size:.88rem; }
@@ -24,6 +25,7 @@
 .coin-shop__free p { margin-top:.3rem; font-size:.88rem; }
 .coin-shop__extras { display:grid; gap:.5rem; grid-template-columns:repeat(2,minmax(0,1fr)); }
 .coin-shop__extras article { background:#18382e; border:1px solid #60765f; padding:.7rem; border-radius:.55rem; font-size:.92rem; }
+.coin-shop__extras article p { flex:1 0 100%; color:#d2dfd0; font-size:.85rem; }
 .coin-shop__availability,.coin-shop__status:not(:empty) { margin-top:.7rem; }
 @media(max-width:620px) {
   .coin-shop__packs { grid-template-columns:1fr; }

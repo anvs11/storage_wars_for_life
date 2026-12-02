@@ -1,74 +1,11 @@
-import { marketOffers } from '../game/market-dialogue';
-import type { Stage7State, Stage7View } from '../game/stage7-engine';
+import type { Tip } from '../game/first-steps';
+import type { Stage7View } from '../game/stage7-engine';
 import portrait from './assets/bidder-player.jpg';
-import { actionButton, element, rubles } from './dom';
+import { actionButton, element } from './dom';
 import './first-steps.css';
 
-interface Tip {
-  title: string;
-  body: string;
-}
-
-function firstTip(state: Stage7State, view: Stage7View): Tip | null {
-  const { screen, calendar } = view;
-  const { base } = state;
-  const game = base.base.game;
-  if (game.phase === 'prologue' || view.paidVisit?.open || calendar.period === 'night') return null;
-
-  const lot = game.lotNumber;
-  const starterItem = base.items.find(({ id }) => id === 'home-kettle') ?? base.items[0];
-  const active = base.listings.some(listing => marketOffers(listing).some(offer => !offer.closed));
-  const firstSale = base.lastSale;
-
-  if (lot === 0 && screen.phase === 'garage' && !firstSale && starterItem) {
-    if (active) return { title: 'Покупатель уже написал', body: 'На телефоне открой «По сделкам» и посмотри, сколько он предлагает.' };
-    return { title: 'Первая вещь на продажу', body: `На полках остались бабушкины вещи. Для начала осмотри «${starterItem.name}» и выбери «К объявлению».` };
-  }
-  if (lot === 0 && screen.phase === 'market' && !firstSale && starterItem) {
-    if (active) return { title: 'У объявления есть отклик', body: 'Пора открыть сообщения. Объявление останется на доске, пока вещь не продана.' };
-    return { title: 'Назови цену', body: 'Начни с цены из диапазона оценки и опубликуй объявление. Слишком высокая цена может отпугнуть покупателей.' };
-  }
-  if (lot === 0 && screen.phase === 'inbox' && !firstSale && active) {
-    return { title: 'Перед первой сделкой', body: 'Открой диалог. Можно принять сумму покупателя, написать свою цену или оставить предложение без ответа.' };
-  }
-  if (lot === 0 && firstSale && (screen.phase === 'inbox' || screen.phase === 'home' || screen.phase === 'garage') && calendar.outing) {
-    return { title: `Первая выручка — ${rubles(firstSale.price)}`,
-      body: screen.phase === 'home' ? 'Деньги уже в банке. В «К торгам» проверь стартовую цену обычного гаража.'
-        : 'Деньги уже в банке. Открой «К торгам» в телефоне и проверь стартовую цену обычного гаража.' };
-  }
-  if (lot === 0 && screen.phase === 'hub' && calendar.outing) {
-    const ordinary = screen.auctions.find(auction => auction.tier === 'ordinary');
-    if (ordinary?.availability === 'ready') return { title: 'Первый выезд', body: `Обычный гараж начинается с ${rubles(ordinary.openingBid)}. Осмотр бесплатный.` };
-    return { title: 'Сначала нужен капитал', body: 'Продай вещи из гаража на доске объявлений. Бесплатные монеты доступны в магазине.' };
-  }
-  if (lot <= 2 && (screen.phase === 'inspection' || screen.phase === 'bidding')) {
-    const item = screen.visibleItems.find(find => find.canInspect);
-    if (screen.phase === 'inspection' && !screen.visibleItems.some(find => find.hint) && item) {
-      return { title: 'Что видно у двери?', body: 'Нажми на видимую вещь. Лупа подскажет примерную цену именно этой находки.' };
-    }
-    return { title: 'Реши, сколько готов отдать', body: view.auction
-      ? 'Начни торги и нажми «Ставка», пока цену не принял соперник. «Пропустить цену» оставляет тебя в торгах, «Выйти» завершает участие.'
-      : 'Ведущий называет шаг, соперники отвечают. Если цена выше твоего предела, нажми «Пас».' };
-  }
-  if (screen.phase === 'cargo' && !screen.baggage && screen.lotNumber <= 2) {
-    if (screen.boxes.length && !base.cargo.length) return { title: 'Гараж твой', body: 'Нажми на закрытую коробку, чтобы увидеть находку внутри.' };
-    if (!base.cargo.length) return { title: 'Возьми вещь в руки', body: 'Нажми на предмет, сравни оценку и состояние. Выбери, что повезёшь домой.' };
-    return { title: 'Отвези находки в гараж', body: 'После разбора вещи появятся дома. Оттуда их можно выставить на доске.' };
-  }
-  if (lot > 0 && lot <= 2 && screen.phase === 'garage' && base.deals.length > 0) {
-    const find = base.items.find(item => item.lotNumber !== null && !base.listings.some(listing => listing.itemId === item.id));
-    if (find) return { title: 'От находки до выручки', body: 'Открой привезённую вещь. Если риск поломки высокий, сравни цену ремонта с возможной выручкой.' };
-  }
-  if (lot > 0 && view.vehicle.model === 'scooter' && base.lastDeal && (screen.phase === 'garage' || screen.phase === 'home')) {
-    return { title: 'Поставь Жигули на ход', body: 'В «Мой транспорт» можно проверить стоимость ремонта и увидеть, сколько вещей поместится в седан.' };
-  }
-  return null;
-}
-
-export function mountFirstSteps(root: HTMLElement, state: Stage7State, view: Stage7View, dismiss: () => void): void {
-  if (view.auction || root.querySelector('.tour-curtain')) return;
-  const tip = firstTip(state, view);
-  if (!tip) return;
+export function mountFirstSteps(root: HTMLElement, view: Stage7View, tip: Tip | null, dismiss: () => void): void {
+  if (!tip || view.auction || root.querySelector('.tour-curtain')) return;
   const panel = element('aside', 'first-step');
   panel.setAttribute('aria-label', 'Обучение');
   const avatar = element('img', '');
