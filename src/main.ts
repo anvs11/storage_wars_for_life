@@ -20,6 +20,7 @@ import { mountFirstSteps } from './ui/first-steps';
 import { createShowroom } from './ui/showroom';
 import { createHouseShowroom } from './ui/house-showroom';
 import { createPhone, incomingRing } from './ui/phone';
+import './ui/landscape.css';
 
 const tipsPreference = 'storage-wars.hide-tips';
 const bidQuestions = ['bid-ask-1', 'bid-ask-2', 'bid-ask-3'] as const;
@@ -101,14 +102,16 @@ async function start(root: HTMLElement): Promise<void> {
   let showingPlatform = false;
   let sdkPaused = false;
   let blurred = false;
-  const paused = () => document.hidden || blurred || showingPlatform || sdkPaused;
+  const portrait = matchMedia('(orientation: portrait)');
+  const paused = () => portrait.matches || document.hidden || blurred || showingPlatform || sdkPaused;
   const syncPause = () => {
     audio.setPaused(paused());
-    const blocked = showingPlatform || sdkPaused;
-    for (const panel of [root, feedback, ...document.querySelectorAll<HTMLDialogElement>('dialog')])
+    const blocked = portrait.matches || showingPlatform || sdkPaused;
+    for (const panel of [root, feedback, ...document.querySelectorAll<HTMLElement>('dialog, .incoming-call')])
       panel.inert = blocked;
   };
   document.addEventListener('visibilitychange', syncPause);
+  portrait.addEventListener('change', syncPause);
   window.addEventListener('blur', () => { blurred = true; syncPause(); });
   window.addEventListener('focus', () => { blurred = false; syncPause(); });
   syncPause();
@@ -288,6 +291,7 @@ async function start(root: HTMLElement): Promise<void> {
     state = nextState;
     notify(message);
     const view = getView(state);
+    if (displayedView?.screen.phase !== view.screen.phase) root.scrollTop = 0;
     displayedView = view;
     const auctionRef = view.auction && view.screen.phase === 'inspection'
       ? { lotNumber: view.screen.lotNumber, offerIndex: view.auction.offerIndex } : undefined;
@@ -309,6 +313,7 @@ async function start(root: HTMLElement): Promise<void> {
     showroom.update(view);
     houseShowroom.update(view);
     phone.update(view);
+    syncPause();
     audio.setPhone(Boolean(incomingRing(view)), view.phone.available && (Boolean(view.phone.session) || view.phone.houseVisit === 'talk'));
     if (!checkedPurchases && nextState.base.base.game.phase === 'hub' && nextState.base.opening === null) {
       checkedPurchases = true;

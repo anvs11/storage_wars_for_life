@@ -118,6 +118,7 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
     layout.append(art(courier, 'Курьер с чемоданом у дома.'), panel);
     screen.append(layout);
   } else if (view.phase === 'cargo') {
+    screen.classList.add('stage5--cargo');
     const layout = element('div', 'stage5__layout');
     const left = element('section', 'stage5__stack');
     const scene = garageScenes[view.sceneId];
@@ -570,10 +571,11 @@ function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send
     if (picture) pick.append(picture);
     tray.append(pick);
   }
-  scene.append(tray);
   if (!view.items.length) scene.append(element('p', 'garage__panel', 'Гараж пуст. Новые находки можно привезти с торгов.'));
+  const shelves = element('div', 'garage-shelves');
+  shelves.append(scene, tray);
   const workspace = element('div', 'garage-workspace');
-  workspace.append(scene, inspector);
+  workspace.append(shelves, inspector);
   screen.append(workspace, overflow, storage);
   if (shelfItems[0] && matchMedia('(min-width: 900px)').matches) inspect(shelfItems[0], scene);
   screen.append(dialog);

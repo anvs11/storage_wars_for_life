@@ -28,6 +28,10 @@ export function openNewGarage(root: HTMLElement, level: HouseLevel, enter: () =>
   function finish(): void {
     if (!dialog.isConnected) return;
     window.clearTimeout(timer);
+    if (root.inert || document.hidden) {
+      timer = window.setTimeout(finish, 150);
+      return;
+    }
     dialog.close();
     dialog.remove();
     enter();

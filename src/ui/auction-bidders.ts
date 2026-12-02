@@ -76,7 +76,10 @@ export function showInspection(root: HTMLElement, scene: HTMLElement, lot: numbe
       if (objects) objects.inert = true;
       skip();
     };
-    overlay.append(clock, notice, pass);
+    overlay.append(notice);
+    const tools = element('div', 'inspection-tools');
+    tools.append(clock, pass);
+    scene.closest('.auction-layout')?.append(tools);
     if (opening) {
       const lock = element('div', 'garage-padlock');
       lock.setAttribute('aria-hidden', 'true');
@@ -112,14 +115,20 @@ export function showInspection(root: HTMLElement, scene: HTMLElement, lot: numbe
       pending?.classList.remove('inspection-working');
       pending = target;
       target.classList.add('inspection-working');
-      window.setTimeout(() => {
-        if (pending !== target || !target.isConnected || Date.now() >= state.deadline!) return;
+      function finishInspection() {
+        if (pending !== target || !target?.isConnected) return;
+        if (root.inert || document.hidden) {
+          window.setTimeout(finishInspection, 150);
+          return;
+        }
         pending = undefined;
         target.classList.remove('inspection-working');
+        if (Date.now() >= state.deadline!) return;
         completing = true;
         target.click();
         completing = false;
-      }, 650);
+      }
+      window.setTimeout(finishInspection, 650);
     }, true);
   };
   if (state.deadline || subsequent) return begin();

@@ -123,12 +123,20 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     root.querySelectorAll<HTMLElement>('.auction-layout button, .cargo-target').forEach(button => { button.inert = true; });
     function closeDoor() {
       if (!curtain.isConnected) return;
+      if (root.inert || document.hidden) {
+        window.setTimeout(closeDoor, 150);
+        return;
+      }
       play('door-close');
       const returning = !view.tour?.possible;
       root.classList.toggle('tour-returning', returning);
       root.classList.add('tour-moving');
-      window.setTimeout(() => {
+      function finishTour() {
         if (!curtain.isConnected) return;
+        if (root.inert || document.hidden) {
+          window.setTimeout(finishTour, 150);
+          return;
+        }
         const departing = root.firstElementChild;
         root.classList.remove('tour-moving', 'tour-returning');
         curtain.remove();
@@ -137,7 +145,8 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
         if (root.firstElementChild !== departing) {
           root.querySelector('.door-picture, .stage5__close, .yard-hero')?.classList.add(returning ? 'tour-arriving-home' : 'tour-arriving');
         }
-      }, 1100);
+      }
+      window.setTimeout(finishTour, 1100);
     }
     if (announced) window.setTimeout(closeDoor, 1300);
     else closeDoor();
@@ -198,7 +207,7 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     if (previousAuctionFocus === 'pass') leave.focus({ preventScroll: true });
     if (auction.running) {
       controls.classList.add('auction-decisions');
-      root.querySelector('.door-picture')?.append(controls);
+      panel.parentElement?.append(controls);
     }
     panel.querySelector('.garage__prompt')?.remove();
     if (auction.running && auction.ask > view.auctionBank && !leading)
