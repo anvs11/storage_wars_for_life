@@ -90,3 +90,16 @@ it('translates both parts of the dating discussion and a remembered event', () =
     expect(english).not.toMatch(/\p{Script=Cyrillic}/u);
   }
 });
+
+it.each([
+  ['Купить цветы', 'Buy flowers'],
+  ['Пригласить в кино', 'Invite her to the movies'],
+  ['Пригласить на ужин', 'Invite her to dinner'],
+  ['Съехаться', 'Move in together'],
+] as const)('localizes the relationship action %s with its live price', (source, english) => {
+  const price = '1\u00a0500 ₽';
+  const paidAction = `${source} за ${price}`;
+  expect(translateText(source, 'en')).toBe(english);
+  expect(translateText(paidAction, 'en')).toBe(`${english} for ${price}`);
+  expect(translateText(paidAction, 'ru')).toBe(paidAction);
+});
