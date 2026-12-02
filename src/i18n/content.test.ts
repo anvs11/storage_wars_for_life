@@ -53,3 +53,40 @@ it.each([
   expect(translateText(source, 'en')).toBe(expected);
   expect(translateText(source, 'ru')).toBe(source);
 });
+
+it.each([
+  ['Полагаю, 834 ₽?', 'I’d say 834 ₽?'],
+  ['Хм, примерно 834 ₽?', 'Hmm, maybe 834 ₽?'],
+  ['Думаю, 834 ₽?', 'Maybe 834 ₽?'],
+  ['Максимум 834 ₽?', 'At most 834 ₽?'],
+  ['Не более 834 ₽?', 'No more than 834 ₽?'],
+  ['Около 834 ₽?', 'Around 834 ₽?'],
+  ['Хм, 834 ₽?', 'Hmm, 834 ₽?'],
+  ['Продать за 4\u00a0300 ₽', 'Sell for 4\u00a0300 ₽'],
+  ['Оформить доставку за 2\u00a0000 ₽', 'Arrange delivery for 2\u00a0000 ₽'],
+  ['4\u00a0300 ₽ · новое', '4\u00a0300 ₽ · new'],
+  ['Без ставок — раз…', 'No bids — going once…'],
+  ['2\u00a0000 ₽ — два…', '2\u00a0000 ₽ — going twice…'],
+  ['2\u00a0000 ₽ — три…', '2\u00a0000 ₽ — final call…'],
+  ['Лидер · 3\u00a0000 ₽', 'Leader · 3\u00a0000 ₽'],
+  ['Электрический чайник · вне рейтинга', 'Electric kettle · excluded from rating'],
+  ['Да → Нет', 'Yes → No'],
+  ['Жигули → Скутер', 'Zhiguli → scooter'],
+  ['Продать «Дрель + Разводной ключ» за 800 ₽', 'Sell “Power drill + Adjustable wrench” for 800 ₽'],
+  ['Нужно улучшить дом и машину.', 'Upgrade your home and car first.'],
+  ['Удлинитель. Провод надрезан у корпуса.', 'Extension cord. The cord is nicked where it enters the housing.'],
+] as const)('translates the complete dynamic string %s', (source, expected) => {
+  expect(translateText(source, 'en')).toBe(expected);
+  expect(translateText(source, 'ru')).toBe(source);
+});
+
+it('translates both parts of the dating discussion and a remembered event', () => {
+  const memory = 'Помнишь, как мы после кино никак не могли договориться, кто из героев прав?';
+  const prompt = 'Ты хотел мне что-то сказать? Я слушаю.';
+  const scene = socialScenes[0]!.line;
+  for (const second of [prompt, scene]) {
+    const english = translateText(memory + ' ' + second, 'en');
+    expect(english).toBe(translateText(memory, 'en') + ' ' + translateText(second, 'en'));
+    expect(english).not.toMatch(/\p{Script=Cyrillic}/u);
+  }
+});

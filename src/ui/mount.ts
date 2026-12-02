@@ -43,9 +43,9 @@ function mountAuction(root: HTMLElement, view: Stage3AuctionView, dispatch: Stag
 
   function flashEstimate(item: HTMLElement, estimate?: { min: number; max: number } | null): void {
     item.querySelector('.auction-estimate-float')?.remove();
-    const phrases = ['Полагаю,', 'Хм, примерно', 'Думаю,', 'Максимум', 'Не более', 'Около', 'Хм,'];
+    const phrases = ['Полагаю, {0}?', 'Хм, примерно {0}?', 'Думаю, {0}?', 'Максимум {0}?', 'Не более {0}?', 'Около {0}?', 'Хм, {0}?'];
     const guess = estimate && rubles(estimate.min + Math.floor(Math.random() * (estimate.max - estimate.min + 1)));
-    const message = guess ? `${phrases[Math.floor(Math.random() * phrases.length)]} ${guess}?`
+    const message = guess ? phrases[Math.floor(Math.random() * phrases.length)]!.replace('{0}', guess)
       : Math.random() < 0.5 ? 'Это может быть что угодно' : 'Не знаю';
     const bubble = element('span', 'auction-estimate-float', message);
     bubble.setAttribute('role', 'status');

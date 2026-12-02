@@ -821,7 +821,8 @@ function renderMarket(screen: HTMLElement, view: RoomView, button: Control, send
         if (offer.closed) {
           card.append(element('p', 'hub__reason', 'Покупатель вышел из диалога.'));
         } else {
-          const accept = button(`${offer.delivery ? 'Оформить доставку за' : 'Продать за'} ${rubles(offer.price)}`,
+          const price = rubles(offer.price);
+          const accept = button(offer.delivery ? `Оформить доставку за ${price}` : `Продать за ${price}`,
             { type: 'acceptOffer', listingId: listing.id, offerId: offer.id }, 'chat-sale:' + threadId, true);
           const form = element('form', 'stage5__form');
           const input = element('input', 'stage5__price');
