@@ -93,7 +93,7 @@ async function callback(backend, item, order) {
 }
 const build = spawn(
   process.execPath,
-  ['node_modules/vite/bin/vite.js', 'build', '--mode', 'vk', '--outDir', dist, '--logLevel', 'error'],
+  ['node_modules/vite/bin/vite.js', 'build', '--mode', 'vk-payments', '--outDir', dist, '--logLevel', 'error'],
   { env: { ...process.env, VITE_VK_PROFILE_API: origin + '/api/vk', VITE_OK_PROFILE_API: origin + '/api/ok' },
     stdio: 'inherit' },
 );

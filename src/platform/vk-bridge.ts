@@ -25,7 +25,7 @@ export function vkLaunch(search: string) {
 }
 
 export function vkPlatform(client: Bridge = bridge, search = location.search, fallback = navigator.language,
-  viewport = document.documentElement): Platform {
+  viewport = document.documentElement, paymentsEnabled = true): Platform {
   const launch = vkLaunch(search);
   const { app, user, environment, params } = launch;
   const base = { ...standalone(fallback), environment,
@@ -48,6 +48,7 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
   // Launch params are only hints here. An authenticated profile requires server verification.
   const android = params.get('vk_platform') === 'mobile_android';
   const supports = (method: Parameters<Bridge['supportsAsync']>[0]) => within(client.supportsAsync(method), 1800);
+  const noAdsBefore = environment === 'ok' && import.meta.env.MODE === 'vk' ? Date.now() + 30_000 : 0;
   const init = (async () => {
     const result = await within(client.send('VKWebAppInit'), 3200);
     if (!result?.result) return false;
@@ -58,8 +59,8 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
       environment === 'vk' ? Promise.all([
         supports('VKWebAppShowBannerAd'), supports('VKWebAppHideBannerAd'),
       ]).then(flags => flags.every(Boolean)) : false,
-      environment === 'vk' ? supports('VKWebAppShowOrderBox').then(Boolean) : false,
-      environment === 'vk' ? supports('VKWebAppGetLaunchParams').then(Boolean) : false,
+      paymentsEnabled && environment === 'vk' ? supports('VKWebAppShowOrderBox').then(Boolean) : false,
+      paymentsEnabled && environment === 'vk' ? supports('VKWebAppGetLaunchParams').then(Boolean) : false,
     ]);
     return true;
   })();
@@ -114,7 +115,7 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
   }
 
   async function ad(ad_format: 'reward' | 'interstitial', canOpen: () => boolean): Promise<AdResult> {
-    if (!mayReward || windowOpen || hidden || !canOpen()) return 'unavailable';
+    if (!mayReward || windowOpen || hidden || Date.now() < noAdsBefore || !canOpen()) return 'unavailable';
     const check = await within(client.send('VKWebAppCheckNativeAds', { ad_format }), 3500);
     if (!check?.result || hidden || !canOpen()) return 'unavailable';
     return externalWindow<AdResult>(async () => {
@@ -160,6 +161,7 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
       void init.then(updateBanner);
     },
     async credentials() {
+      if (!paymentsEnabled) return;
       if (!await init) return;
       if (mayGetLaunch) {
         const payload = await within(client.send('VKWebAppGetLaunchParams'), 1800);
@@ -173,7 +175,7 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
     },
     canOrder: () => mayOrder,
     async orderBox(item) {
-      if (!mayOrder || hidden) return { status: 'unavailable' };
+      if (!paymentsEnabled || !mayOrder || hidden) return { status: 'unavailable' };
       return externalWindow<OrderResult>(async () => {
         const response = await client.send('VKWebAppShowOrderBox', { type: 'item', item });
         const order = String(response.order_id);

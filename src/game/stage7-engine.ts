@@ -1,4 +1,5 @@
 import { validReceipt, entitlement, type Receipt } from './purchases';
+import { adPacks, emptyAdPacks, type AdPack, type AdPackProgress } from './ad-packs';
 import { finishOuting, getCalendarView, outingAvailable } from './stage7-calendar';
 import type { CalendarState, CalendarView } from './stage7-calendar';
 import { initialFlea } from './stage7-flea';
@@ -58,6 +59,7 @@ export interface Stage7State {
   readonly recoveryWeek?: number;
   readonly reviewAllowance?: { week: number; count: number };
   readonly videoWallet?: { coins: number; week: number; count: number };
+  readonly adPacks?: AdPackProgress;
   readonly jobUnlocked?: true;
   readonly tourUnloading?: number;
   readonly parkedLots?: readonly ParkedLot[];
@@ -68,6 +70,29 @@ export interface Stage7State {
   readonly cityVisit?: true;
   readonly fleet?: Fleet;
   readonly phone?: PhoneState;
+}
+
+export function canWatchAdPack(state: Stage7State) {
+  const { base, paidVisit } = state;
+  const { game, relationshipOpen } = base.base;
+  return game.phase === 'hub' && !relationshipOpen && base.opening === null &&
+    !paidVisit?.open && state.calendar.period !== 'night';
+}
+
+export function applyAdPack(state: Stage7State, id: AdPack, expectedRevision: number) {
+  if (!Object.hasOwn(adPacks, id) || state.base.base.game.revision !== expectedRevision || !canWatchAdPack(state)) return;
+  const { base } = state;
+  const { bank } = base.base.game;
+  const progress = state.adPacks ?? emptyAdPacks;
+  const pack = adPacks[id];
+  const completed = progress[id] + 1 === pack.views;
+  const amount = completed ? pack.amount : 0;
+  if (!Number.isSafeInteger(bank + amount)) return;
+  return {
+    amount,
+    state: { ...state, adPacks: { ...progress, [id]: completed ? 0 : progress[id] + 1 },
+      base: updateStage5(base, {}, bank + amount) },
+  };
 }
 
 type CalendarAction = 'waitUntilNextPeriod' | 'sleep' | 'wakeUp';

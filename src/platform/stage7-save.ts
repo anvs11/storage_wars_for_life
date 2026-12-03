@@ -1,4 +1,5 @@
 import { validReceipt } from '../game/purchases';
+import { validAdPacks } from '../game/ad-packs';
 import { homeActivities, cityRewardBonus, houseLevels } from '../game/houses';
 import type { OwnedItem } from '../game/stage5-engine';
 import { offers } from '../game/progression';
@@ -295,7 +296,8 @@ function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is
 
 function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = false, modern = false, legacySizes = false): Stage7State | null {
   if (!isRecord(value)) return null;
-  const { tourRosterSeed, tourUnloading, priorPurchaseDays, paidBalance, receipts, recoveryWeek, reviewAllowance, videoWallet, tourStop, cityBonusTenths, paidVisit = null, familyDate: savedDate, jobUnlocked, parkedLots, lastAuctionNumber, bonusAuctionUsed, life, cityVisit, personalCar, fleet, phone, round, ...core } = value;
+  const { adPacks, tourRosterSeed, tourUnloading, priorPurchaseDays, paidBalance, receipts, recoveryWeek, reviewAllowance, videoWallet, tourStop, cityBonusTenths, paidVisit = null, familyDate: savedDate, jobUnlocked, parkedLots, lastAuctionNumber, bonusAuctionUsed, life, cityVisit, personalCar, fleet, phone, round, ...core } = value;
+  if (adPacks !== undefined && !validAdPacks(adPacks)) return null;
   if (tourRosterSeed !== undefined && (!isMoney(tourRosterSeed) || tourRosterSeed > 0xffffffff || !tourStop)) return null;
   if (tourUnloading !== undefined && (!isMoney(tourUnloading) || tourUnloading < 1 || !isMoney(lastAuctionNumber) || tourUnloading > lastAuctionNumber)) return null;
   if (tourStop !== undefined && tourStop !== 2 && tourStop !== 3) return null;
@@ -365,7 +367,7 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
     const { datingSince: _start, relationshipContactDay: _contact, relationshipDiscussion: _discussion, ...rest } = state.phone;
     return { ...state, phone: { ...rest, consent: 'close', milestone: true } };
   }
-  return state;
+  return adPacks ? { ...state, adPacks } : state;
 }
 
 function upgradeStorage(state: Stage7State | null): Stage7State | null {

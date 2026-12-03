@@ -58,9 +58,9 @@ export function standalone(language: string): Platform {
 }
 
 export async function gamePlatform(): Promise<Platform> {
-  if (import.meta.env.MODE === 'vk') {
+  if (import.meta.env.MODE === 'vk' || import.meta.env.MODE === 'vk-payments') {
     const { vkPlatform } = await import('./vk-bridge');
-    return vkPlatform();
+    return vkPlatform(undefined, undefined, undefined, undefined, import.meta.env.MODE === 'vk-payments');
   }
   if (import.meta.env.MODE === 'yandex' || import.meta.env.DEV) {
     const yandex = await import('./yandex-ads');

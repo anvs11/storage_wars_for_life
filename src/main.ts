@@ -1,7 +1,8 @@
 import { localizeDisplay } from './i18n/display';
 import { languageSettings, type LanguagePreference } from './i18n/settings';
 import { translateText } from './i18n/content';
-import { renderShop, type ShopState } from './ui/coin-shop';
+import { renderAdShop, renderShop, type ShopState } from './ui/coin-shop';
+import { adPacks, emptyAdPacks, type AdPack } from './game/ad-packs';
 import type { Product } from './game/purchases';
 import { profileFrame, type ProfileFrame } from './game/profile-frame';
 import { accountApi, AccountError, finishConsumption, type Account } from './platform/account-api';
@@ -10,12 +11,12 @@ import { weekOf } from './game/life';
 import { auctionCallStart } from './game/open-bidding';
 import { openNewGarage } from './ui/garage-opening';
 import { createAuctionAudio } from './ui/auction-audio';
-import { newGame, purchaseDay, restartProfile } from './game/stage7-engine';
+import { applyAdPack, canWatchAdPack, newGame, purchaseDay, restartProfile } from './game/stage7-engine';
 import type { Stage7Command, Stage7Dispatch, Stage7State } from './game/stage7-engine';
 import type { SaveStorage } from './platform/save';
-import { applySavedCommand, encodeStage7Snapshot, load, resetSave } from './platform/stage7-save';
+import { applySavedCommand, encodeStage7Snapshot, load, resetSave, save } from './platform/stage7-save';
 import { gamePlatform, guestStorage, type OrderResult } from './platform/platform';
-import { actionButton, element } from './ui/dom';
+import { actionButton, element, rubles } from './ui/dom';
 import { mountStage7 } from './ui/stage7';
 import { mountFirstSteps } from './ui/first-steps';
 import { createShowroom } from './ui/showroom';
@@ -36,6 +37,8 @@ async function start(root: HTMLElement): Promise<void> {
   };
   const { storage, temporary } = guestStorage(localStorage, platform.storagePrefix);
   const social = platform.environment === 'vk' || platform.environment === 'ok';
+  const adsOnly = import.meta.env.MODE === 'vk';
+  const accumulatedAds = platform.environment !== 'ok' || import.meta.env.VITE_OK_ACCUMULATED_ADS === '1';
   root.textContent = 'Загрузка / Loading…';
   let timer: number | undefined;
   const system = await Promise.race([
@@ -60,7 +63,7 @@ async function start(root: HTMLElement): Promise<void> {
   feedback.append(status, action);
   root.before(feedback);
 
-  const api = platform.environment === 'standalone' ? undefined :
+  const api = adsOnly || platform.environment === 'standalone' ? undefined :
     accountApi(platform.environment === 'vk' ? import.meta.env.VITE_VK_PROFILE_API
       : platform.environment === 'ok' ? import.meta.env.VITE_OK_PROFILE_API : import.meta.env.VITE_YANDEX_PROFILE_API,
     platform.environment);
@@ -76,6 +79,7 @@ async function start(root: HTMLElement): Promise<void> {
   try { choseGuest = Boolean(api && sessionStorage.getItem(guestKey) === '1'); } catch { /* Optional preference. */ }
   rightsChecked ||= choseGuest;
   let watching = false;
+  let pendingPack: AdPack | undefined;
   let lastSocialOrder: string | undefined;
   const socialItems = new Map<Product, string>();
   let confirmedVideoFor: ProfileFrame | undefined;
@@ -526,10 +530,53 @@ async function start(root: HTMLElement): Promise<void> {
     if (social && account) void restorePurchases();
   }
 
+  async function watchPack(id: AdPack) {
+    const before = guestState;
+    if (!before || !frame || temporary || watching || paused() || (pendingPack && pendingPack !== id) ||
+        (!accumulatedAds && id !== 'small')) return;
+    const grant = applyAdPack(before, id, frame.view.screen.revision);
+    if (!grant) return;
+    watching = true;
+    openShop();
+    let message: string;
+    try {
+      const result = pendingPack ? 'rewarded' : await watchVideo();
+      if (result === 'unavailable') message = 'Видео сейчас недоступно.';
+      else if (result === 'closed') message = 'Просмотр завершён без награды.';
+      else if (guestState !== before) message = 'Начисление не подтверждено. Проверьте сообщение игры.';
+      else {
+        const saved = save(storage, grant.state);
+        if (!saved.ok) {
+          pendingPack = id;
+          message = 'Просмотр подтверждён. Повторите сохранение без нового ролика.';
+        } else {
+          pendingPack = undefined;
+          guestState = grant.state;
+          paint(profileFrame(grant.state));
+          message = grant.amount ? `Начислено за набор: ${rubles(grant.amount)}.`
+            : `Просмотр сохранён: ${grant.state.adPacks[id]}/${adPacks[id].views}.`;
+        }
+      }
+    } finally { watching = false; }
+    if (shop.open) openShop(message);
+  }
+
   function openShop(message = '') {
     if (!frame) return;
     const before = frame;
     const { screen } = before.view;
+    if (adsOnly && guestState) {
+      const eligible = !temporary && canWatchAdPack(guestState);
+      renderAdShop(shop, { bank: screen.bank, progress: guestState.adPacks ?? emptyAdPacks,
+        available: eligible && platform.canReward(), accumulatedAds,
+        busy: watching, pending: eligible ? pendingPack : undefined, message,
+        ...(before.view.grantAvailableInShop ? { aid: async () => {
+          await submit({ type: 'recoverCapital', expectedRevision: screen.revision });
+          if (shop.open) openShop();
+        } } : {}),
+        watch: id => { void watchPack(id); } });
+      return;
+    }
     const week = weekOf(before.view.calendar.day);
     const remaining = before.videoRemaining;
     const retryCredit = confirmedVideoFor === before;
@@ -765,6 +812,7 @@ async function start(root: HTMLElement): Promise<void> {
     const result = resetSave(storage, fresh);
     if (result.ok) {
       mockChecked = false;
+      pendingPack = undefined;
       guestState = fresh;
       paint(profileFrame(fresh));
     } else {
