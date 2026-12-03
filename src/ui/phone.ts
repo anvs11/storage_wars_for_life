@@ -230,11 +230,11 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch,
       stack.append(sellerProfile(view.sellerReviews), summary);
       stack.append(element('h3','','Защита от негативных отзывов'));
       const negative = view.sellerReviews.some(r => r.stars <= 3 && !r.excluded);
-      note(negative ? `Удалений за видео осталось: ${view.reviewRemaining} из 3.` : 'Отрицательных отзывов нет.');
+      note(negative ? `Исключений из рейтинга за видео осталось: ${view.reviewRemaining} из 3.` : 'Отрицательных отзывов нет.');
       view.sellerReviews.forEach((r,index) => {
         if (r.stars > 3 || r.excluded) return;
         const retry = confirmedReview?.index === index && confirmedReview.revision === revision;
-        const remove = button(retry ? 'Повторить исключение отзыва' : `Убрать за видео · ${r.buyer} · ${r.item} · ${r.stars}/5`,
+        const remove = button(retry ? 'Повторить исключение отзыва' : `Исключить из рейтинга за видео · ${r.buyer} · ${r.item} · ${r.stars}/5`,
           'review-' + index, async () => {
           if (watchingReview || (!retry && !canWatchReview())) return;
           watchingReview = true;

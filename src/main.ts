@@ -3,7 +3,7 @@ import { languageSettings, type LanguagePreference } from './i18n/settings';
 import { translateText } from './i18n/content';
 import { renderAdShop, renderShop, type ShopState } from './ui/coin-shop';
 import { adPacks, emptyAdPacks, type AdPack } from './game/ad-packs';
-import type { Product } from './game/purchases';
+import type { Product, SaleProduct } from './game/purchases';
 import { profileFrame, type ProfileFrame } from './game/profile-frame';
 import { accountApi, AccountError, finishConsumption, type Account } from './platform/account-api';
 import { availableOffers, settlePurchase, type Payments, type PlatformProduct, type SignedPayments } from './platform/purchases';
@@ -15,7 +15,8 @@ import { applyAdPack, canWatchAdPack, newGame, purchaseDay, restartProfile } fro
 import type { Stage7Command, Stage7Dispatch, Stage7State } from './game/stage7-engine';
 import type { SaveStorage } from './platform/save';
 import { applySavedCommand, encodeStage7Snapshot, load, resetSave, save } from './platform/stage7-save';
-import { gamePlatform, guestStorage, type OrderResult } from './platform/platform';
+import { gamePlatform, guestStorage, namespacedStorage, type OrderResult } from './platform/platform';
+import { CloudConflict, cloudStartupState, openCloudProfile, settleCloudPurchase, withCloudDeadline, type YandexCloudProfile } from './platform/yandex-cloud';
 import { actionButton, element, rubles } from './ui/dom';
 import { mountStage7 } from './ui/stage7';
 import { mountFirstSteps } from './ui/first-steps';
@@ -35,10 +36,13 @@ async function start(root: HTMLElement): Promise<void> {
     getItem: (key) => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
   };
-  const { storage, temporary } = guestStorage(localStorage, platform.storagePrefix);
+  const guest = guestStorage(localStorage, platform.storagePrefix);
+  const { temporary } = guest;
+  let storage = guest.storage;
   const social = platform.environment === 'vk' || platform.environment === 'ok';
   const adsOnly = import.meta.env.MODE === 'vk';
-  const accumulatedAds = platform.environment !== 'ok' || import.meta.env.VITE_OK_ACCUMULATED_ADS === '1';
+  const accumulatedAds = platform.environment === 'ok'
+    ? import.meta.env.VITE_OK_ACCUMULATED_ADS === '1' : import.meta.env.VITE_VK_ACCUMULATED_ADS === '1';
   root.textContent = 'Загрузка / Loading…';
   let timer: number | undefined;
   const system = await Promise.race([
@@ -69,6 +73,9 @@ async function start(root: HTMLElement): Promise<void> {
     platform.environment);
   const sandboxCheckout = !social && import.meta.env.VITE_YANDEX_SANDBOX_CHECKOUT === '1';
   const unsignedMock = !social && import.meta.env.DEV && import.meta.env.VITE_YANDEX_TEST_PAYMENTS === '1';
+  const sdkCheckout = platform.environment === 'yandex' && !api && import.meta.env.VITE_YANDEX_CLOUD_CHECKOUT === '1';
+  const testPayload = 'storage-wars-yandex-cloud-tst-v1';
+  const cloudBaselineKey = 'storage-wars.cloud-tst-baseline';
   let guestState: Stage7State | undefined;
   let frame: ProfileFrame | undefined;
   let account: Account | undefined;
@@ -84,6 +91,11 @@ async function start(root: HTMLElement): Promise<void> {
   const socialItems = new Map<Product, string>();
   let confirmedVideoFor: ProfileFrame | undefined;
   let nightAdPending = false;
+  let cloud: YandexCloudProfile | undefined;
+  let cloudBusy = false;
+  let cloudConflict = false;
+  let cloudTimer: number | undefined;
+  let cloudSyncRequest: Promise<void> | undefined;
   const audio = createAuctionAudio();
   const captions = element('div', 'auction-caption');
   captions.setAttribute('role', 'status');
@@ -204,7 +216,7 @@ async function start(root: HTMLElement): Promise<void> {
 
   const dispatch: Stage7Dispatch = submit;
   async function submit(command: Stage7Command): Promise<boolean> {
-    if (!frame || nightAdPending) return false;
+    if (!frame || nightAdPending || cloudBusy) return false;
     if (account && api) {
       if (accountRequest) return false;
       const current = account;
@@ -237,6 +249,7 @@ async function start(root: HTMLElement): Promise<void> {
       return false;
     }
     guestState = result.state;
+    scheduleCloud();
     return acceptCommand(profileFrame(result.state), command);
   }
 
@@ -458,7 +471,153 @@ async function start(root: HTMLElement): Promise<void> {
     return guestState.receipts?.some(r=>r.purchaseToken === token && r.productID === id) ?? false;
   }
 
+  function markCloudCommitted(profile: YandexCloudProfile) {
+    try { storage.setItem(cloudBaselineKey, profile.confirmed ?? ''); } catch { /* The cloud remains authoritative. */ }
+  }
+
+  function cloudError(error: unknown) {
+    if (error instanceof CloudConflict) {
+      cloudConflict = true;
+      catalog = [];
+      return 'Облачный профиль изменился на другом устройстве. Сохраните игру там и обновите эту страницу.';
+    }
+    return 'Облачное сохранение недоступно. Повторите синхронизацию.';
+  }
+
+  function scheduleCloud(delay = 8_000) {
+    if (!cloud || cloudConflict || cloudTimer !== undefined) return;
+    cloudTimer = window.setTimeout(() => {
+      cloudTimer = undefined;
+      if (cloudBusy || cloudSyncRequest) { scheduleCloud(); return; }
+      const profile = cloud;
+      const state = guestState;
+      if (!profile || !state || cloudConflict) return;
+      cloudSyncRequest = verifyCloudOwner(profile).then(() => profile.commit(state)).then(() => {
+        markCloudCommitted(profile);
+        if (guestState !== state) scheduleCloud();
+      }).catch(error => notify(cloudError(error), { label: 'Повторить синхронизацию', run: () => scheduleCloud(0) }))
+        .finally(() => { cloudSyncRequest = undefined; });
+    }, delay);
+  }
+
+  function publishCloudState(state: Stage7State) {
+    guestState = state;
+    const local = save(storage, state);
+    if (cloud && local.ok) markCloudCommitted(cloud);
+    paint(profileFrame(state), local.ok ? '' : local.message);
+  }
+
+  async function verifyCloudOwner(profile: YandexCloudProfile) {
+    if (!platform.cloudPlayer || (await withCloudDeadline(platform.cloudPlayer(false)))?.getUniqueID() !== profile.owner)
+      throw new CloudConflict();
+  }
+
+  async function connectCloud(interactive: boolean) {
+    if (!sdkCheckout || !platform.cloudPlayer || cloudBusy || paymentBusy || cloud) return;
+    cloudBusy = true;
+    paymentBusy = true;
+    let message = '';
+    try {
+      const player = await withCloudDeadline(platform.cloudPlayer(interactive), interactive ? 120_000 : 12_000);
+      if (!player) return;
+      const profile = await openCloudProfile(player);
+      const scoped = namespacedStorage(localStorage, 'yandex-cloud-tst:' + encodeURIComponent(profile.owner) + ':');
+      const baseline = scoped.getItem(cloudBaselineKey);
+      const cached = load(scoped);
+      const local = cached.kind === 'loaded' || cached.kind === 'recovered' ? cached.state : undefined;
+      const current = cloudStartupState(profile.confirmed, baseline, local);
+      const mayUseGuest = !guestState?.paidBalance && !guestState?.receipts?.length && !guestState?.priorPurchaseDays;
+      const state = current ?? (mayUseGuest ? guestState : undefined) ?? newGame();
+      const saved = save(scoped, state);
+      if (!saved.ok) throw Error(saved.message);
+      storage = scoped;
+      cloud = profile;
+      markCloudCommitted(profile);
+      guestState = state;
+      paint(profileFrame(state));
+      scheduleCloud();
+    } catch (error) {
+      message = cloudError(error);
+    } finally {
+      cloudBusy = false;
+      paymentBusy = false;
+      if (shop.open) openShop(message);
+    }
+    if (cloud && frame?.phase === 'hub') void restorePurchases();
+  }
+
+  async function restoreCloudPurchases() {
+    const profile = cloud;
+    if (!profile || !platform.cloudPayments || paymentBusy || cloudConflict || frame?.phase !== 'hub') return;
+    paymentBusy = true;
+    cloudBusy = true;
+    checkout = 'loading';
+    if (shop.open) openShop();
+    let message = '';
+    try {
+      await cloudSyncRequest;
+      if (cloudConflict) throw new CloudConflict();
+      await verifyCloudOwner(profile);
+      const provider = await withCloudDeadline(platform.cloudPayments());
+      if (!provider) throw Error('Cloud payments unavailable');
+      payments = provider;
+      catalog = availableOffers(await withCloudDeadline(provider.getCatalog()), true);
+      for (const purchase of await withCloudDeadline(provider.getPurchases())) {
+        if (purchase.developerPayload === testPayload && guestState)
+          await settleCloudPurchase(profile, guestState, purchase, provider, publishCloudState);
+      }
+      checkout = catalog.length ? 'available' : 'unavailable';
+    } catch (error) {
+      checkout = 'error';
+      catalog = [];
+      message = cloudError(error);
+    } finally {
+      cloudBusy = false;
+      paymentBusy = false;
+      if (shop.open) openShop(message);
+    }
+  }
+
+  async function buyCloud(id: SaleProduct) {
+    const profile = cloud;
+    const provider = payments;
+    const before = guestState;
+    if (!profile || !provider || !before || cloudConflict) return;
+    paymentBusy = true;
+    cloudBusy = true;
+    checkout = 'purchasing';
+    if (shop.open) openShop();
+    let message = '';
+    let opened = false;
+    let received = false;
+    try {
+      await cloudSyncRequest;
+      if (cloudConflict) throw new CloudConflict();
+      await verifyCloudOwner(profile);
+      await profile.commit(before, true);
+      markCloudCommitted(profile);
+      opened = true;
+      const purchase = await platformWindow(() => withCloudDeadline(provider.purchase({ id, developerPayload: testPayload }),
+        120_000), undefined);
+      if (!purchase) { checkout = 'cancelled'; return; }
+      received = true;
+      if (purchase.productID !== id || purchase.developerPayload !== testPayload) throw Error('Unexpected purchase context');
+      await verifyCloudOwner(profile);
+      await settleCloudPurchase(profile, before, purchase, provider, publishCloudState);
+      checkout = 'granted';
+    } catch (error) {
+      checkout = opened ? 'pending' : 'error';
+      catalog = [];
+      message = !received && opened ? '' : cloudError(error);
+    } finally {
+      paymentBusy = false;
+      cloudBusy = false;
+      if (shop.open) openShop(message);
+    }
+  }
+
   async function restorePurchases() {
+    if (cloud) return restoreCloudPurchases();
     if (paymentBusy) return;
     if (!account && !unsignedMock) return;
     paymentBusy = true;
@@ -528,6 +687,8 @@ async function start(root: HTMLElement): Promise<void> {
   function showShop() {
     openShop();
     if (social && account) void restorePurchases();
+    else if (sdkCheckout && !cloud) void connectCloud(false);
+    else if (cloud) void restorePurchases();
   }
 
   async function watchPack(id: AdPack) {
@@ -598,7 +759,7 @@ async function start(root: HTMLElement): Promise<void> {
         : !credited ? 'Начисление не подтверждено. Проверьте сообщение игры.' : 'Начислено 1 000 игровых рублей.');
     });
     bonus.disabled = !remaining || watching || paymentBusy || (!platform.canReward() && !retryCredit);
-    const active = (id: Product) => id === 'remove_forced_ads' ? before.noNightAds : id === 'review_protection_7d' && before.reviewDays > 0;
+    const active = (id: SaleProduct) => id === 'review_protection_7d' && before.reviewDays > 0;
     renderShop(shop,{
       bank:screen.bank, paidBalance:before.paidBalance, remaining, message, bonus, catalog, checkout,
       active, daysLeft:before.reviewDays, coinPacksOnly: social,
@@ -606,11 +767,12 @@ async function start(root: HTMLElement): Promise<void> {
         await submit({type:'recoverCapital',expectedRevision:screen.revision});
         if (shop.open) openShop();
       }} : {}),
-      ...(account || unsignedMock ? { restore: restorePurchases } : {}),
-      ...(checkout === 'error' && (account || unsignedMock) ? { retryCatalog: restorePurchases } : {}),
+      ...(account || unsignedMock || cloud ? { restore: restorePurchases } : {}),
+      ...(checkout === 'error' && (account || unsignedMock || cloud) ? { retryCatalog: restorePurchases } : {}),
       ...(account?.mayImport && guestState ? { importGuest } : {}),
       ...(account ? { continueAsGuest } : {}),
-      ...(api && !account ? { signIn: () => { void connect(true); } } : {}),
+      ...(api && !account ? { signIn: () => { void connect(true); } } :
+        sdkCheckout && !cloud ? { signIn: () => { void connectCloud(true); } } : {}),
       buy:async id=>{
         if (paymentBusy || watching || frame !== before || active(id) || !catalog.some(offer => offer.id === id)) return;
         const item = socialItems.get(id);
@@ -634,6 +796,7 @@ async function start(root: HTMLElement): Promise<void> {
           await buySigned(id, before, api, account, signedProvider);
           return;
         }
+        if (cloud) { await buyCloud(id); return; }
         if (!payments || account || !unsignedMock) return;
         paymentBusy = true;
         let saved = false;
@@ -662,7 +825,7 @@ async function start(root: HTMLElement): Promise<void> {
     });
   }
 
-  async function buySigned(id: Product, before: ProfileFrame, service: NonNullable<typeof api>, current: Account,
+  async function buySigned(id: SaleProduct, before: ProfileFrame, service: NonNullable<typeof api>, current: Account,
     provider: SignedPayments) {
     paymentBusy = true;
     checkout = 'purchasing';
@@ -682,7 +845,7 @@ async function start(root: HTMLElement): Promise<void> {
           const consumed = await acceptSettlement(result, current, provider, service);
           if (!result.pending && !result.unresolved) await service.releaseIntent(current.session, intent);
           if (!consumed || result.pending || result.unresolved) checkout = 'pending';
-          else if (result.consume.length || (id === 'remove_forced_ads' && !before.noNightAds && result.frame.noNightAds))
+          else if (result.consume.length)
             checkout = 'granted';
         } catch { checkout = 'pending'; retryRestore(); }
         return;
@@ -795,6 +958,7 @@ async function start(root: HTMLElement): Promise<void> {
   }
 
   async function startNew(): Promise<void> {
+    if (cloudBusy) return;
     if (account && api && frame) {
       if (accountRequest) return;
       const current = account;
@@ -814,6 +978,7 @@ async function start(root: HTMLElement): Promise<void> {
       mockChecked = false;
       pendingPack = undefined;
       guestState = fresh;
+      scheduleCloud();
       paint(profileFrame(fresh));
     } else {
       notify(result.message, { label: 'Начать новую игру', run: startNew });
@@ -851,6 +1016,7 @@ async function start(root: HTMLElement): Promise<void> {
 
   resume();
   refreshLanguage();
+  if (sdkCheckout) void connectCloud(false);
   if (api) {
     if (!choseGuest) void connect(false);
     window.addEventListener('focus', () => { void checkIdentity(); });

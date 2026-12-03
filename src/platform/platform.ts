@@ -1,5 +1,6 @@
 import type { SaveStorage } from './save';
 import type { Payments, SignedPayments } from './purchases';
+import type { CloudPlayer } from './yandex-cloud';
 
 export type Environment = 'standalone' | 'yandex' | 'vk' | 'ok';
 export type AdResult = 'rewarded' | 'closed' | 'unavailable';
@@ -18,6 +19,8 @@ export interface Platform {
   credentials(interactive: boolean): Promise<string | undefined>;
   signedPayments(): Promise<SignedPayments | undefined>;
   testPayments(): Promise<Payments | undefined>;
+  cloudPlayer?(interactive: boolean): Promise<CloudPlayer | undefined>;
+  cloudPayments?(): Promise<Payments | undefined>;
   canOrder?(): boolean;
   orderBox?: (sku: string) => Promise<OrderResult>;
 }
@@ -70,6 +73,7 @@ export async function gamePlatform(): Promise<Platform> {
       banner: yandex.setStickyBanner, canReward: () => true, rewarded: yandex.showRewardedVideo,
       interstitial: yandex.showFullscreenAd, credentials: yandex.yandexPlayerSignature,
       signedPayments: yandex.signedPayments, testPayments: yandex.testPayments,
+      cloudPlayer: yandex.cloudPlayer, cloudPayments: yandex.cloudPayments,
     };
   }
   return standalone(navigator.language);

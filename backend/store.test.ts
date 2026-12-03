@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -135,10 +135,16 @@ it('A07/C04–C07 restores spent balance and permanent rights across device, con
   const { store, open, file } = fixture();
   const { owner } = account(store);
   const money = purchase(store, 'coins_25000', owner, 'money');
-  const right = purchase(store, 'remove_forced_ads', owner, 'night');
+  const sql = new DatabaseSync(file);
+  cleanup.push(() => sql.close());
+  const retired = 'a'.repeat(64);
+  sql.prepare('INSERT INTO purchase_intents VALUES (?, ?, ?, ?, ?, ?)')
+    .run(createHash('sha256').update(retired).digest('hex'), config.appId, owner, 'remove_forced_ads', now, now + 180);
+  const historical = entry('remove_forced_ads', retired, 'night');
+  const right = { data: historical, result: store.settle(owner, sign(historical), 'checkout', retired) };
   expect(right.result.consume).toEqual([]);
   expect(profileFrame(right.result.state).noNightAds).toBe(true);
-  expect(() => store.intent(owner, 'remove_forced_ads', player('a'), rev(right.result.state))).toThrow('checkout_unavailable');
+  expect(() => store.intent(owner, 'remove_forced_ads', player('a'), rev(right.result.state))).toThrow('unknown_product');
   const consumePurchase = vi.fn().mockRejectedValueOnce(Error('lost after grant')).mockResolvedValue(undefined);
   const acknowledge = vi.fn(async (token: string) => store.acknowledge(owner, token));
   expect(await finishConsumption({ consumePurchase }, money.result.consume, acknowledge)).toBe(false);
@@ -152,8 +158,6 @@ it('A07/C04–C07 restores spent balance and permanent rights across device, con
   expect(retry).toMatchObject({ consume: ['money'], state: { paidBalance: 25_000 } });
   expect(await finishConsumption({ consumePurchase }, retry.consume, acknowledge)).toBe(true);
   expect(acknowledge).toHaveBeenCalledExactlyOnceWith('money');
-  const sql = new DatabaseSync(file);
-  cleanup.push(() => sql.close());
   expect(sql.prepare('SELECT COUNT(*) AS count FROM purchases WHERE consumed_at IS NOT NULL').get()?.count).toBe(1);
   command(secondDevice, owner, 'spend', { offerId: 'diner' });
   const restored = store.authenticate(player('a')).state;

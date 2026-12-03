@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { products, type Product } from '../src/game/purchases';
+import { products } from '../src/game/purchases';
 import { RequestError } from './signatures';
 
 export const vkSkus = ['coins_25000', 'coins_70000', 'coins_150000'] as const;
@@ -70,7 +70,7 @@ export function handleVkTestNotice(raw: string, appId: string, secret: string, c
   if (!offer) throw new RequestError(400, 'unknown_product');
   switch (params.get('notification_type')) {
     case 'get_item_test':
-      return { response: { item_id: offer.itemId, title: products[offer.id as Product], price: offer.amount } };
+      return { response: { item_id: offer.itemId, title: products[offer.id], price: offer.amount } };
     case 'order_status_change_test': {
       const orderId = params.get('order_id') ?? '';
       const id = Number(orderId);

@@ -1,4 +1,4 @@
-import { products, type Product } from '../game/purchases';
+import { products, type SaleProduct } from '../game/purchases';
 import type { PlatformProduct } from '../platform/purchases';
 import { adPacks, type AdPack, type AdPackProgress } from '../game/ad-packs';
 import { actionButton, element, rubles } from './dom';
@@ -95,7 +95,7 @@ const checkoutStatus: Partial<Record<ShopState, string>> = {
 export function renderShop(dialog: HTMLDialogElement, options: {
   bank:number; paidBalance:number; remaining:number; message:string; catalog:readonly PlatformProduct[];
   checkout: ShopState; coinPacksOnly?: boolean;
-  active:(id:Product)=>boolean; daysLeft:number; buy:(id:Product)=>Promise<void>;
+  active:(id:SaleProduct)=>boolean; daysLeft:number; buy:(id:SaleProduct)=>Promise<void>;
   bonus:HTMLButtonElement; aid?:()=>void; restore?:()=>void;
   signIn?:()=>void; continueAsGuest?:()=>void; retryCatalog?:()=>void; importGuest?:()=>void;
 }) {
@@ -103,11 +103,12 @@ export function renderShop(dialog: HTMLDialogElement, options: {
   const { header, close } = shopHeader(dialog, options.bank);
   const grid = element('section','coin-shop__packs');
   grid.setAttribute('aria-label','Пакеты игровых рублей');
-  function purchase(id:Product) {
+  function purchase(id:SaleProduct) {
     const offer = options.catalog.find(p=>p.id===id);
     const active = options.active(id);
     const disabled = active || !offer || options.checkout === 'purchasing' || options.checkout === 'loading';
-    const button = actionButton(active ? 'Действует' : offer ? `${offer.priceValue} ${offer.priceCurrencyCode}` : 'Пока недоступно','coin-shop__price',async()=>{
+    const button = actionButton(active ? 'Действует' : offer ? (options.coinPacksOnly
+      ? `${offer.priceValue} ${offer.priceCurrencyCode}` : offer.price) : 'Пока недоступно','coin-shop__price',async()=>{
       button.disabled = true;
       try { await options.buy(id); }
       finally { if (button.isConnected) button.disabled = disabled; }
@@ -151,13 +152,11 @@ export function renderShop(dialog: HTMLDialogElement, options: {
   free.append(copy,options.bonus);
   if (options.aid) free.append(actionButton('Получить стартовый капитал','garage__button',options.aid));
   const extras = element('section','coin-shop__extras');
-  for (const id of options.coinPacksOnly ? [] : ['review_protection_7d','remove_forced_ads'] as const) {
+  for (const id of options.coinPacksOnly ? [] : ['review_protection_7d'] as const) {
     if (!options.catalog.length && !options.active(id)) continue;
     const row = element('article','');
     row.append(element('strong','',products[id]),purchase(id));
-    row.append(element('p', '', id === 'review_protection_7d'
-      ? 'Защищает от новых отрицательных отзывов. Уже опубликованные отзывы сохраняются.'
-      : 'Навсегда отключает полноэкранную рекламу перед сном. Видео с наградой остаются доступны.'));
+    row.append(element('p', '', 'Защищает от новых отрицательных отзывов. Уже опубликованные отзывы сохраняются.'));
     if (id==='review_protection_7d' && options.daysLeft>0) row.append(element('small','',`Осталось дней · ${options.daysLeft}`));
     extras.append(row);
   }

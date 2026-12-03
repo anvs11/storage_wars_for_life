@@ -1,4 +1,5 @@
 import type { Payments, SignedPayments } from './purchases';
+import type { CloudPlayer } from './yandex-cloud';
 
 interface BannerStatus {
   stickyAdvIsShowing: boolean;
@@ -13,8 +14,14 @@ interface AdCallbacks {
 
 interface YandexSdk {
   on?(event: 'game_api_pause' | 'game_api_resume', callback: () => void): void;
-  getPayments?(options: { signed: true }): Promise<SignedPayments>;
-  getPlayer?(options: { signed: true }): Promise<{ signature?: string; isAuthorized(): boolean }>;
+  getPayments?: {
+    (options: { signed: false }): Promise<Payments>;
+    (options: { signed: true }): Promise<SignedPayments>;
+  };
+  getPlayer?: {
+    (): Promise<CloudPlayer>;
+    (options: { signed: true }): Promise<{ signature?: string; isAuthorized(): boolean }>;
+  };
   auth?: { openAuthDialog(): Promise<void> };
   environment?: { i18n?: { lang?: string } };
   features?: { LoadingAPI?: { ready(): void }; GameplayAPI?: { start(): void; stop(): void } };
@@ -135,6 +142,7 @@ function updateBanner(): void {
 let requestingAd = false;
 const SDK_WAIT_MS = 1500;
 const AD_OPEN_WAIT_MS = 3500;
+const AD_CLOSE_WAIT_MS = 120_000;
 
 async function showAd(format: 'fullscreen' | 'rewarded', canOpen: () => boolean): Promise<Result> {
   if (requestingAd) return 'unavailable';
@@ -156,10 +164,15 @@ async function showAd(format: 'fullscreen' | 'rewarded', canOpen: () => boolean)
         if (finished) return;
         finished = true;
         clearTimeout(openDeadline);
+        clearTimeout(closeDeadline);
         adPauseChange = undefined;
-        resolve(rewarded ? 'rewarded' : result);
+        resolve(rewarded && !failed ? 'rewarded' : result);
       };
       const openDeadline = setTimeout(() => finish('unavailable'), AD_OPEN_WAIT_MS);
+      const closeDeadline = setTimeout(() => {
+        failed = true;
+        finish('unavailable');
+      }, AD_CLOSE_WAIT_MS);
       const markOpen = () => {
         if (finished) return;
         opened = true;
@@ -211,6 +224,22 @@ export async function testPayments(): Promise<Payments | undefined> {
 
 export async function signedPayments(): Promise<SignedPayments | undefined> {
   return (await loadSdk())?.getPayments?.({ signed: true });
+}
+
+export async function cloudPlayer(interactive: boolean): Promise<CloudPlayer | undefined> {
+  const platform = await loadSdk();
+  if (!platform?.getPlayer) return;
+  let player = await platform.getPlayer();
+  if (!player.isAuthorized() && interactive && platform.auth) {
+    await platform.auth.openAuthDialog();
+    player = await platform.getPlayer();
+  }
+  if (player.isAuthorized() && typeof player.getUniqueID === 'function' && player.getUniqueID() &&
+      typeof player.getData === 'function' && typeof player.setData === 'function') return player;
+}
+
+export async function cloudPayments(): Promise<Payments | undefined> {
+  return (await loadSdk())?.getPayments?.({ signed: false });
 }
 
 export async function yandexPlayerSignature(interactive: boolean): Promise<string | undefined> {

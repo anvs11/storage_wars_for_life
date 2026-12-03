@@ -8,6 +8,7 @@ const { chromium } = require(process.env.STAGE22_PLAYWRIGHT_PATH ?? 'playwright'
 const dist = resolve(process.env.STAGE22_VK_DIST ?? 'dist-vk');
 const origin = 'https://stage22.test';
 const allowOkPacks = process.env.STAGE22_OK_PACKS === '1';
+const allowVkPacks = process.env.STAGE22_VK_PACKS === '1';
 const types = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css' };
 const browser = await chromium.launch({ channel: process.env.STAGE22_BROWSER_CHANNEL ?? 'msedge' });
 
@@ -96,6 +97,56 @@ try {
     assert.equal(await bid(id).isEnabled(), true);
   }
   const progress = id => bid(id).locator('..').locator('progress').evaluate(node => node.value);
+  async function reviewsFor(key, ok = false) {
+    const frame = page.frames().find(frame => frame.parentFrame());
+    await frame.evaluate(saveKey => {
+      const snapshot = JSON.parse(localStorage.getItem(saveKey));
+      snapshot.state.base.reviews = [
+        { buyer: 'Иван', item: 'Лампа', stars: 1, text: 'Не работает.' },
+        { buyer: 'Лена', item: 'Тиски', stars: 3, text: 'Сломались.' },
+        { buyer: 'Олег', item: 'Велосипед', stars: 4, text: 'Всё хорошо.' },
+      ];
+      localStorage.setItem(saveKey, JSON.stringify(snapshot));
+    }, key);
+    await page.reload();
+    await game.locator('.game-phone-trigger').click();
+    await game.locator('[data-phone-key=profile-header]').click();
+    const first = game.locator('[data-phone-key=review-0]');
+    const second = game.locator('[data-phone-key=review-1]');
+    assert.equal(await game.locator('[data-phone-key=review-2]').count(), 0);
+    if (ok) await page.clock.setFixedTime(await page.evaluate(() => Date.now()) + 31_000);
+    await page.evaluate(() => { window.ad = 'closed'; });
+    await first.click();
+    await game.getByText(/Просмотр завершён без изменения рейтинга|your rating stayed the same/i).waitFor();
+    assert.equal(await first.isEnabled(), true);
+    await page.evaluate(() => { window.ad = 'complete'; });
+    const currentFrame = page.frames().find(frame => frame.parentFrame());
+    await currentFrame.evaluate(saveKey => {
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (name, value) {
+        if (name === saveKey) {
+          Storage.prototype.setItem = setItem;
+          throw Error('QA: simulate a single failed review save');
+        }
+        return setItem.call(this, name, value);
+      };
+    }, key);
+    await first.click();
+    const retry = first.filter({ hasText: /Повторить исключение отзыва|Retry hiding the review/i });
+    await retry.waitFor();
+    const shows = await page.evaluate(() => window.calls.filter(call => call === 'VKWebAppShowNativeAds:reward').length);
+    await retry.click();
+    await first.waitFor({ state: 'detached' });
+    assert.equal(await second.isEnabled(), true);
+    assert.equal(await page.evaluate(() => window.calls.filter(call => call === 'VKWebAppShowNativeAds:reward').length), shows);
+    await page.reload();
+    await game.locator('.game-phone-trigger').waitFor();
+    const saved = await page.frames().find(frame => frame.parentFrame()).evaluate(saveKey =>
+      JSON.parse(localStorage.getItem(saveKey)).state, key);
+    assert.equal(saved.reviewAllowance.count, 1);
+    assert.equal(saved.base.reviews.filter(review => review.excluded).length, 1);
+    assert.deepEqual(saved.adPacks, { small: 0, medium: 0, large: 0 });
+  }
 
   await page.setViewportSize({ width: 1280, height: 720 });
   await open('user=1');
@@ -104,28 +155,33 @@ try {
   await watch('small', 'closed');
   await watch('small', 'error');
   assert.equal(await bank(), 0);
-  await watch('medium');
-  await watch('large');
-  assert.equal(await progress('medium'), 1);
-  assert.equal(await progress('large'), 1);
-  assert.equal(await bank(), 0);
-  await page.reload();
-  await openShop();
-  assert.equal(await progress('medium'), 1);
-  assert.equal(await progress('large'), 1);
-  await watch('medium');
-  assert.equal(await progress('medium'), 2);
-  assert.equal(await bank(), 0);
-  await watch('medium');
-  assert.equal(await bank(), 5000);
-  assert.equal(await progress('medium'), 0);
-  for (let count = 2; count <= 5; count += 1) {
+  assert.equal(await bid('medium').isEnabled(), allowVkPacks);
+  assert.equal(await bid('large').isEnabled(), allowVkPacks);
+  if (allowVkPacks) {
+    await watch('medium');
     await watch('large');
-    assert.equal(await bank(), count < 5 ? 5000 : 15000);
-    assert.equal(await progress('large'), count % 5);
+    assert.equal(await progress('medium'), 1);
+    assert.equal(await progress('large'), 1);
+    assert.equal(await bank(), 0);
+    await page.reload();
+    await openShop();
+    assert.equal(await progress('medium'), 1);
+    assert.equal(await progress('large'), 1);
+    await watch('medium');
+    assert.equal(await progress('medium'), 2);
+    assert.equal(await bank(), 0);
+    await watch('medium');
+    assert.equal(await bank(), 5000);
+    assert.equal(await progress('medium'), 0);
+    for (let count = 2; count <= 5; count += 1) {
+      await watch('large');
+      assert.equal(await bank(), count < 5 ? 5000 : 15000);
+      assert.equal(await progress('large'), count % 5);
+    }
   }
+  const earnedFromCumulative = allowVkPacks ? 15000 : 0;
   await watch('small');
-  assert.equal(await bank(), 16000);
+  assert.equal(await bank(), earnedFromCumulative + 1000);
   const mainFrame = page.frames().find(frame => frame.parentFrame());
   const saveInfo = await mainFrame.evaluate(() => {
     const key = 'stage22:vk:140:1:storage-wars.stage2';
@@ -141,11 +197,11 @@ try {
     return bytes;
   });
   await watch('small');
-  assert.equal(await bank(), 16000);
+  assert.equal(await bank(), earnedFromCumulative + 1000);
   assert.match(await bid('small').innerText(), /save/i);
   const shownBeforeRetry = await page.evaluate(() => window.calls.filter(call => call === 'VKWebAppShowNativeAds:reward').length);
   await watch('small');
-  assert.equal(await bank(), 17000);
+  assert.equal(await bank(), earnedFromCumulative + 2000);
   assert.equal(await page.evaluate(() => window.calls.filter(call => call === 'VKWebAppShowNativeAds:reward').length),
     shownBeforeRetry, 'Saving an already confirmed reward does not open another ad');
   assert.ok(!(await page.evaluate(() => window.calls)).some(call => /OrderBox|GetLaunchParams/.test(call)));
@@ -185,6 +241,7 @@ try {
     assert.equal(await bank(), 16000);
   }
   assert.equal(await shop.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
+  await reviewsFor('stage22:ok:140:1:storage-wars.stage2', true);
   await open('user=1&ok&client=mobile_iphone');
   assert.equal(await bid('small').isDisabled(), true);
   await page.setViewportSize({ width: 667, height: 375 });
@@ -202,6 +259,7 @@ try {
   assert.equal(await bank(), 0, 'A response after the timeout cannot grant money');
   await watch('small');
   assert.equal(await bank(), 1000);
+  await reviewsFor('stage22:vk:140:2:storage-wars.stage2');
   assert.deepEqual(blocked, []);
   assert.deepEqual(errors, []);
   console.log(`VK 1280×720 and 667×375, OK 932×430 Android/iOS Bridge fixtures: ad packs, saves, write retry, isolation, banner, night pause and ad timeout passed. Sample save: ${saveInfo} bytes.`);

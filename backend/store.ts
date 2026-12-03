@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { entitlement, isProduct, type Product } from '../src/game/purchases';
+import { entitlement, isProduct, isSaleProduct, type Product } from '../src/game/purchases';
 import { applyCommand, newGame, purchaseDay, restartProfile, type Stage7State } from '../src/game/stage7-engine';
 import { decodeStage7Snapshot, encodeStage7Snapshot } from '../src/platform/stage7-save';
 import { parseCommand } from './commands';
@@ -170,7 +170,7 @@ export class PurchaseStore {
 
   intent(owner: string, product: unknown, playerSignature: unknown, expectedRevision: unknown): string {
     if (!this.checkoutAllowed(owner)) throw new RequestError(403, 'checkout_disabled');
-    if (!isProduct(product)) throw new RequestError(400, 'unknown_product');
+    if (!isSaleProduct(product)) throw new RequestError(400, 'unknown_product');
     const now = this.time();
     this.confirmAccount(owner, playerSignature);
     return this.transaction(() => {
