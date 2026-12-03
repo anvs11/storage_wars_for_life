@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createServer } from 'node:net';
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.STAGE22_PLAYWRIGHT_PATH ?? 'playwright');
+const work = mkdtempSync(join(tmpdir(), 'stage22-browser-payment-'));
+const origin = 'https://stage22.test',
+  backendSource = 'dist-backend/server.js';
+const secret = randomBytes(32).toString('hex'),
+  app = '1504',
+  tester = '15';
+const catalog = ['coins_25000', 'coins_70000', 'coins_150000'].map((id, i) => ({
+  id,
+  item: 'qa-' + i,
+  itemId: i + 1,
+  amount: i + 1,
+  currency: 'VOTE',
+}));
+const listener = createServer();
+listener.listen(0, '127.0.0.1');
+await once(listener, 'listening');
+const port = listener.address().port;
+await new Promise((done) => listener.close(done));
+const backend = 'http://127.0.0.1:' + port;
+const dist = join(work, 'dist');
+function launch(user) {
+  const params = new URLSearchParams({
+    vk_app_id: app,
+    vk_user_id: user,
+    vk_ts: String(Math.floor(Date.now() / 1000)),
+    vk_language: 'en',
+    vk_platform: 'desktop_web',
+  });
+  params.sort();
+  params.set('sign', createHmac('sha256', secret).update(params.toString()).digest('base64url'));
+  return params.toString();
+}
+async function callback(item, order) {
+  const product = catalog.find((row) => row.item === item);
+  assert.ok(product);
+  const params = new URLSearchParams({
+    app_id: app,
+    user_id: tester,
+    receiver_id: tester,
+    notification_type: 'order_status_change_test',
+    status: 'chargeable',
+    order_id: order,
+    item,
+    item_id: String(product.itemId),
+    item_price: String(product.amount),
+  });
+  params.sort();
+  params.set(
+    'sig',
+    createHash('md5')
+      .update([...params].map(([key, value]) => key + '=' + value).join('') + secret)
+      .digest('hex'),
+  );
+  const result = await fetch(backend + '/callbacks/vk', { method: 'POST', body: params });
+  assert.ok((await result.json()).response, 'signed callback acknowledged');
+}
+const build = spawn(
+  process.execPath,
+  ['node_modules/vite/bin/vite.js', 'build', '--mode', 'vk', '--outDir', dist, '--logLevel', 'error'],
+  { env: { ...process.env, VITE_VK_PROFILE_API: origin + '/api' }, stdio: 'inherit' },
+);
+let service, browser;
+try {
+  const [code] = await once(build, 'exit');
+  assert.equal(code, 0);
+  service = spawn(process.execPath, [backendSource], {
+    env: {
+      ...process.env,
+      MONETIZATION_PROVIDER: 'vk',
+      MONETIZATION_REALM: 'tst',
+      MONETIZATION_HOST: '127.0.0.1',
+      MONETIZATION_PORT: String(port),
+      MONETIZATION_DB_PATH: join(work, 'vk.sqlite'),
+      MONETIZATION_ALLOWED_ORIGINS: origin,
+      VK_TST_CHECKOUT: '1',
+      VK_TST_PLAYER_IDS: tester,
+      VK_TST_CATALOG: JSON.stringify(catalog),
+      VK_APP_ID: app,
+      VK_SIGNING_SECRET: secret,
+    },
+    stdio: 'ignore',
+  });
+  for (let i = 0; ; i++) {
+    if (
+      await fetch(backend + '/health')
+        .then((r) => r.ok)
+        .catch(() => false)
+    )
+      break;
+    assert.ok(i < 60);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  browser = await chromium.launch({ channel: process.env.STAGE22_BROWSER_CHANNEL ?? 'msedge' });
+  let order = 900,
+    mode = 'cancel',
+    seen = [],
+    errors = [];
+  function shell(user) {
+    return `<!doctype html><iframe style="width:100%;height:95vh;border:0" src="/?${launch(user)}"></iframe><script>
+   addEventListener('message',async e=>{
+    if(e.origin!==location.origin || !e.data?.handler)return;
+    const {handler,params}=e.data;
+    const data=handler==='SetSupportedHandlers'?{supportedHandlers:['VKWebAppShowOrderBox']}:handler==='VKWebAppShowOrderBox'?
+     await checkoutFixture(params.item):{result:true};
+    e.source.postMessage({type:handler==='SetSupportedHandlers'?handler:handler+'Result',data:{...data,request_id:params.request_id}},e.origin);
+   });
+  </script>`;
+  }
+  async function open(user, width = 1280, height = 720) {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000 });
+    await context.exposeBinding('checkoutFixture', async (_source, item) => {
+      seen.push(item);
+      if (mode === 'cancel') return { status: 'cancel' };
+      const id = String(++order);
+      if (mode === 'success') await callback(item, id);
+      return { status: 'success', order_id: id };
+    });
+    await context.route(origin + '/**', async (route) => {
+      const url = new URL(route.request().url()),
+        path = url.pathname;
+      if (path === '/shell')
+        return route.fulfill({ contentType: 'text/html; charset=utf-8', body: shell(user) });
+      if (path.startsWith('/api/')) {
+        const upstream = await fetch(backend + path.slice(4), {
+          method: route.request().method(),
+          headers: { ...route.request().headers(), origin },
+          ...(route.request().postData() ? { body: route.request().postData() } : {}),
+        });
+        return route.fulfill({
+          status: upstream.status,
+          body: Buffer.from(await upstream.arrayBuffer()),
+          contentType: 'application/json',
+        });
+      }
+      return route.fulfill({ path: resolve(dist, path === '/' ? 'index.html' : '.' + path) });
+    });
+    const page = await context.newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    const login = page.waitForResponse((r) => r.url().endsWith('/api/auth/vk') && r.status() === 200);
+    await page.goto(origin + '/shell');
+    await login;
+    const frame = page.frameLocator('iframe');
+    page.setDefaultTimeout(7500);
+    await frame.locator('.game-menu summary').waitFor();
+    return { page, frame, context };
+  }
+  async function shop(frame) {
+    await frame.locator('.game-menu summary').click();
+    await frame.getByRole('button', { name: 'Coin shop', exact: true }).click();
+    return frame.locator('dialog.coin-shop');
+  }
+  const first = await open(tester);
+  await first.frame.getByRole('button', { name: /Skip/i }).first().click();
+  const storefront = await shop(first.frame);
+  const action = storefront.locator('[data-shop-focus=coins_25000]');
+  await action.waitFor();
+  assert.equal(await action.textContent(), '1 VOTE');
+  await action.click();
+  await storefront.getByText(/Checkout closed/i).waitFor();
+  assert.equal(seen.length, 1);
+  mode = 'unsigned';
+  await action.click();
+  await storefront.getByText(/pending verification/i).waitFor();
+  assert.match(await storefront.locator('.coin-shop__bank').innerText(), /\b0 ₽/);
+  await callback('qa-0', String(order));
+  await storefront.getByText(/Purchase saved/i).waitFor({ timeout: 10000 });
+  assert.match(await storefront.locator('.coin-shop__bank').innerText(), /25\s000 ₽/);
+  mode = 'success';
+  await storefront.locator('[data-shop-focus=coins_70000]').click();
+  await storefront.getByText(/Purchase saved/i).waitFor();
+  await storefront.locator('[data-shop-focus=coins_150000]').click();
+  await storefront.getByText(/Purchase saved/i).waitFor();
+  assert.match(await storefront.locator('.coin-shop__bank').innerText(), /245\s000 ₽/);
+  await first.context.close();
+  const restored = await open(tester, 932, 430);
+  const recovered = await shop(restored.frame);
+  assert.match(await recovered.locator('.coin-shop__bank').innerText(), /245\s000 ₽/);
+  assert.deepEqual(errors, []);
+  await restored.context.close();
+  const guest = await open('29');
+  await guest.frame.getByRole('button', { name: /Skip/i }).first().click();
+  const guestShop = await shop(guest.frame);
+  await guestShop.getByText('Coin packs are currently unavailable here.').waitFor();
+  assert.equal(await guestShop.locator('[data-shop-focus^=coins_]').count(), 0);
+  assert.equal(seen.length, 4);
+  await guest.context.close();
+  console.log(
+    'VK end to end: cancel, client-only success, delayed callback, three packages, 245000 restored on second browser context at 932×430; zero runtime errors',
+  );
+} finally {
+  await browser?.close();
+  if (service && service.exitCode === null) {
+    service.kill();
+    await once(service, 'exit');
+  }
+  if (dirname(work) === resolve(tmpdir()) && basename(work).startsWith('stage22-browser-payment-'))
+    rmSync(work, { recursive: true, force: true });
+}
