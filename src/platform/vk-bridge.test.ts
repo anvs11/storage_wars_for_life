@@ -105,6 +105,26 @@ it('waits for a real return after a lost ad response and ignores late rewards', 
   expect(state.mock.calls).toEqual([['unavailable']]);
 });
 
+it('unblocks the game if the ad SDK never responds or signals a return', async () => {
+  vi.useFakeTimers();
+  const { platform, send } = setup();
+  await platform.language();
+  let finishPrevious: (value: unknown) => void = () => {};
+  send.mockImplementation(async method => method === 'VKWebAppShowNativeAds'
+    ? new Promise(resolve => { finishPrevious = resolve; }) : { result: true });
+  const finished = vi.fn();
+  const stuck = platform.rewarded(() => true).then(finished);
+  await vi.advanceTimersByTimeAsync(119_999);
+  expect(finished).not.toHaveBeenCalled();
+  expect(await platform.rewarded(() => true)).toBe('unavailable');
+  await vi.advanceTimersByTimeAsync(1);
+  await stuck;
+  finishPrevious({ result: true });
+  expect(finished.mock.calls).toEqual([['unavailable']]);
+  send.mockImplementation(async () => ({ result: true }));
+  expect(await platform.rewarded(() => true)).toBe('rewarded');
+});
+
 it('uses resize banners on eligible VK clients and hides them on exit', async () => {
   const { platform, send } = setup();
   await platform.language();

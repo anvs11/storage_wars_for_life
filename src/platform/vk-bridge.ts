@@ -2,6 +2,7 @@ import bridge from '@vkontakte/vk-bridge';
 import { standalone, type AdResult, type OrderResult, type Platform } from './platform';
 
 type Bridge = Pick<typeof bridge, 'send' | 'subscribe' | 'supportsAsync' | 'isEmbedded'>;
+const adResultTimeout = 120_000;
 
 async function within<T>(promise: Promise<T>, milliseconds: number): Promise<T | undefined> {
   let cancel = () => {};
@@ -119,7 +120,8 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
     const check = await within(client.send('VKWebAppCheckNativeAds', { ad_format }), 3500);
     if (!check?.result || hidden || !canOpen()) return 'unavailable';
     return externalWindow<AdResult>(async () => {
-      const shown = await client.send('VKWebAppShowNativeAds', { ad_format });
+      const shown = await within(client.send('VKWebAppShowNativeAds', { ad_format }), adResultTimeout);
+      if (!shown) return 'unavailable';
       return ad_format === 'reward' && shown.result === true ? 'rewarded' : 'closed';
     }, 'unavailable');
   }

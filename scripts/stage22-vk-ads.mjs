@@ -55,6 +55,10 @@ try {
               event.source.postMessage(message, event.origin);
               if (handler === 'VKWebAppShowNativeAds') event.source.postMessage(message, event.origin);
             };
+            if (handler === 'VKWebAppShowNativeAds' && ad === 'silent') {
+              window.finishAd = respond;
+              return;
+            }
             if (handler === 'VKWebAppShowNativeAds' && params.ad_format === 'interstitial') window.finishAd = respond;
             else respond();
           });
@@ -66,6 +70,7 @@ try {
     return body ? route.fulfill({ body, contentType: types[file.split('.').at(-1)] }) : route.fulfill({ status: 404 });
   });
   const page = await context.newPage();
+  await page.clock.install();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const game = page.frameLocator('iframe');
@@ -186,9 +191,20 @@ try {
   await open('user=2');
   assert.equal(await bank(), 0, 'Another VK account starts with its own profile');
   assert.equal(await shop.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
+  await page.evaluate(() => { window.ad = 'silent'; });
+  await bid('small').click();
+  await page.waitForFunction(() => typeof window.finishAd === 'function');
+  await game.locator('#app[inert]').waitFor();
+  await page.clock.fastForward(121_000);
+  await game.locator('#app[inert]').waitFor({ state: 'detached' });
+  await shop.getByRole('status').filter({ hasText: 'Video unavailable right now.' }).waitFor();
+  await page.evaluate(() => window.finishAd());
+  assert.equal(await bank(), 0, 'A response after the timeout cannot grant money');
+  await watch('small');
+  assert.equal(await bank(), 1000);
   assert.deepEqual(blocked, []);
   assert.deepEqual(errors, []);
-  console.log(`VK 1280×720 and 667×375, OK 932×430 Android/iOS Bridge fixtures: ad packs, saves, write retry, isolation, banner and night pause passed. Sample save: ${saveInfo} bytes.`);
+  console.log(`VK 1280×720 and 667×375, OK 932×430 Android/iOS Bridge fixtures: ad packs, saves, write retry, isolation, banner, night pause and ad timeout passed. Sample save: ${saveInfo} bytes.`);
 } finally {
   await browser.close();
 }
