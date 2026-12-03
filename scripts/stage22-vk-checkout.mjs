@@ -22,14 +22,39 @@ const catalog = ['coins_25000', 'coins_70000', 'coins_150000'].map((id, i) => ({
   amount: i + 1,
   currency: 'VOTE',
 }));
-const listener = createServer();
-listener.listen(0, '127.0.0.1');
-await once(listener, 'listening');
-const port = listener.address().port;
-await new Promise((done) => listener.close(done));
-const backend = 'http://127.0.0.1:' + port;
 const dist = join(work, 'dist');
-function launch(user) {
+const services = [];
+async function startBackend(provider) {
+  const listener = createServer();
+  listener.listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  const { port } = listener.address();
+  await new Promise((done) => listener.close(done));
+  const base = 'http://127.0.0.1:' + port;
+  services.push(spawn(process.execPath, [backendSource], {
+    env: {
+      ...process.env,
+      MONETIZATION_PROVIDER: provider,
+      MONETIZATION_REALM: 'tst',
+      MONETIZATION_HOST: '127.0.0.1',
+      MONETIZATION_PORT: String(port),
+      MONETIZATION_DB_PATH: join(work, provider + '.sqlite'),
+      MONETIZATION_ALLOWED_ORIGINS: origin,
+      VK_TST_CHECKOUT: '1',
+      VK_TST_PLAYER_IDS: tester,
+      VK_TST_CATALOG: JSON.stringify(catalog),
+      [provider.toUpperCase() + '_APP_ID']: app,
+      [provider.toUpperCase() + '_SIGNING_SECRET']: secret,
+    },
+    stdio: 'ignore',
+  }));
+  for (let attempt = 0; attempt < 60; attempt++) {
+    if (await fetch(base + '/health').then((response) => response.ok).catch(() => false)) return base;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  throw Error(`Backend ${provider} did not reach /health`);
+}
+function launch(user, provider) {
   const params = new URLSearchParams({
     vk_app_id: app,
     vk_user_id: user,
@@ -37,11 +62,12 @@ function launch(user) {
     vk_language: 'en',
     vk_platform: 'desktop_web',
   });
+  if (provider === 'ok') params.set('vk_client', 'ok');
   params.sort();
   params.set('sign', createHmac('sha256', secret).update(params.toString()).digest('base64url'));
   return params.toString();
 }
-async function callback(item, order) {
+async function callback(backend, item, order) {
   const product = catalog.find((row) => row.item === item);
   assert.ok(product);
   const params = new URLSearchParams({
@@ -68,46 +94,22 @@ async function callback(item, order) {
 const build = spawn(
   process.execPath,
   ['node_modules/vite/bin/vite.js', 'build', '--mode', 'vk', '--outDir', dist, '--logLevel', 'error'],
-  { env: { ...process.env, VITE_VK_PROFILE_API: origin + '/api' }, stdio: 'inherit' },
+  { env: { ...process.env, VITE_VK_PROFILE_API: origin + '/api/vk', VITE_OK_PROFILE_API: origin + '/api/ok' },
+    stdio: 'inherit' },
 );
-let service, browser;
+let browser;
 try {
   const [code] = await once(build, 'exit');
   assert.equal(code, 0);
-  service = spawn(process.execPath, [backendSource], {
-    env: {
-      ...process.env,
-      MONETIZATION_PROVIDER: 'vk',
-      MONETIZATION_REALM: 'tst',
-      MONETIZATION_HOST: '127.0.0.1',
-      MONETIZATION_PORT: String(port),
-      MONETIZATION_DB_PATH: join(work, 'vk.sqlite'),
-      MONETIZATION_ALLOWED_ORIGINS: origin,
-      VK_TST_CHECKOUT: '1',
-      VK_TST_PLAYER_IDS: tester,
-      VK_TST_CATALOG: JSON.stringify(catalog),
-      VK_APP_ID: app,
-      VK_SIGNING_SECRET: secret,
-    },
-    stdio: 'ignore',
-  });
-  for (let i = 0; ; i++) {
-    if (
-      await fetch(backend + '/health')
-        .then((r) => r.ok)
-        .catch(() => false)
-    )
-      break;
-    assert.ok(i < 60);
-    await new Promise((r) => setTimeout(r, 50));
-  }
+  const backends = { vk: await startBackend('vk'), ok: await startBackend('ok') };
   browser = await chromium.launch({ channel: process.env.STAGE22_BROWSER_CHANNEL ?? 'msedge' });
   let order = 900,
     mode = 'cancel',
     seen = [],
     errors = [];
-  function shell(user) {
-    return `<!doctype html><iframe style="width:100%;height:95vh;border:0" src="/?${launch(user)}"></iframe><script>
+  function shell(user, provider) {
+    return `<!doctype html><body style="margin:0"><iframe style="display:block;width:100vw;height:100vh;border:0"
+      src="/?${launch(user, provider)}"></iframe><script>
    addEventListener('message',async e=>{
     if(e.origin!==location.origin || !e.data?.handler)return;
     const {handler,params}=e.data;
@@ -117,22 +119,23 @@ try {
    });
   </script>`;
   }
-  async function open(user, width = 1280, height = 720) {
+  async function open(user, width = 1280, height = 720, provider = 'vk') {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000 });
     await context.exposeBinding('checkoutFixture', async (_source, item) => {
       seen.push(item);
       if (mode === 'cancel') return { status: 'cancel' };
       const id = String(++order);
-      if (mode === 'success') await callback(item, id);
+      if (mode === 'success') await callback(backends.vk, item, id);
       return { status: 'success', order_id: id };
     });
     await context.route(origin + '/**', async (route) => {
       const url = new URL(route.request().url()),
         path = url.pathname;
       if (path === '/shell')
-        return route.fulfill({ contentType: 'text/html; charset=utf-8', body: shell(user) });
-      if (path.startsWith('/api/')) {
-        const upstream = await fetch(backend + path.slice(4), {
+        return route.fulfill({ contentType: 'text/html; charset=utf-8', body: shell(user, provider) });
+      const api = path.match(/^\/api\/(vk|ok)(\/.*)$/);
+      if (api) {
+        const upstream = await fetch(backends[api[1]] + api[2], {
           method: route.request().method(),
           headers: { ...route.request().headers(), origin },
           ...(route.request().postData() ? { body: route.request().postData() } : {}),
@@ -147,7 +150,7 @@ try {
     });
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
-    const login = page.waitForResponse((r) => r.url().endsWith('/api/auth/vk') && r.status() === 200);
+    const login = page.waitForResponse((r) => r.url().endsWith(`/api/${provider}/auth/${provider}`) && r.status() === 200);
     await page.goto(origin + '/shell');
     await login;
     const frame = page.frameLocator('iframe');
@@ -173,7 +176,7 @@ try {
   await action.click();
   await storefront.getByText(/pending verification/i).waitFor();
   assert.match(await storefront.locator('.coin-shop__bank').innerText(), /\b0 ₽/);
-  await callback('qa-0', String(order));
+  await callback(backends.vk, 'qa-0', String(order));
   await storefront.getByText(/Purchase saved/i).waitFor({ timeout: 10000 });
   assert.match(await storefront.locator('.coin-shop__bank').innerText(), /25\s000 ₽/);
   mode = 'success';
@@ -195,15 +198,39 @@ try {
   assert.equal(await guestShop.locator('[data-shop-focus^=coins_]').count(), 0);
   assert.equal(seen.length, 4);
   await guest.context.close();
+
+  for (const [audience, credential] of [['vk', 'ok'], ['ok', 'vk']]) {
+    const wrongNetwork = await fetch(backends[audience] + '/auth/' + audience, {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ signature: launch(tester, credential) }),
+    });
+    assert.equal(wrongNetwork.status, 403);
+  }
+  const ok = await open(tester, 932, 430, 'ok');
+  await ok.frame.getByRole('button', { name: /Skip/i }).first().click();
+  const okShop = await shop(ok.frame);
+  await okShop.getByText('Coin packs are currently unavailable here.').waitFor();
+  assert.equal(await okShop.locator('[data-shop-focus^=coins_]').count(), 0);
+  assert.match(await okShop.locator('.coin-shop__bank').innerText(), /\b0 ₽/);
+  await ok.context.close();
+  const okRestored = await open(tester, 932, 430, 'ok');
+  const okRecovered = await shop(okRestored.frame);
+  assert.match(await okRecovered.locator('.coin-shop__bank').innerText(), /\b0 ₽/);
+  assert.equal(seen.length, 4);
+  assert.deepEqual(errors, []);
+  await okRestored.context.close();
   console.log(
     'VK end to end: cancel, client-only success, delayed callback, three packages, 245000 restored on second browser context at 932×430; zero runtime errors',
   );
+  console.log('OK end to end: signed sign-in, progress reload, zero paid balance, no checkout, cross-network identity rejected');
 } finally {
   await browser?.close();
-  if (service && service.exitCode === null) {
+  await Promise.all(services.map(async (service) => {
+    if (service.exitCode !== null || service.signalCode !== null) return;
+    const exited = once(service, 'exit');
     service.kill();
-    await once(service, 'exit');
-  }
+    await exited;
+  }));
   if (dirname(work) === resolve(tmpdir()) && basename(work).startsWith('stage22-browser-payment-'))
     rmSync(work, { recursive: true, force: true });
 }
