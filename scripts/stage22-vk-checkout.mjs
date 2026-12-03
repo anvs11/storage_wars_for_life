@@ -107,15 +107,24 @@ try {
     mode = 'cancel',
     seen = [],
     errors = [];
+  let video = 'no-fill';
+  const shownAds = [];
   function shell(user, provider) {
     return `<!doctype html><body style="margin:0"><iframe style="display:block;width:100vw;height:100vh;border:0"
       src="/?${launch(user, provider)}"></iframe><script>
    addEventListener('message',async e=>{
     if(e.origin!==location.origin || !e.data?.handler)return;
     const {handler,params}=e.data;
-    const data=handler==='SetSupportedHandlers'?{supportedHandlers:['VKWebAppShowOrderBox']}:handler==='VKWebAppShowOrderBox'?
-     await checkoutFixture(params.item):{result:true};
-    e.source.postMessage({type:handler==='SetSupportedHandlers'?handler:handler+'Result',data:{...data,request_id:params.request_id}},e.origin);
+    let data = {result:true};
+    if (handler === 'SetSupportedHandlers') data = {supportedHandlers:[
+      'VKWebAppShowOrderBox', 'VKWebAppCheckNativeAds', 'VKWebAppShowNativeAds'
+    ]};
+    if (handler === 'VKWebAppShowOrderBox') data = await checkoutFixture(params.item);
+    if (handler === 'VKWebAppCheckNativeAds' || handler === 'VKWebAppShowNativeAds')
+      data = await adFixture(handler, params.ad_format);
+    const message = {type:handler==='SetSupportedHandlers'?handler:handler+'Result',data:{...data,request_id:params.request_id}};
+    e.source.postMessage(message,e.origin);
+    if (handler === 'VKWebAppShowNativeAds') e.source.postMessage(message,e.origin);
    });
   </script>`;
   }
@@ -127,6 +136,12 @@ try {
       const id = String(++order);
       if (mode === 'success') await callback(backends.vk, item, id);
       return { status: 'success', order_id: id };
+    });
+    await context.exposeBinding('adFixture', (_source, method, format) => {
+      assert.equal(format, 'reward');
+      if (method === 'VKWebAppCheckNativeAds') return { result: video !== 'no-fill' };
+      shownAds.push(format);
+      return { result: video === 'completed' };
     });
     await context.route(origin + '/**', async (route) => {
       const url = new URL(route.request().url()),
@@ -197,7 +212,24 @@ try {
   await guestShop.getByText('Coin packs are currently unavailable here.').waitFor();
   assert.equal(await guestShop.locator('[data-shop-focus^=coins_]').count(), 0);
   assert.equal(seen.length, 4);
+  const reward = guestShop.locator('[data-shop-focus=bonus]');
+  await reward.click();
+  await guestShop.getByRole('status').getByText('Video unavailable right now.').waitFor();
+  assert.equal(shownAds.length, 0);
+  video = 'closed';
+  await reward.click();
+  await guestShop.getByText('The video ended without a reward.').waitFor();
+  assert.match(await guestShop.locator('.coin-shop__bank').innerText(), /\b0 ₽/);
+  video = 'completed';
+  await reward.click();
+  await guestShop.getByText('₽1,000 added to your balance.').waitFor();
+  assert.match(await guestShop.locator('.coin-shop__bank').innerText(), /\b1\s000 ₽/);
+  assert.equal(shownAds.length, 2);
   await guest.context.close();
+  const adRestored = await open('29');
+  const adShop = await shop(adRestored.frame);
+  assert.match(await adShop.locator('.coin-shop__bank').innerText(), /\b1\s000 ₽/);
+  await adRestored.context.close();
 
   for (const [audience, credential] of [['vk', 'ok'], ['ok', 'vk']]) {
     const wrongNetwork = await fetch(backends[audience] + '/auth/' + audience, {
@@ -223,6 +255,7 @@ try {
     'VK end to end: cancel, client-only success, delayed callback, three packages, 245000 restored on second browser context at 932×430; zero runtime errors',
   );
   console.log('OK end to end: signed sign-in, progress reload, zero paid balance, no checkout, cross-network identity rejected');
+  console.log('VK rewarded end to end: no fill and closure paid nothing; duplicate SDK response credited 1,000 once and survived login');
 } finally {
   await browser?.close();
   await Promise.all(services.map(async (service) => {
