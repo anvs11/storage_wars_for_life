@@ -150,3 +150,54 @@ it('defers a paid order during an auction and does not count paid money toward e
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('recovers a pending VK order from a live SQLite backup without issuing it twice', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'stage22-backup-'));
+  const originalPath = join(dir, 'original.sqlite');
+  const backupPath = join(dir, 'backup.sqlite');
+  const original = new PurchaseStore(originalPath, config, () => now);
+  try {
+    const session = original.authenticate(launch()).session;
+    const owner = original.ownerFor(session);
+    const order = { orderId: '621', user: '15', offer: offers[0]! };
+    const ledgerId = original.socialOrder(order);
+    expect(original.socialOrderStatus(owner, order.orderId)).toBe('pending');
+
+    const source = new DatabaseSync(originalPath, { readOnly: true });
+    try { source.prepare('VACUUM INTO ?').run(backupPath); } finally { source.close(); }
+    const copy = new DatabaseSync(backupPath, { readOnly: true });
+    try { expect(copy.prepare('PRAGMA integrity_check').get()?.integrity_check).toBe('ok'); } finally { copy.close(); }
+
+    const recovered = new PurchaseStore(backupPath, config, () => now);
+    try {
+      expect(recovered.socialOrderStatus(owner, order.orderId)).toBe('pending');
+      const fresh = recovered.authenticate(launch());
+      expect(recovered.ownerFor(fresh.session)).toBe(owner);
+      const state = recovered.command(owner, {
+        type: 'skipStory', expectedRevision: fresh.state.base.base.game.revision,
+      }).state;
+      expect(state.paidBalance).toBe(25_000);
+      expect(recovered.socialOrder(order)).toBe(ledgerId);
+      const saved = recovered.profile(owner).state;
+      expect(saved.paidBalance).toBe(25_000);
+      expect(saved.receipts).toHaveLength(1);
+      expect(original.socialOrderStatus(owner, order.orderId)).toBe('pending');
+    } finally { recovered.close(); }
+  } finally {
+    original.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('disables production checkout even if test configuration is passed to the store', () => {
+  const production = new PurchaseStore(':memory:', { ...config, realm: 'production' }, () => now);
+  try {
+    const account = production.authenticate(launch());
+    expect(account.canCheckout).toBe(false);
+    const order = { orderId: '700', user: '15', offer: offers[0]! };
+    expect(() => production.socialOrder(order)).toThrow('checkout_disabled');
+    const owner = production.ownerFor(account.session);
+    expect(production.socialOrderStatus(owner, order.orderId)).toBe('unknown');
+    expect(production.profile(owner).state.paidBalance ?? 0).toBe(0);
+  } finally { production.close(); }
+});
