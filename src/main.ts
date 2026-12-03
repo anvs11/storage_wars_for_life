@@ -14,8 +14,7 @@ import { newGame, purchaseDay, restartProfile } from './game/stage7-engine';
 import type { Stage7Command, Stage7Dispatch, Stage7State } from './game/stage7-engine';
 import type { SaveStorage } from './platform/save';
 import { applySavedCommand, encodeStage7Snapshot, load, resetSave } from './platform/stage7-save';
-import { platformLanguage, setGameplayActive, setStickyBanner, signalGameReady, showFullscreenAd,
-  showRewardedVideo, signedPayments, testPayments, yandexPlayerSignature } from './platform/yandex-ads';
+import { gamePlatform, guestStorage, type OrderResult } from './platform/platform';
 import { actionButton, element } from './ui/dom';
 import { mountStage7 } from './ui/stage7';
 import { mountFirstSteps } from './ui/first-steps';
@@ -30,14 +29,17 @@ const bidQuestions = ['bid-ask-1', 'bid-ask-2', 'bid-ask-3'] as const;
 const closingCount = ['count-once', 'count-twice', 'count-three'] as const;
 
 async function start(root: HTMLElement): Promise<void> {
-  const storage: SaveStorage = {
+  const platform = await gamePlatform();
+  const localStorage: SaveStorage = {
     getItem: (key) => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
   };
+  const { storage, temporary } = guestStorage(localStorage, platform.storagePrefix);
+  const social = platform.environment === 'vk' || platform.environment === 'ok';
   root.textContent = 'Загрузка / Loading…';
   let timer: number | undefined;
   const system = await Promise.race([
-    platformLanguage(),
+    platform.language(),
     new Promise<string>(resolve => { timer = window.setTimeout(() => {
       console.warn('Platform language timed out; using browser language');
       resolve(navigator.language);
@@ -58,18 +60,24 @@ async function start(root: HTMLElement): Promise<void> {
   feedback.append(status, action);
   root.before(feedback);
 
-  const api = accountApi(import.meta.env.VITE_YANDEX_PROFILE_API);
-  const sandboxCheckout = import.meta.env.VITE_YANDEX_SANDBOX_CHECKOUT === '1';
-  const unsignedMock = import.meta.env.DEV && import.meta.env.VITE_YANDEX_TEST_PAYMENTS === '1';
+  const api = platform.environment === 'standalone' ? undefined :
+    accountApi(platform.environment === 'vk' ? import.meta.env.VITE_VK_PROFILE_API
+      : platform.environment === 'ok' ? import.meta.env.VITE_OK_PROFILE_API : import.meta.env.VITE_YANDEX_PROFILE_API,
+    platform.environment);
+  const sandboxCheckout = !social && import.meta.env.VITE_YANDEX_SANDBOX_CHECKOUT === '1';
+  const unsignedMock = !social && import.meta.env.DEV && import.meta.env.VITE_YANDEX_TEST_PAYMENTS === '1';
   let guestState: Stage7State | undefined;
   let frame: ProfileFrame | undefined;
   let account: Account | undefined;
   let accountRequest = false;
   let rightsChecked = !api;
   let choseGuest = false;
-  try { choseGuest = Boolean(api && sessionStorage.getItem(guestPreference) === '1'); } catch { /* Optional preference. */ }
+  const guestKey = platform.storagePrefix + guestPreference;
+  try { choseGuest = Boolean(api && sessionStorage.getItem(guestKey) === '1'); } catch { /* Optional preference. */ }
   rightsChecked ||= choseGuest;
   let watching = false;
+  let lastSocialOrder: string | undefined;
+  const socialItems = new Map<Product, string>();
   let confirmedVideoFor: ProfileFrame | undefined;
   let nightAdPending = false;
   const audio = createAuctionAudio();
@@ -143,8 +151,8 @@ async function start(root: HTMLElement): Promise<void> {
     const displayedView = frame?.view;
     const active = !paused() && !document.querySelector(overlay) && displayedView !== undefined &&
       displayedView.calendar.period !== 'night';
-    setGameplayActive(active);
-    setStickyBanner(active && displayedView?.screen.phase === 'hub' && !displayedView.paidVisit?.open);
+    platform.gameplay(active);
+    platform.banner(active && displayedView?.screen.phase === 'hub' && !displayedView.paidVisit?.open);
     if (!paused() && returnFromPlatform) {
       const target = returnFromPlatform;
       returnFromPlatform = null;
@@ -160,6 +168,7 @@ async function start(root: HTMLElement): Promise<void> {
   window.addEventListener('blur', () => { blurred = true; syncPause(); });
   window.addEventListener('focus', () => { blurred = false; syncPause(); });
   syncPause();
+  if (social) void platform.ready(value => { sdkPaused = value; syncPause(); });
   async function platformWindow<T>(run: () => Promise<T>, unavailable: T): Promise<T> {
     if (paused()) return unavailable;
     returnFromPlatform = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -171,7 +180,7 @@ async function start(root: HTMLElement): Promise<void> {
       syncPause();
     }
   }
-  const watchVideo = () => platformWindow(() => showRewardedVideo(canOpenAd), 'unavailable');
+  const watchVideo = () => platformWindow(() => platform.rewarded(canOpenAd), 'unavailable');
   let tipsHidden = false;
   try {
     muted = storage.getItem('storage-wars.mute-sounds') === '1';
@@ -275,7 +284,7 @@ async function start(root: HTMLElement): Promise<void> {
     if (command.type === 'sleep' && rightsChecked && !next.noNightAds) {
       const returnFocus = root.contains(document.activeElement);
       nightAdPending = true;
-      void platformWindow(() => showFullscreenAd(canOpenAd), undefined).finally(() => {
+      void platformWindow(() => platform.interstitial(canOpenAd), undefined).finally(() => {
         nightAdPending = false;
         if (returnFocus) root.querySelector<HTMLButtonElement>('[data-screen-focus="wake-up"]')?.focus();
       });
@@ -288,7 +297,7 @@ async function start(root: HTMLElement): Promise<void> {
   }
   const showroom = createShowroom(root, dispatch);
   const houseShowroom = createHouseShowroom(root, dispatch, () => phone.homeActivities());
-  const phone = createPhone(root, dispatch, watchVideo);
+  const phone = createPhone(root, dispatch, watchVideo, () => platform.canReward());
 
   const shop = element('dialog','coin-shop');
   shop.setAttribute('aria-label','Магазин монет');
@@ -333,8 +342,8 @@ async function start(root: HTMLElement): Promise<void> {
       if (shop.open) openShop();
     }
     try {
-      const signature = interactive ? await platformWindow(() => yandexPlayerSignature(true), undefined)
-        : await yandexPlayerSignature(false);
+      const signature = interactive ? await platformWindow(() => platform.credentials(true), undefined)
+        : await platform.credentials(false);
       if (!signature) {
         if (!interactive && !account) rightsChecked = true;
         if (interactive) checkout = 'cancelled';
@@ -348,10 +357,12 @@ async function start(root: HTMLElement): Promise<void> {
       account = connected;
       lastIdentityCheck = Date.now();
       choseGuest = false;
-      try { sessionStorage.removeItem(guestPreference); } catch { /* Only controls automatic sign-in. */ }
+      try { sessionStorage.removeItem(guestKey); } catch { /* Only controls automatic sign-in. */ }
       rightsChecked = false;
       restoreAttempts = 0;
       signedPending = false;
+      lastSocialOrder = undefined;
+      socialItems.clear();
       catalog = [];
       checkout = 'unavailable';
       paint(connected.frame);
@@ -373,9 +384,11 @@ async function start(root: HTMLElement): Promise<void> {
     choseGuest = explicit;
     rightsChecked = explicit;
     if (explicit) {
-      try { sessionStorage.setItem(guestPreference, '1'); } catch { /* Current tab still uses guest mode. */ }
+      try { sessionStorage.setItem(guestKey, '1'); } catch { /* Current tab still uses guest mode. */ }
     }
     catalog = [];
+    lastSocialOrder = undefined;
+    socialItems.clear();
     checkout = 'unavailable';
     window.clearTimeout(restoreTimer);
     if (shop.open) shop.close();
@@ -391,7 +404,7 @@ async function start(root: HTMLElement): Promise<void> {
     checkingIdentity = true;
     const current = account;
     try {
-      const signature = await yandexPlayerSignature(false);
+      const signature = await platform.credentials(false);
       if (!signature) {
         if (account === current) useGuest(false);
         return;
@@ -413,7 +426,8 @@ async function start(root: HTMLElement): Promise<void> {
       openShop('Это сохранение содержит историю покупок. Гостевой профиль сохранён отдельно.');
       return;
     }
-    if (!window.confirm(translateText('Перенести бесплатный гостевой прогресс в новый профиль Яндекс ID?', language.locale))) return;
+    if (!window.confirm(translateText(social ? 'Перенести бесплатный гостевой прогресс в новый профиль?'
+      : 'Перенести бесплатный гостевой прогресс в новый профиль Яндекс ID?', language.locale))) return;
     try {
       paymentBusy = true;
       const saved = encodeStage7Snapshot(guestState);
@@ -450,7 +464,31 @@ async function start(root: HTMLElement): Promise<void> {
     try {
       if (account && api) {
         const current = account;
-        const provider = await signedPayments();
+        if (social) {
+          const refreshed = lastSocialOrder ? await api.order(current.session, lastSocialOrder) : await api.profile(current.session);
+          current.mayImport = refreshed.mayImport;
+          rightsChecked = true;
+          adoptFrame(refreshed.frame);
+          socialItems.clear();
+          catalog = platform.canOrder?.() && current.canCheckout ? (await api.catalog(current.session)).map(offer => {
+            socialItems.set(offer.id, offer.item);
+            return { id: offer.id, title: '', description: '', price: String(offer.amount),
+              priceValue: String(offer.amount), priceCurrencyCode: offer.currency, imageURI: '',
+              getPriceCurrencyImage: () => '' };
+          }) : [];
+          checkout = catalog.length ? 'available' : 'unavailable';
+          signedPending = Boolean(refreshed.pendingSocialOrders);
+          if ('status' in refreshed) {
+            checkout = refreshed.status === 'granted' ? 'granted' : 'pending';
+            if (refreshed.status === 'granted') lastSocialOrder = undefined;
+            else if (restoreAttempts < 5) retryRestore();
+          } else {
+            restoreAttempts = 0;
+            if (signedPending) checkout = 'pending';
+          }
+          return;
+        }
+        const provider = await platform.signedPayments();
         if (!provider) throw Error('Signed payments unavailable');
         signedProvider = provider;
         const refreshed = await api.profile(current.session);
@@ -464,7 +502,7 @@ async function start(root: HTMLElement): Promise<void> {
         }
         checkout = signedPending || result.unresolved || !consumed ? 'pending' : catalog.length ? 'available' : 'unavailable';
       } else {
-        payments = await testPayments();
+        payments = await platform.testPayments();
         if (!payments) { checkout = 'unavailable'; return; }
         catalog = availableOffers(await payments.getCatalog(), true);
         for (const purchase of await payments.getPurchases()) await settlePurchase(payments, purchase, grant);
@@ -483,6 +521,11 @@ async function start(root: HTMLElement): Promise<void> {
     }
   }
 
+  function showShop() {
+    openShop();
+    if (social && account) void restorePurchases();
+  }
+
   function openShop(message = '') {
     if (!frame) return;
     const before = frame;
@@ -490,7 +533,8 @@ async function start(root: HTMLElement): Promise<void> {
     const week = weekOf(before.view.calendar.day);
     const remaining = before.videoRemaining;
     const retryCredit = confirmedVideoFor === before;
-    const bonus = actionButton(retryCredit ? 'Повторить начисление' : 'Посмотреть видео · +1 000 ₽',
+    const bonus = actionButton(retryCredit ? 'Повторить начисление' : platform.canReward()
+      ? 'Посмотреть видео · +1 000 ₽' : 'Видео сейчас недоступно.',
       'garage__button garage__button--primary', async () => {
       if (watching || paymentBusy || frame !== before) return;
       watching = true;
@@ -506,11 +550,11 @@ async function start(root: HTMLElement): Promise<void> {
       if (shop.open) openShop(result === 'unavailable' ? 'Видео сейчас недоступно.' : result === 'closed' ? 'Просмотр завершён без награды.'
         : !credited ? 'Начисление не подтверждено. Проверьте сообщение игры.' : 'Начислено 1 000 игровых рублей.');
     });
-    bonus.disabled = !remaining || watching || paymentBusy;
+    bonus.disabled = !remaining || watching || paymentBusy || (!platform.canReward() && !retryCredit);
     const active = (id: Product) => id === 'remove_forced_ads' ? before.noNightAds : id === 'review_protection_7d' && before.reviewDays > 0;
     renderShop(shop,{
       bank:screen.bank, paidBalance:before.paidBalance, remaining, message, bonus, catalog, checkout,
-      active, daysLeft:before.reviewDays,
+      active, daysLeft:before.reviewDays, coinPacksOnly: social,
       ...(before.view.grantAvailableInShop ? {aid:async ()=>{
         await submit({type:'recoverCapital',expectedRevision:screen.revision});
         if (shop.open) openShop();
@@ -522,6 +566,23 @@ async function start(root: HTMLElement): Promise<void> {
       ...(api && !account ? { signIn: () => { void connect(true); } } : {}),
       buy:async id=>{
         if (paymentBusy || watching || frame !== before || active(id) || !catalog.some(offer => offer.id === id)) return;
+        const item = socialItems.get(id);
+        if (item && account?.canCheckout && platform.orderBox) {
+          const open = platform.orderBox;
+          paymentBusy = true;
+          checkout = 'purchasing';
+          if (shop.open) openShop();
+          try {
+            const result = await platformWindow<OrderResult>(() => open(item), { status: 'unavailable' });
+            checkout = result.status === 'closed' ? 'cancelled' : result.status === 'submitted' ? 'pending' : 'unavailable';
+            if (result.status === 'submitted') { lastSocialOrder = result.order; restoreAttempts = 0; }
+          } finally {
+            paymentBusy = false;
+            if (shop.open) openShop();
+          }
+          if (lastSocialOrder) await restorePurchases();
+          return;
+        }
         if (account && api && signedProvider && sandboxCheckout && account.canCheckout) {
           await buySigned(id, before, api, account, signedProvider);
           return;
@@ -560,7 +621,7 @@ async function start(root: HTMLElement): Promise<void> {
     checkout = 'purchasing';
     if (shop.open) openShop();
     try {
-      const signature = await yandexPlayerSignature(false);
+      const signature = await platform.credentials(false);
       if (!signature) throw new AccountError(401, 'session_required');
       if (!availableOffers(await provider.getCatalog(), true).some(offer => offer.id === id))
         throw new AccountError(409, 'test_catalog_required');
@@ -631,7 +692,7 @@ async function start(root: HTMLElement): Promise<void> {
     }
     mountStage7(root, view, send, animateVisit, async () => {
       if (view.screen.phase === 'job') await submit({ type:'navigate', room:'home', expectedRevision:view.screen.revision });
-      if (frame?.phase === 'hub') openShop();
+      if (frame?.phase === 'hub') showShop();
     }, audio.play);
     showroom.update(view);
     houseShowroom.update(view);
@@ -680,7 +741,7 @@ async function start(root: HTMLElement): Promise<void> {
       try { storage.setItem('storage-wars.mute-sounds', muted ? '1' : '0'); } catch { /* Use session preference. */ }
     });
     if (next.phase === 'hub' && !view.paidVisit?.open)
-      menuActions.prepend(actionButton('Магазин монет', 'garage__button', () => { menu.open = false; openShop(); }));
+      menuActions.prepend(actionButton('Магазин монет', 'garage__button', () => { menu.open = false; showShop(); }));
     languagePicker.before(sound);
     renderTips();
     return view;
@@ -725,7 +786,7 @@ async function start(root: HTMLElement): Promise<void> {
         break;
       case 'new':
         guestState = newGame();
-        paint(profileFrame(guestState));
+        paint(profileFrame(guestState), temporary ? 'Браузер ограничил сохранение. В этой вкладке можно играть до её закрытия.' : '');
         break;
       case 'damaged':
         frame = undefined;
@@ -750,7 +811,7 @@ async function start(root: HTMLElement): Promise<void> {
   // The opening scene can still be downloading when its controls are mounted.
   const openingImage = root.querySelector('img');
   const painted = () => requestAnimationFrame(() => {
-    void signalGameReady(value => { sdkPaused = value; syncPause(); });
+    if (!social) void platform.ready(value => { sdkPaused = value; syncPause(); });
   });
   if (openingImage) void openingImage.decode().catch(() => {}).then(painted);
   else painted();

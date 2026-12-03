@@ -25,7 +25,7 @@ const checkoutStatus: Partial<Record<ShopState, string>> = {
 
 export function renderShop(dialog: HTMLDialogElement, options: {
   bank:number; paidBalance:number; remaining:number; message:string; catalog:readonly PlatformProduct[];
-  checkout: ShopState;
+  checkout: ShopState; coinPacksOnly?: boolean;
   active:(id:Product)=>boolean; daysLeft:number; buy:(id:Product)=>Promise<void>;
   bonus:HTMLButtonElement; aid?:()=>void; restore?:()=>void;
   signIn?:()=>void; continueAsGuest?:()=>void; retryCatalog?:()=>void; importGuest?:()=>void;
@@ -50,7 +50,7 @@ export function renderShop(dialog: HTMLDialogElement, options: {
     button.disabled = disabled;
     button.dataset.shopFocus = id;
     if (offer?.description) button.title = offer.description;
-    if (offer && !active) {
+    if (offer && !active && !options.coinPacksOnly) {
       try {
         const currencyIcon = new URL(offer.getPriceCurrencyImage('small'), window.location.href);
         if (currencyIcon.protocol === 'https:') {
@@ -86,7 +86,7 @@ export function renderShop(dialog: HTMLDialogElement, options: {
   free.append(copy,options.bonus);
   if (options.aid) free.append(actionButton('Получить стартовый капитал','garage__button',options.aid));
   const extras = element('section','coin-shop__extras');
-  for (const id of ['review_protection_7d','remove_forced_ads'] as const) {
+  for (const id of options.coinPacksOnly ? [] : ['review_protection_7d','remove_forced_ads'] as const) {
     if (!options.catalog.length && !options.active(id)) continue;
     const row = element('article','');
     row.append(element('strong','',products[id]),purchase(id));
@@ -96,7 +96,8 @@ export function renderShop(dialog: HTMLDialogElement, options: {
     if (id==='review_protection_7d' && options.daysLeft>0) row.append(element('small','',`Осталось дней · ${options.daysLeft}`));
     extras.append(row);
   }
-  const status = element('p','coin-shop__status',options.message || checkoutStatus[options.checkout]);
+  const status = element('p','coin-shop__status', options.message ||
+    (options.coinPacksOnly && options.checkout === 'unavailable' ? 'Покупка пакетов здесь пока недоступна.' : checkoutStatus[options.checkout]));
   status.setAttribute('role','status');
   const hasCatalog = options.catalog.length > 0;
   dialog.replaceChildren(header, ...(hasCatalog ? [grid] : []), ...(hasCatalog || options.paidBalance ? [details] : []),
@@ -107,7 +108,7 @@ export function renderShop(dialog: HTMLDialogElement, options: {
     button.dataset.shopFocus = key;
     dialog.append(button);
   }
-  addAction('Войти с Яндекс ID', 'sign-in', options.signIn);
+  addAction(options.coinPacksOnly ? 'Подключить профиль' : 'Войти с Яндекс ID', 'sign-in', options.signIn);
   addAction('Восстановить покупки', 'restore', options.restore);
   addAction('Повторить загрузку предложений', 'catalog', options.retryCatalog);
   addAction('Перенести гостевой прогресс', 'import', options.importGuest);

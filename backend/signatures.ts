@@ -53,10 +53,10 @@ function claim(value: unknown, path: readonly string[]): unknown {
   return value;
 }
 
-export function accountKey(id: unknown, config: SigningConfig): string {
+export function accountKey(id: unknown, config: SigningConfig, provider = 'yandex'): string {
   if (typeof id !== 'string' || id.length < 1 || id.length > 256 || !/^[\x21-\x7e]+$/.test(id))
     throw new RequestError(403, 'unverified_account');
-  return createHmac('sha256', config.secret).update(JSON.stringify(['yandex-account', config.appId, id])).digest('hex');
+  return createHmac('sha256', config.secret).update(JSON.stringify([provider + '-account', config.appId, id])).digest('hex');
 }
 
 export function verifyPlayer(signature: unknown, config: SigningConfig, now: number): string {

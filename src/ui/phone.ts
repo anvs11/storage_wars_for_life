@@ -1,4 +1,4 @@
-import { showRewardedVideo } from '../platform/yandex-ads';
+import type { AdResult } from '../platform/platform';
 import neighborAvatar from './assets/neighbor-avatar.webp';
 
 import { personalCars } from '../game/personal-cars';
@@ -34,7 +34,8 @@ export function incomingRing(view: Stage7View) {
   return undefined;
 }
 
-export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchReview = showRewardedVideo) {
+export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch,
+  watchReview: () => Promise<AdResult>, canWatchReview: () => boolean) {
   const dialog = element('dialog', 'game-phone');
   dialog.setAttribute('aria-labelledby', 'game-phone-title');
   root.after(dialog);
@@ -235,7 +236,7 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
         const retry = confirmedReview?.index === index && confirmedReview.revision === revision;
         const remove = button(retry ? 'Повторить исключение отзыва' : `Убрать за видео · ${r.buyer} · ${r.item} · ${r.stars}/5`,
           'review-' + index, async () => {
-          if (watchingReview) return;
+          if (watchingReview || (!retry && !canWatchReview())) return;
           watchingReview = true;
           remove.disabled = true;
           const result = retry ? 'rewarded' : await watchReview();
@@ -248,7 +249,8 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
           watchingReview = false;
           if (dialog.open) render('title');
         });
-        remove.disabled = !view.reviewRemaining || watchingReview || Boolean(confirmedReview?.revision === revision && !retry);
+        remove.disabled = !view.reviewRemaining || watchingReview || (!retry && !canWatchReview()) ||
+          Boolean(confirmedReview?.revision === revision && !retry);
         stack.append(remove);
       });
     }

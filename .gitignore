@@ -1,6 +1,8 @@
 node_modules/
 dist/
 dist-backend/
+dist-vk/
+dist-standalone/
 .env
 .env.*
 !.env.example
@@ -8,5 +10,6 @@ dist-backend/
 *.sqlite-shm
 *.sqlite-wal
 /release/*.zip
+/release/vk/
 
 /release/stage20-qa/

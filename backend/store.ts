@@ -6,9 +6,11 @@ import { decodeStage7Snapshot, encodeStage7Snapshot } from '../src/platform/stag
 import { parseCommand } from './commands';
 import { migrate } from './migrations';
 import { accountKey, digest, RequestError, verifyPlayer, verifyPurchases, type SigningConfig } from './signatures';
+import { verifyVkLaunch, type SocialProvider, type VkOrder } from './vk-payments';
 
 export interface ServerConfig extends SigningConfig {
-  realm: 'local' | 'tst';
+  realm: 'local' | 'tst' | 'production';
+  provider?: SocialProvider;
   allowCheckout: boolean;
   testAccountIds?: readonly string[];
 }
@@ -50,12 +52,12 @@ export class PurchaseStore {
 
   constructor(path: string, private readonly config: ServerConfig,
     private readonly time = () => Math.floor(Date.now() / 1000)) {
-    this.testers = new Set((config.testAccountIds ?? []).map(id => accountKey(id, config)));
+    this.testers = new Set((config.testAccountIds ?? []).map(id => accountKey(id, config, config.provider)));
     this.db = new DatabaseSync(path);
     try {
       migrate(this.db);
       this.transaction(() => {
-        const realm = JSON.stringify([config.appId, config.realm]);
+        const realm = JSON.stringify(config.provider ? [config.provider, config.appId, config.realm] : [config.appId, config.realm]);
         this.db.prepare("INSERT OR IGNORE INTO settings VALUES ('realm', ?)").run(realm);
         const stored = this.db.prepare("SELECT value FROM settings WHERE key='realm'").get()?.value;
         if (stored !== realm) throw Error('Database belongs to another app or realm');
@@ -71,7 +73,7 @@ export class PurchaseStore {
 
   authenticate(signature: unknown) {
     const now = this.time();
-    const owner = verifyPlayer(signature, this.config, now);
+    const owner = this.verifiedOwner(signature, now);
     const session = randomBytes(32).toString('hex');
     return this.transaction(() => {
       this.db.prepare(`INSERT OR IGNORE INTO profiles(app_id, owner, snapshot) VALUES (?, ?, ?)`)
@@ -95,12 +97,51 @@ export class PurchaseStore {
   }
 
   confirmAccount(owner: string, signature: unknown): void {
-    if (verifyPlayer(signature, this.config, this.time()) !== owner) throw new RequestError(403, 'account_changed');
+    if (this.verifiedOwner(signature, this.time()) !== owner) throw new RequestError(403, 'account_changed');
+  }
+
+  private verifiedOwner(signature: unknown, now: number): string {
+    const { provider } = this.config;
+    if (!provider) return verifyPlayer(signature, this.config, now);
+    const user = verifyVkLaunch(signature, { ...this.config, provider }, now);
+    return accountKey(user, this.config, provider);
+  }
+
+  socialOrder(order: VkOrder): number {
+    const { appId, provider, realm } = this.config;
+    if (provider !== 'vk' || realm === 'production') throw new RequestError(403, 'checkout_disabled');
+    const owner = accountKey(order.user, this.config, provider);
+    if (!this.checkoutAllowed(owner)) throw new RequestError(403, 'checkout_disabled');
+    const { orderId, offer } = order;
+    return this.transaction(() => {
+      const previous = this.db.prepare('SELECT * FROM social_orders WHERE app_id=? AND external_id=?').get(appId, orderId);
+      if (previous) {
+        if (previous.owner !== owner || previous.product !== offer.id || previous.item_id !== offer.itemId ||
+            previous.amount !== offer.amount || previous.currency !== offer.currency)
+          throw new RequestError(409, 'order_collision');
+        return Number(previous.id);
+      }
+      this.db.prepare(`INSERT OR IGNORE INTO profiles(app_id, owner, snapshot) VALUES (?, ?, ?)`)
+        .run(appId, owner, snapshot(newGame()));
+      const inserted = this.db.prepare(`INSERT INTO social_orders
+        (app_id, external_id, owner, product, item_id, amount, currency, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(appId, orderId, owner, offer.id, offer.itemId, offer.amount, offer.currency, this.time());
+      this.grantPending(owner, this.read(owner));
+      return Number(inserted.lastInsertRowid);
+    });
+  }
+
+  socialOrderStatus(owner: string, order: string): 'granted' | 'pending' | 'unknown' {
+    const row = this.db.prepare('SELECT granted_at FROM social_orders WHERE app_id=? AND external_id=? AND owner=?')
+      .get(this.config.appId, order, owner);
+    return !row ? 'unknown' : row.granted_at === null ? 'pending' : 'granted';
   }
 
   profile(owner: string) { return this.transaction(() => this.profileFor(owner)); }
 
   importGuest(owner: string, input: unknown): Stage7State {
+    if (this.config.provider) throw new RequestError(403, 'import_disabled');
     if (typeof input !== 'string' || input.length > 512_000) throw new RequestError(400, 'invalid_guest_profile');
     const guest = decodeStage7Snapshot(input);
     // A snapshot that once held paid funds can contain assets bought with those funds.
@@ -213,7 +254,9 @@ export class PurchaseStore {
     }
   }
 
-  private checkoutAllowed(owner: string): boolean {
+  checkoutAllowed(owner: string): boolean {
+    if (this.config.provider) return this.config.provider === 'vk' && this.config.realm !== 'production' &&
+      this.config.allowCheckout && this.testers.has(owner);
     return this.config.allowCheckout && (this.config.realm === 'local' || this.testers.has(owner));
   }
 
@@ -231,6 +274,11 @@ export class PurchaseStore {
 
   private profileFor(owner: string) {
     const state = this.grantPending(owner, this.read(owner));
+    if (this.config.provider) {
+      const pending = this.db.prepare(`SELECT COUNT(*) AS count FROM social_orders
+        WHERE app_id=? AND owner=? AND granted_at IS NULL`).get(this.config.appId, owner);
+      return { state, mayImport: false, pendingSocialOrders: Number(pending?.count ?? 0) };
+    }
     const row = this.db.prepare(`SELECT event_count, (SELECT COUNT(*) FROM purchase_intents i
         WHERE i.app_id=p.app_id AND i.owner=p.owner) AS intents FROM profiles p WHERE app_id=? AND owner=?`)
       .get(this.config.appId, owner);
@@ -239,22 +287,28 @@ export class PurchaseStore {
 
   private grantPending(owner: string, state: Stage7State): Stage7State {
     if (!canSettle(state)) return state;
-    const rows = this.db.prepare(`SELECT token_hash, product FROM purchases
+    const social = this.config.provider;
+    const rows = this.db.prepare(social ? `SELECT external_id, product FROM social_orders
+      WHERE app_id=? AND owner=? AND granted_at IS NULL ORDER BY id` : `SELECT token_hash, product FROM purchases
       WHERE app_id=? AND owner=? AND state='pending' ORDER BY rowid`).all(this.config.appId, owner);
-    const mark = this.db.prepare('UPDATE purchases SET state=? WHERE app_id=? AND token_hash=?');
+    const mark = this.db.prepare(social
+      ? 'UPDATE social_orders SET granted_at=? WHERE app_id=? AND external_id=?'
+      : 'UPDATE purchases SET state=? WHERE app_id=? AND token_hash=?');
     let active = state;
     for (const row of rows) {
-      if (!isProduct(row.product) || typeof row.token_hash !== 'string') throw Error('Invalid purchase record');
+      const id = social ? row.external_id : row.token_hash;
+      if (!isProduct(row.product) || typeof id !== 'string') throw Error('Invalid purchase record');
+      const token = social ? digest(JSON.stringify([social, this.config.realm, this.config.appId, id])) : id;
       const day = purchaseDay(active);
       if (entitlement(active.receipts ?? [], row.product, day)) {
-        if (row.product === 'remove_forced_ads') mark.run('owned', this.config.appId, row.token_hash);
+        if (row.product === 'remove_forced_ads' && !social) mark.run('owned', this.config.appId, id);
         continue;
       }
       const next = applyCommand(active, { type: 'grantPurchase', expectedRevision: revision(active),
-        receipt: { productID: row.product, purchaseToken: row.token_hash, day } });
+        receipt: { productID: row.product, purchaseToken: token, day } });
       if (next === active) continue;
       active = next;
-      mark.run('granted', this.config.appId, row.token_hash);
+      mark.run(social ? this.time() : 'granted', this.config.appId, id);
     }
     if (active !== state) this.write(owner, active);
     return active;

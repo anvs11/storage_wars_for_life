@@ -3,7 +3,7 @@ import type { Product } from '../game/purchases';
 import type { Stage7Command } from '../game/stage7-engine';
 import type { SignedPayments } from './purchases';
 
-export interface ProfileReply { frame: ProfileFrame; mayImport: boolean }
+export interface ProfileReply { frame: ProfileFrame; mayImport: boolean; pendingSocialOrders?: number }
 export interface Account extends ProfileReply {
   session: string;
   expiresAt: number;
@@ -21,7 +21,7 @@ export class AccountError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
 }
 
-export function accountApi(setting: string | undefined) {
+export function accountApi(setting: string | undefined, provider: 'yandex' | 'vk' | 'ok' = 'yandex') {
   if (!setting) return;
   let url: URL;
   try { url = new URL(setting); } catch { return; }
@@ -51,7 +51,10 @@ export function accountApi(setting: string | undefined) {
   }
 
   return {
-    authenticate: (signature: string) => request<Account>('/auth/yandex', undefined, { signature }),
+    authenticate: (signature: string) => request<Account>('/auth/' + provider, undefined, { signature }),
+    catalog: (session: string) => request<{ id: Product; item: string; amount: number; currency: string }[]>('/social/catalog', session),
+    order: (session: string, order: string) => request<ProfileReply & { status: 'granted' | 'pending' | 'unknown' }>(
+      '/social/orders/' + encodeURIComponent(order), session),
     profile: (session: string) => request<ProfileReply>('/profile', session),
     signOut: (session: string) => request<void>('/auth/sign-out', session, {}),
     confirmAccount: (session: string, signature: string) => request<void>('/auth/check', session, { signature }),
