@@ -16,6 +16,7 @@ import type { Stage7Command, Stage7Dispatch, Stage7State } from './game/stage7-e
 import type { SaveStorage } from './platform/save';
 import { applySavedCommand, encodeStage7Snapshot, load, resetSave, save } from './platform/stage7-save';
 import { gamePlatform, guestStorage, namespacedStorage, type OrderResult } from './platform/platform';
+import type { VkSaveStatus } from './platform/vk-cloud-save';
 import { CloudConflict, cloudStartupState, openCloudProfile, settleCloudPurchase, withCloudDeadline, type YandexCloudProfile } from './platform/yandex-cloud';
 import { actionButton, element, rubles } from './ui/dom';
 import { mountStage7 } from './ui/stage7';
@@ -29,6 +30,19 @@ const tipsPreference = 'storage-wars.hide-tips';
 const guestPreference = 'storage-wars.guest-session';
 const bidQuestions = ['bid-ask-1', 'bid-ask-2', 'bid-ask-3'] as const;
 const closingCount = ['count-once', 'count-twice', 'count-three'] as const;
+const vkSaveMessages: Record<VkSaveStatus, [string, string]> = {
+  ready: ['', ''],
+  saving: ['Сохраняем прогресс в VK…', 'Saving progress to VK…'],
+  saved: ['Прогресс сохранён в VK', 'Progress saved to VK'],
+  offline: ['Облако VK недоступно. На другом устройстве последние изменения могут отсутствовать.',
+    'VK cloud is unavailable. Recent changes may be missing on another device.'],
+  conflict: ['Копии на устройствах разошлись. Облачная и локальная копии сохранены отдельно.',
+    'The saves differ. The cloud and device copies have been kept separately.'],
+  recovered: ['Восстановлена резервная копия VK. Синхронизация приостановлена.',
+    'The VK backup was restored. Sync is paused.'],
+  limit: ['Сохранение превышает лимит облака VK. Последние изменения остались на этом устройстве.',
+    'The save exceeds the VK cloud limit. Recent changes remain on this device.'],
+};
 
 async function start(root: HTMLElement): Promise<void> {
   const platform = await gamePlatform();
@@ -37,13 +51,31 @@ async function start(root: HTMLElement): Promise<void> {
     setItem: (key, value) => window.localStorage.setItem(key, value),
   };
   const guest = guestStorage(localStorage, platform.storagePrefix);
-  const { temporary } = guest;
+  let { temporary } = guest;
   let storage = guest.storage;
   const social = platform.environment === 'vk' || platform.environment === 'ok';
   const adsOnly = import.meta.env.MODE === 'vk';
   const accumulatedAds = platform.environment === 'ok'
     ? import.meta.env.VITE_OK_ACCUMULATED_ADS === '1' : import.meta.env.VITE_VK_ACCUMULATED_ADS === '1';
   root.textContent = 'Загрузка / Loading…';
+  let vkSaveStatus: VkSaveStatus | undefined;
+  let queueVkSave: (() => Promise<void>) | undefined;
+  let vkCloudExpected = false;
+  let updateVkStatus: ((next: VkSaveStatus) => void) | undefined;
+  if (adsOnly && import.meta.env.VITE_VK_CLOUD_SAVE === '1' && platform.vkStorage) {
+    const remote = await platform.vkStorage().catch(() => {
+      // No confirmed VK identity. Keep this session away from account-scoped browser storage.
+      const session = new Map<string, string>();
+      storage = { getItem: key => session.get(key) ?? null, setItem: (key, value) => { session.set(key, value); } };
+      temporary = true;
+      return undefined;
+    });
+    if (remote) {
+      vkCloudExpected = true;
+      const { openVkSave } = await import('./platform/vk-cloud-save');
+      queueVkSave = (await openVkSave(remote, storage, next => renderVkSave(next)))?.queue;
+    } else renderVkSave('offline');
+  }
   let timer: number | undefined;
   const system = await Promise.race([
     platform.language(),
@@ -65,7 +97,29 @@ async function start(root: HTMLElement): Promise<void> {
   action.hidden = true;
   action.style.margin = '0 1rem 0.75rem';
   feedback.append(status, action);
+  const vkStatus = element('div', 'vk-save-status');
+  vkStatus.setAttribute('role', 'status');
+  vkStatus.hidden = true;
+  feedback.prepend(vkStatus);
   root.before(feedback);
+  updateVkStatus = next => {
+    const message = vkSaveMessages[next][language.locale === 'ru' ? 0 : 1];
+    vkStatus.textContent = message;
+    vkStatus.hidden = next === 'ready' || next === 'saved';
+    vkStatus.style.padding = vkStatus.hidden ? '' : '0.35rem 1rem';
+    for (const label of root.querySelectorAll<HTMLElement>('[data-vk-save]')) label.textContent = message;
+  };
+  function renderVkSave(next: VkSaveStatus) { vkSaveStatus = next; updateVkStatus?.(next); }
+  if (vkSaveStatus) renderVkSave(vkSaveStatus);
+
+  function saveVkPreferences() {
+    if (!queueVkSave || !guestState) return;
+    if (load(storage).kind === 'new' && !save(storage, guestState).ok) {
+      renderVkSave('offline');
+      return;
+    }
+    void queueVkSave();
+  }
 
   const api = adsOnly || platform.environment === 'standalone' ? undefined :
     accountApi(platform.environment === 'vk' ? import.meta.env.VITE_VK_PROFILE_API
@@ -131,6 +185,8 @@ async function start(root: HTMLElement): Promise<void> {
       captions.textContent = '';
       document.documentElement.lang = language.locale;
       refreshLanguage();
+      if (vkSaveStatus) renderVkSave(vkSaveStatus);
+      saveVkPreferences();
     };
     label.append(control);
     return label;
@@ -250,6 +306,7 @@ async function start(root: HTMLElement): Promise<void> {
     }
     guestState = result.state;
     scheduleCloud();
+    void queueVkSave?.();
     return acceptCommand(profileFrame(result.state), command);
   }
 
@@ -713,6 +770,7 @@ async function start(root: HTMLElement): Promise<void> {
         } else {
           pendingPack = undefined;
           guestState = grant.state;
+          void queueVkSave?.();
           paint(profileFrame(grant.state));
           message = grant.amount ? `Начислено за набор: ${rubles(grant.amount)}.`
             : `Просмотр сохранён: ${grant.state.adPacks[id]}/${adPacks[id].views}.`;
@@ -920,6 +978,11 @@ async function start(root: HTMLElement): Promise<void> {
     const menuActions = element('div', 'game-menu__actions');
     const languagePicker = languageControl();
     menuActions.append(languagePicker);
+    if (vkSaveStatus) {
+      const sync = element('p', '', vkSaveMessages[vkSaveStatus][language.locale === 'ru' ? 0 : 1]);
+      sync.dataset.vkSave = '';
+      menuActions.append(sync);
+    }
     menu.append(element('summary', '', '🌐 Меню'), menuActions);
     const header = root.querySelector('.garage__header');
     header?.querySelector('.game-menu')?.remove();
@@ -930,6 +993,7 @@ async function start(root: HTMLElement): Promise<void> {
     function setTips(hidden: boolean, focusMenu = false): void {
       tipsHidden = hidden;
       try { storage.setItem(tipsPreference, hidden ? '1' : '0'); } catch { /* Session preference still applies. */ }
+      saveVkPreferences();
       root.querySelector('.first-step')?.remove();
       renderTips();
       if (focusMenu) {
@@ -949,6 +1013,7 @@ async function start(root: HTMLElement): Promise<void> {
       audio.setMuted(muted);
       sound.textContent = muted ? 'Включить звук' : 'Выключить звук';
       try { storage.setItem('storage-wars.mute-sounds', muted ? '1' : '0'); } catch { /* Use session preference. */ }
+      saveVkPreferences();
     });
     if (next.phase === 'hub' && !view.paidVisit?.open)
       menuActions.prepend(actionButton('Магазин монет', 'garage__button', () => { menu.open = false; showShop(); }));
@@ -979,6 +1044,7 @@ async function start(root: HTMLElement): Promise<void> {
       pendingPack = undefined;
       guestState = fresh;
       scheduleCloud();
+      void queueVkSave?.();
       paint(profileFrame(fresh));
     } else {
       notify(result.message, { label: 'Начать новую игру', run: startNew });
@@ -998,6 +1064,12 @@ async function start(root: HTMLElement): Promise<void> {
         paint(profileFrame(result.state), result.message);
         break;
       case 'new':
+        if (vkCloudExpected && !queueVkSave) {
+          root.replaceChildren();
+          notify('Не удалось загрузить сохранение VK. Проверьте соединение и попробуйте ещё раз.',
+            { label: 'Повторить загрузку', run: () => window.location.reload() });
+          break;
+        }
         guestState = newGame();
         paint(profileFrame(guestState), temporary ? 'Браузер ограничил сохранение. В этой вкладке можно играть до её закрытия.' : '');
         break;

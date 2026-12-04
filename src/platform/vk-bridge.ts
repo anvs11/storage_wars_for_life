@@ -26,7 +26,7 @@ export function vkLaunch(search: string) {
 }
 
 export function vkPlatform(client: Bridge = bridge, search = location.search, fallback = navigator.language,
-  viewport = document.documentElement, paymentsEnabled = true): Platform {
+  viewport = document.documentElement, paymentsEnabled = true, cloudEnabled = false): Platform {
   const launch = vkLaunch(search);
   const { app, user, environment, params } = launch;
   const base = { ...standalone(fallback), environment,
@@ -144,8 +144,34 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
     }
   }
 
+  const vkStorage: Platform['vkStorage'] = cloudEnabled && environment === 'vk' ? async () => {
+    if (!await init) throw Error('VK Bridge unavailable');
+    const checkOwner = async () => {
+      const profile = await within(client.send('VKWebAppGetUserInfo'), 2800);
+      if (!profile || String(profile.id) !== user) throw Error('VK storage account mismatch');
+    };
+    await checkOwner();
+    const available = await Promise.all([supports('VKWebAppStorageGet'), supports('VKWebAppStorageSet')]);
+    if (!available.every(Boolean)) return;
+    return {
+      owner: `vk:${app}:${user}`,
+      async read(keys) {
+        const result = await within(client.send('VKWebAppStorageGet', { keys }), 3500);
+        if (!Array.isArray(result?.keys) || result.keys.some(entry =>
+          !entry || typeof entry.key !== 'string' || typeof entry.value !== 'string')) throw Error('VK storage read failed');
+        return new Map(result.keys.map(({ key, value }) => [key, value]));
+      },
+      async write(key, value) {
+        await checkOwner();
+        const result = await within(client.send('VKWebAppStorageSet', { key, value }), 3500);
+        if (!result?.result) throw Error('VK storage write failed');
+      },
+    };
+  } : undefined;
+
   return {
     ...base,
+    ...(vkStorage ? { vkStorage } : {}),
     async language() {
       await init;
       return params.get('vk_language') || fallback;

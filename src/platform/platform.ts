@@ -1,6 +1,7 @@
 import type { SaveStorage } from './save';
 import type { Payments, SignedPayments } from './purchases';
 import type { CloudPlayer } from './yandex-cloud';
+import type { VkStorage } from './vk-cloud-save';
 
 export type Environment = 'standalone' | 'yandex' | 'vk' | 'ok';
 export type AdResult = 'rewarded' | 'closed' | 'unavailable';
@@ -21,6 +22,7 @@ export interface Platform {
   testPayments(): Promise<Payments | undefined>;
   cloudPlayer?(interactive: boolean): Promise<CloudPlayer | undefined>;
   cloudPayments?(): Promise<Payments | undefined>;
+  vkStorage?(): Promise<VkStorage | undefined>;
   canOrder?(): boolean;
   orderBox?: (sku: string) => Promise<OrderResult>;
 }
@@ -63,7 +65,8 @@ export function standalone(language: string): Platform {
 export async function gamePlatform(): Promise<Platform> {
   if (import.meta.env.MODE === 'vk' || import.meta.env.MODE === 'vk-payments') {
     const { vkPlatform } = await import('./vk-bridge');
-    return vkPlatform(undefined, undefined, undefined, undefined, import.meta.env.MODE === 'vk-payments');
+    return vkPlatform(undefined, undefined, undefined, undefined, import.meta.env.MODE === 'vk-payments',
+      import.meta.env.MODE === 'vk' && import.meta.env.VITE_VK_CLOUD_SAVE === '1');
   }
   if (import.meta.env.MODE === 'yandex' || import.meta.env.DEV) {
     const yandex = await import('./yandex-ads');

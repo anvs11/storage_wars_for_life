@@ -5,11 +5,13 @@ import { vkPlatform } from './vk-bridge';
 vi.mock('@vkontakte/vk-bridge', () => ({ default: {} }));
 afterEach(() => vi.useRealTimers());
 
-function setup(extra = '', options: { embedded?: boolean; fill?: boolean; denied?: string[] } = {}) {
+function setup(extra = '', options: { embedded?: boolean; fill?: boolean; denied?: string[]; cloud?: boolean; identity?: number } = {}) {
   let subscriber: (event: { detail: { type: string; data?: object } }) => void = () => {};
   const send = vi.fn(async (method: string): Promise<unknown> => {
     if (method === 'VKWebAppCheckNativeAds') return { result: options.fill ?? true };
     if (method === 'VKWebAppShowOrderBox') return { status: 'success', order_id: '417' };
+    if (method === 'VKWebAppGetUserInfo') return { id: options.identity ?? 45 };
+    if (method === 'VKWebAppStorageGet') return { keys: [{ key: 'save', value: 'snapshot' }] };
     return { result: true };
   });
   const client = {
@@ -19,10 +21,27 @@ function setup(extra = '', options: { embedded?: boolean; fill?: boolean; denied
   };
   const setProperty = vi.fn();
   const platform = vkPlatform(client as unknown as Parameters<typeof vkPlatform>[0],
-    '?vk_app_id=12&vk_user_id=45&sign=signed' + extra, 'en', { style: { setProperty } } as unknown as HTMLElement);
+    '?vk_app_id=12&vk_user_id=45&sign=signed' + extra, 'en', { style: { setProperty } } as unknown as HTMLElement, true, options.cloud);
   return { platform, send, setProperty, event: (type: string, data?: object) =>
     subscriber({ detail: data === undefined ? { type } : { type, data } }) };
 }
+
+it('only opens VK cloud storage after Bridge confirms the account and method support', async () => {
+  const vk = setup('', { cloud: true });
+  const storage = await vk.platform.vkStorage?.();
+  expect(storage?.owner).toBe('vk:12:45');
+  expect(await storage?.read(['save'])).toEqual(new Map([['save', 'snapshot']]));
+  await storage?.write('save', 'next');
+  expect(vk.send).toHaveBeenCalledWith('VKWebAppStorageSet', { key: 'save', value: 'next' });
+
+  const wrong = setup('', { cloud: true, identity: 77 });
+  await expect(wrong.platform.vkStorage?.()).rejects.toThrow('account mismatch');
+  expect(wrong.send.mock.calls.map(([method]) => method)).not.toContain('VKWebAppStorageGet');
+  const unsupported = setup('', { cloud: true, denied: ['VKWebAppStorageSet'] });
+  expect(await unsupported.platform.vkStorage?.()).toBeUndefined();
+  expect(setup('&vk_client=ok', { cloud: true }).platform.vkStorage).toBeUndefined();
+  expect(setup().platform.vkStorage).toBeUndefined();
+});
 
 it('initializes Bridge once, preserves locale and composes with shell hide and restore', async () => {
   const { platform, send, event, setProperty } = setup('&vk_language=ru');
@@ -44,8 +63,15 @@ it('uses distinct local save namespaces and leaves standalone VK builds playable
   const ok = setup('&vk_client=ok');
   const values = new Map<string, string>();
   const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
-  namespacedStorage(storage, vk.platform.storagePrefix).setItem('snapshot', 'vk');
-  expect(namespacedStorage(storage, ok.platform.storagePrefix).getItem('snapshot')).toBeNull();
+  const vkLocal = namespacedStorage(storage, vk.platform.storagePrefix);
+  const okLocal = namespacedStorage(storage, ok.platform.storagePrefix);
+  const yandexLocal = namespacedStorage(storage, '');
+  vkLocal.setItem('snapshot', 'vk');
+  expect(okLocal.getItem('snapshot')).toBeNull();
+  expect(yandexLocal.getItem('snapshot')).toBeNull();
+  okLocal.setItem('snapshot', 'ok');
+  yandexLocal.setItem('snapshot', 'yandex');
+  expect([vkLocal, okLocal, yandexLocal].map(profile => profile.getItem('snapshot'))).toEqual(['vk', 'ok', 'yandex']);
   expect(await vk.platform.language()).toBe('en');
   expect(await vk.platform.credentials(false)).toBeUndefined();
   expect(vk.send).not.toHaveBeenCalled();
