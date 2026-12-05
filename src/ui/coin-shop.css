@@ -15,6 +15,10 @@
 .coin-pack__label { padding:.85rem .8rem .3rem; }
 .coin-pack__label h3 { font-size:clamp(.82rem,1.6vw,1.03rem); font-weight:600; }
 .coin-pack__amount { display:block; font:bold clamp(1.55rem,3.2vw,2.3rem)/1.35 Georgia,serif; }
+.coin-pack__label--ad { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:.25rem .5rem; }
+.coin-pack__label--ad > :is(h3, strong, p) { grid-column:1/-1; }
+.coin-pack__label--ad p, .coin-pack__count { font-size:.83rem; }
+.coin-pack__progress { width:100%; align-self:center; accent-color:#376f55; }
 .coin-shop__price { display:inline-flex; align-items:center; justify-content:center; gap:.3rem; padding:.48rem .65rem; min-height:44px; color:#122d24; background:#ffce70; border:1px solid #a68045; border-radius:.45rem; font-weight:bold; cursor:pointer; }
 .coin-shop__currency { width:1.1em; height:1.1em; object-fit:contain; }
 .coin-pack .coin-shop__price { margin:auto .75rem .75rem; }

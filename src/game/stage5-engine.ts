@@ -206,7 +206,8 @@ function itemView(item: OwnedItem, bank: number, workshop = false): GarageItemVi
   return repair ? { ...view, repair } : view;
 }
 
-export const outdoorFind = (item: Pick<GarageItemView, 'name'>) => item.name === 'Велосипед';
+export const outdoorFind = (item: Pick<GarageItemView, 'id' | 'name' | 'storedIndoors'>) =>
+  !item.storedIndoors && item.id !== 'home-bicycle' && item.name === 'Велосипед';
 export function houseLimit(state: Stage5State) {
   const game = state.base.game;
   if (state.legacyExcess === undefined) return capacityLimit(state.capacityUpgrades, 'garage');
@@ -266,10 +267,11 @@ function upperEstimate(item: LotFind): number {
   return item.hint.estimatedSalePrice?.max ?? item.salePrice;
 }
 
-function cargoFor(state: Stage5State, game: CargoGame) {
+function cargoFor(state: Stage5State, game: CargoGame, indoorTutorialBike = false) {
   const contents = game.phase === 'reveal' ? game.lot : game.contents;
   const boxes = contents.boxes.filter(({ id }) => !game.openedBoxIds.includes(id));
-  const items = openCargoItems(game);
+  const items = openCargoItems(game).map(item => indoorTutorialBike && game.phase === 'reveal' &&
+    game.lot.sceneId === 'tutorial' && item.id === 'bicycle' ? { ...item, storedIndoors: true } as const : item);
   const selected = items.filter(({ id }) => state.cargo.includes(id));
   const revenue = [...contents.visibleFinds, ...contents.boxes.flatMap(({ contents: finds }) => finds)]
     .reduce((sum, item) => {
@@ -319,7 +321,7 @@ function settleDeal(state: Stage5State, deal: Deal, items: readonly OwnedItem[])
   };
 }
 
-function handleCargo(state: Stage5State, command: Stage5Command): Stage5State | null {
+function handleCargo(state: Stage5State, command: Stage5Command, indoorTutorialBike: boolean): Stage5State | null {
   const game = state.base.game;
   if (game.phase !== 'reveal' && game.phase !== 'baggageInventory') return null;
   if (game.phase === 'baggageInventory' && !state.baggageArrived) {
@@ -342,24 +344,24 @@ function handleCargo(state: Stage5State, command: Stage5Command): Stage5State | 
     return { ...state, cargo: state.cargo.filter(id => id !== itemId), base: { ...state.base, relationshipOpen: false, game: sold } };
   }
   if (command.type === 'toggleCargo') {
-    const cargo = cargoFor(state, game);
+    const cargo = cargoFor(state, game, indoorTutorialBike);
     const { itemId } = command;
     if (state.cargo.includes(itemId)) return updateStage5(state, { cargo: state.cargo.filter((id) => id !== itemId) });
     const item = cargo.items.find(({ id }) => id === itemId);
     return item && !cargo.blocked(item) ? updateStage5(state, { cargo: [...state.cargo, itemId] }) : state;
   }
   if (command.type === 'finishCargo') {
-    return finishCargo(state, command.leaveRemaining) ?? state;
+    return finishCargo(state, command.leaveRemaining, indoorTutorialBike) ?? state;
   }
   return command.type === 'openBox' ? null : state;
 }
 
 export function finishCargo(
-  state: Stage5State, leaveRemaining: boolean,
+  state: Stage5State, leaveRemaining: boolean, indoorTutorialBike = false,
 ): Stage5State | null {
   const game = state.base.game;
   if (game.phase !== 'reveal' && !(game.phase === 'baggageInventory' && state.baggageArrived)) return null;
-  const cargo = cargoFor(state, game);
+  const cargo = cargoFor(state, game, indoorTutorialBike);
   const selected = cargo.items.filter(({ id }) => state.cargo.includes(id));
   if (cargo.used > cargo.roomLimit + (state.legacyExcess ?? 0) || cargo.jewelry > cargo.chestLimit ||
       (cargo.transport && (cargo.reserved > cargo.vehicleLimit || selected.some(item => transportBlock(state, game, item, 0))))) return null;
@@ -546,7 +548,7 @@ function handleRoom(state: Stage5State, command: Stage5Command): Stage5State {
   }
 }
 
-export function applyCommand(state: Stage5State, command: Stage5Command): Stage5State {
+export function applyCommand(state: Stage5State, command: Stage5Command, indoorTutorialBike = false): Stage5State {
   const { game } = state.base;
   if (game.revision !== command.expectedRevision) return state;
 
@@ -580,7 +582,7 @@ export function applyCommand(state: Stage5State, command: Stage5Command): Stage5
     return base === state.base ? state : { ...state, base, job: 0, jobIncorrect: false };
   }
 
-  const shipping = handleCargo(state, command);
+  const shipping = handleCargo(state, command, indoorTutorialBike);
   if (shipping) return shipping;
   switch (command.type) {
     case 'navigate':
@@ -620,7 +622,7 @@ function publicOffer({ ceiling: _ceiling, ...offer }: MarketOffer): Omit<MarketO
   return offer;
 }
 
-export function getView(state: Stage5State): Stage5View {
+export function getView(state: Stage5State, indoorTutorialBike = false): Stage5View {
   const game = state.base.game;
   const { bank, revision } = game;
   if (state.opening !== null) return { phase: 'opening', bank, revision, frame: state.opening, vehicle: vehicleFor(state) };
@@ -651,7 +653,7 @@ export function getView(state: Stage5State): Stage5View {
   }
   if (game.phase === 'baggageInventory' && !state.baggageArrived) return { phase: 'baggageArrival', bank, revision };
   if (game.phase === 'reveal' || game.phase === 'baggageInventory') {
-    const cargo = cargoFor(state, game);
+    const cargo = cargoFor(state, game, indoorTutorialBike);
     const lastBox = game.phase === 'reveal' ? game.lot.boxes.at(-1) : undefined;
     const smallCartonItem = lastBox?.name === smallCartonName ? lastBox.contents[0]?.id : undefined;
     return {

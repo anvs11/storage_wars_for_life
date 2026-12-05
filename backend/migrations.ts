@@ -32,7 +32,18 @@ export function migrate(db: DatabaseSync): void {
       CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL) STRICT;
       PRAGMA user_version=1;
     `);
-    else if (version !== 1) throw Error('Unsupported database schema');
+    else if (version !== 1 && version !== 2) throw Error('Unsupported database schema');
+    if (version === 0 || version === 1) db.exec(`
+      CREATE TABLE social_orders (
+        id INTEGER PRIMARY KEY, app_id TEXT NOT NULL, external_id TEXT NOT NULL,
+        owner TEXT NOT NULL, product TEXT NOT NULL, item_id INTEGER NOT NULL,
+        amount INTEGER NOT NULL, currency TEXT NOT NULL, created_at INTEGER NOT NULL, granted_at INTEGER,
+        UNIQUE(app_id, external_id),
+        FOREIGN KEY(app_id, owner) REFERENCES profiles(app_id, owner)
+      ) STRICT;
+      CREATE INDEX social_order_owner ON social_orders(app_id, owner, granted_at);
+      PRAGMA user_version=2;
+    `);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

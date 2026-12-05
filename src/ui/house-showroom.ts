@@ -27,11 +27,16 @@ export function createHouseShowroom(root: HTMLElement, dispatch: Stage7Dispatch,
       interior.src = new URL(`./assets/home-interior-${current}.webp`, import.meta.url).href;
       interior.alt = 'Жилая часть · ' + houses[current].name;
       const controls = element('div', 'home-interior-actions');
+      const close = actionButton('Во двор', 'garage__button', () => dialog.close());
       controls.append(
         actionButton('Пригласить соседку домой', 'garage__button garage__button--primary', () => { dialog.close(); openActivities(); }),
-        actionButton('Шоурум домов', 'garage__button', () => { atHome = false; render('next'); }),
-        actionButton('Во двор', 'garage__button', () => dialog.close()));
-      dialog.replaceChildren(title, interior, element('p', 'home-interior-activities', homeActivities.filter(a => a.level <= current).map(a => a.title).join(' · ')), controls);
+        actionButton('Шоурум домов', 'garage__button', () => { atHome = false; render('next'); }));
+      let heading: HTMLElement = title;
+      if (dialog.closest('[data-vk-layout]')) {
+        heading = element('header', 'showroom__header');
+        heading.append(title, close);
+      } else controls.append(close);
+      dialog.replaceChildren(heading, interior, element('p', 'home-interior-activities', homeActivities.filter(a => a.level <= current).map(a => a.title).join(' · ')), controls);
       return;
     }
     const { bank, revision } = view.screen;

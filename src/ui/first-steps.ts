@@ -17,7 +17,9 @@ export function mountFirstSteps(root: HTMLElement, view: Stage7View, tip: Tip | 
   panel.append(avatar, message, actionButton('×', 'first-step__dismiss', dismiss));
   panel.lastElementChild?.setAttribute('aria-label', 'Скрыть обучение');
   const auction = root.querySelector('.auction-layout');
-  if (auction) auction.append(panel);
+  const yardControls = view.screen.phase === 'home' ? root.querySelector('.vk-yard-controls') : null;
+  if (yardControls) yardControls.prepend(panel);
+  else if (auction) auction.append(panel);
   else if (view.screen.phase === 'garage' || view.screen.phase === 'cargo')
     root.querySelector('.garage-workspace, .stage5--cargo > .stage5__layout')?.after(panel);
   else root.querySelector(view.screen.phase === 'home' ? '.yard-hero' : '.garage__header')?.after(panel);

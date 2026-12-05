@@ -6,10 +6,12 @@ import type { VehicleView } from '../game/stage5-contract';
 import type { HouseLevel } from '../game/houses';
 import { personalCars, type PersonalCar } from '../game/personal-cars';
 import type { Stage7Dispatch } from '../game/stage7-engine';
-import cinema from './assets/stage7-visit-cinema.jpg';
-import diner from './assets/stage7-visit-diner.jpg';
-import restaurant from './assets/stage7-visit-restaurant.jpg';
-import theater from './assets/stage7-visit-theater.jpg';
+// Inline the small set of visit photos so a hosting deployment cannot leave
+// the story screen pointing at an unavailable separately uploaded image.
+import cinema from './assets/stage7-visit-cinema.jpg?inline';
+import diner from './assets/stage7-visit-diner.jpg?inline';
+import restaurant from './assets/stage7-visit-restaurant.jpg?inline';
+import theater from './assets/stage7-visit-theater.jpg?inline';
 import { actionButton, addFact, bankFor, element, replaceScreen, rubles } from './dom';
 import { personalCarPicture, vehiclePicture } from './vehicle';
 import { createYardScene, yards } from './yards';

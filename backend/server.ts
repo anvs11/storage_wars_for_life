@@ -4,10 +4,14 @@ import { profileFrame } from '../src/game/profile-frame';
 import type { Stage7State } from '../src/game/stage7-engine';
 import { PurchaseStore, type ServerConfig } from './store';
 import { RequestError, record } from './signatures';
+import { handleVkTestNotice, vkCatalog } from './vk-payments';
 
 const env = process.env;
 const realm = env.MONETIZATION_REALM;
-if (realm !== 'local' && realm !== 'tst') throw Error('Set MONETIZATION_REALM to local or tst');
+const provider = env.MONETIZATION_PROVIDER ?? 'yandex';
+if (provider !== 'yandex' && provider !== 'vk' && provider !== 'ok') throw Error('Invalid monetization provider');
+if (realm !== 'local' && realm !== 'tst' && !(realm === 'production' && provider !== 'yandex'))
+  throw Error('Invalid monetization realm for this provider');
 
 function required(key: string): string {
   const value = env[key];
@@ -21,17 +25,25 @@ function path(key: string, localDefault: string): string[] {
   return configured.split('.');
 }
 
+const social = provider !== 'yandex';
+const prefix = provider.toUpperCase();
+const testIds = (env[social ? 'VK_TST_PLAYER_IDS' : 'YANDEX_TST_PLAYER_IDS'] ?? '').split(',').map(id => id.trim()).filter(Boolean);
+const catalog = provider === 'vk' && realm !== 'production' ? vkCatalog(env.VK_TST_CATALOG) : [];
 const config: ServerConfig = {
   realm,
-  appId: required('YANDEX_APP_ID'),
-  secret: required('YANDEX_SIGNING_SECRET'),
-  allowCheckout: env.YANDEX_TST_CHECKOUT === '1',
-  testAccountIds: (env.YANDEX_TST_PLAYER_IDS ?? '').split(',').map(id => id.trim()).filter(Boolean),
-  playerIdPath: path('YANDEX_PLAYER_ID_CLAIM', 'data.id'),
-  playerAuthorizedPath: path('YANDEX_PLAYER_AUTHORIZED_CLAIM', 'data.authorized'),
-  purchaseOwnerPath: path('YANDEX_PURCHASE_OWNER_CLAIM', 'data.owner'),
-  paidStatus: realm === 'local' ? env.YANDEX_PAID_STATUS ?? 'paid' : required('YANDEX_PAID_STATUS'),
+  ...(provider === 'yandex' ? {} : { provider }),
+  appId: required(prefix + '_APP_ID'),
+  secret: required(prefix + '_SIGNING_SECRET'),
+  allowCheckout: social ? provider === 'vk' && realm !== 'production' && env.VK_TST_CHECKOUT === '1'
+    : env.YANDEX_TST_CHECKOUT === '1',
+  testAccountIds: testIds,
+  playerIdPath: social ? [] : path('YANDEX_PLAYER_ID_CLAIM', 'data.id'),
+  playerAuthorizedPath: social ? [] : path('YANDEX_PLAYER_AUTHORIZED_CLAIM', 'data.authorized'),
+  purchaseOwnerPath: social ? [] : path('YANDEX_PURCHASE_OWNER_CLAIM', 'data.owner'),
+  paidStatus: social || realm === 'local' ? env.YANDEX_PAID_STATUS ?? 'paid' : required('YANDEX_PAID_STATUS'),
 };
+if (social && config.allowCheckout && (!catalog.length || !testIds.length))
+  throw Error('Set the VK test catalog and tester IDs before enabling checkout');
 if (realm === 'tst' && config.allowCheckout && !config.testAccountIds?.length)
   throw Error('Configure the approved list of signed test player IDs');
 if (!/^\d+$/.test(config.appId) || !/^[a-zA-Z_][\w-]{0,40}$/.test(config.paidStatus) ||
@@ -60,9 +72,8 @@ function send(response: ServerResponse, status: number, data?: unknown): void {
   response.end(data === undefined ? undefined : JSON.stringify(data));
 }
 
-async function body(request: IncomingMessage) {
-  const limit = 640_000;
-  if (request.headers['content-type']?.split(';')[0] !== 'application/json') throw new RequestError(415, 'json_required');
+async function readBody(request: IncomingMessage, type: string, limit: number) {
+  if (request.headers['content-type']?.split(';')[0] !== type) throw new RequestError(415, 'unsupported_content_type');
   if (Number(request.headers['content-length']) > limit) throw new RequestError(413, 'request_too_large');
   const chunks: Buffer[] = [];
   let length = 0;
@@ -70,8 +81,13 @@ async function body(request: IncomingMessage) {
     if (!Buffer.isBuffer(chunk) || (length += chunk.length) > limit) throw new RequestError(413, 'request_too_large');
     chunks.push(chunk);
   }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function body(request: IncomingMessage) {
+  const raw = await readBody(request, 'application/json', 640_000);
   try {
-    const data: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const data: unknown = JSON.parse(raw);
     if (!record(data)) throw Error('Expected object');
     return data;
   } catch { throw new RequestError(400, 'invalid_json'); }
@@ -84,6 +100,17 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     const ok = store.health();
     return send(response, ok ? 200 : 503, { ok });
   }
+  if (method === 'POST' && url === '/callbacks/vk' && provider === 'vk' && config.allowCheckout) {
+    try {
+      const input = await readBody(request, 'application/x-www-form-urlencoded', 24_000);
+      return send(response, 200, handleVkTestNotice(input, config.appId, config.secret, catalog,
+        user => testIds.includes(user), order => store.socialOrder(order)));
+    } catch (error) {
+      if (!(error instanceof RequestError)) throw error;
+      return send(response, 200, { error: { error_code: error.status === 403 ? 10 : error.code === 'unknown_product' ? 20 : 100,
+        error_msg: error.code, critical: true } });
+    }
+  }
   const origin = request.headers.origin;
   if (typeof origin !== 'string' || !origins.has(origin)) throw new RequestError(403, 'origin_forbidden');
   response.setHeader('Access-Control-Allow-Origin', origin);
@@ -93,16 +120,25 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     response.setHeader('Access-Control-Allow-Headers', 'authorization, content-type');
     return send(response, 204);
   }
-  if (method === 'POST' && url === '/auth/yandex')
+  if (method === 'POST' && url === '/auth/' + provider)
     return send(response, 200, publicProfile(store.authenticate((await body(request)).signature)));
   const session = request.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
   if (!session) throw new RequestError(401, 'session_required');
   const owner = store.ownerFor(session);
   if (method === 'GET' && url === '/profile') return send(response, 200, publicProfile(store.profile(owner)));
+  if (method === 'GET' && url === '/social/catalog' && social)
+    return send(response, 200, store.checkoutAllowed(owner) ? catalog : []);
+  const orderId = url?.match(/^\/social\/orders\/([1-9]\d{0,19})$/)?.[1];
+  if (method === 'GET' && orderId && social) {
+    const profile = store.profile(owner);
+    return send(response, 200, publicProfile({ ...profile, status: store.socialOrderStatus(owner, orderId) }));
+  }
   if (method !== 'POST') throw new RequestError(404, 'not_found');
   const data = await body(request);
   // Recheck the session after reading the request body, which can suspend across a revoke.
   if (store.ownerFor(session) !== owner) throw new RequestError(401, 'session_required');
+  if (social && (url?.startsWith('/purchases/') || url?.startsWith('/purchase-intents')))
+    throw new RequestError(404, 'not_found');
   switch (url) {
     case '/auth/sign-out':
       store.revoke(session);
@@ -136,7 +172,7 @@ const server = createServer({ requestTimeout: 15_000 }, (request, response) => {
   });
 });
 server.headersTimeout = 10_000;
-server.listen(port, host, () => { console.info(`Monetization API listening on ${host}:${port} (${realm})`); });
+server.listen(port, host, () => { console.info(`Monetization API listening on ${host}:${port} (${provider}/${realm})`); });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => { server.close(() => store.close()); });
 }

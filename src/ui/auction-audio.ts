@@ -11,10 +11,9 @@ export type AuctionVoice = 'auction-start' | 'bid-ask-1' | 'bid-ask-2' | 'bid-as
 export type SoundEffect = 'lock-cut' | 'door-open' | 'door-close' | 'bid' | 'gavel' | 'box-open'
   | 'find' | 'sale' | 'purchase' | 'notification';
 
-const musicVolume = .26;
 const ducking = 10 ** (-15 / 20);
 
-export function createAuctionAudio() {
+export function createAuctionAudio(musicVolume = .26, soundScale = 1) {
   const music = new Audio();
   music.preload = 'none';
   let context: AudioContext | undefined;
@@ -149,9 +148,9 @@ export function createAuctionAudio() {
         return node;
       };
       musicGain = channel(musicVolume * (ringing || talking ? ducking : 1));
-      effectGain = channel(.60);
-      voiceGain = channel(.88);
-      ringGain = channel(.70);
+      effectGain = channel(.60 * soundScale);
+      voiceGain = channel(.88 * soundScale);
+      ringGain = channel(.70 * soundScale);
       context.createMediaElementSource(music).connect(musicGain);
       for (const url of [...samples, ringtoneUrl]) void load(url);
       syncPhone();

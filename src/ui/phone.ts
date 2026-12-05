@@ -1,4 +1,4 @@
-import { showRewardedVideo } from '../platform/yandex-ads';
+import type { AdResult } from '../platform/platform';
 import neighborAvatar from './assets/neighbor-avatar.webp';
 
 import { personalCars } from '../game/personal-cars';
@@ -34,7 +34,8 @@ export function incomingRing(view: Stage7View) {
   return undefined;
 }
 
-export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchReview = showRewardedVideo) {
+export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch,
+  watchReview: () => Promise<AdResult>, canWatchReview: () => boolean, gameClock = false) {
   const dialog = element('dialog', 'game-phone');
   dialog.setAttribute('aria-labelledby', 'game-phone-title');
   root.after(dialog);
@@ -52,15 +53,17 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
   let previousCount: number | undefined;
   let casualTopic: string | undefined;
   let leaving = false;
-  const localClock = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const localClock = gameClock ? undefined : new Intl.DateTimeFormat('ru-RU', {
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  });
   function refreshClock() {
-    const text = localClock.format(new Date());
+    const text = localClock ? localClock.format(new Date()) : view.calendar.time;
     for (const node of [dialog.querySelector('time'), root.querySelector('.game-phone-trigger__clock')]) {
       if (node) node.textContent = text;
       if (node instanceof HTMLTimeElement) node.dateTime = text;
     }
   }
-  window.setInterval(refreshClock, 1000);
+  if (localClock) window.setInterval(refreshClock, 1000);
 
   async function respondToRing(accept: boolean) {
     const ring = incomingRing(view);
@@ -229,13 +232,13 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
       stack.append(sellerProfile(view.sellerReviews), summary);
       stack.append(element('h3','','Защита от негативных отзывов'));
       const negative = view.sellerReviews.some(r => r.stars <= 3 && !r.excluded);
-      note(negative ? `Удалений за видео осталось: ${view.reviewRemaining} из 3.` : 'Отрицательных отзывов нет.');
+      note(negative ? `Исключений из рейтинга за видео осталось: ${view.reviewRemaining} из 3.` : 'Отрицательных отзывов нет.');
       view.sellerReviews.forEach((r,index) => {
         if (r.stars > 3 || r.excluded) return;
         const retry = confirmedReview?.index === index && confirmedReview.revision === revision;
-        const remove = button(retry ? 'Повторить исключение отзыва' : `Убрать за видео · ${r.buyer} · ${r.item} · ${r.stars}/5`,
+        const remove = button(retry ? 'Повторить исключение отзыва' : `Исключить из рейтинга за видео · ${r.buyer} · ${r.item} · ${r.stars}/5`,
           'review-' + index, async () => {
-          if (watchingReview) return;
+          if (watchingReview || (!retry && !canWatchReview())) return;
           watchingReview = true;
           remove.disabled = true;
           const result = retry ? 'rewarded' : await watchReview();
@@ -248,7 +251,8 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch, watchRe
           watchingReview = false;
           if (dialog.open) render('title');
         });
-        remove.disabled = !view.reviewRemaining || watchingReview || Boolean(confirmedReview?.revision === revision && !retry);
+        remove.disabled = !view.reviewRemaining || watchingReview || (!retry && !canWatchReview()) ||
+          Boolean(confirmedReview?.revision === revision && !retry);
         stack.append(remove);
       });
     }

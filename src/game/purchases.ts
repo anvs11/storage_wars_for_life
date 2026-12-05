@@ -3,11 +3,15 @@ export const products = {
   coins_70000: 'Оборотный капитал · 70 000 игровых ₽',
   coins_150000: 'Большой капитал · 150 000 игровых ₽',
   review_protection_7d: 'Защита рейтинга на 7 игровых дней',
-  remove_forced_ads: 'Отключить ночную рекламу',
 } as const;
 
-export type Product = keyof typeof products;
+export type SaleProduct = keyof typeof products;
+export type Product = SaleProduct | 'remove_forced_ads';
 export function isProduct(value: unknown): value is Product {
+  return value === 'remove_forced_ads' || isSaleProduct(value);
+}
+
+export function isSaleProduct(value: unknown): value is SaleProduct {
   return typeof value === 'string' && Object.hasOwn(products, value);
 }
 

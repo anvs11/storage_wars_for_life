@@ -79,6 +79,43 @@ const phoneChoice = (choice: PhoneChoice, target?: number) => ({ type: 'phone', 
 const discuss = (sceneId: 'friendship' | 'dating' | 'separation') => ({ ...phoneChoice('discussRelationship'), sceneId });
 const uniformScores = (score: number) => ({ trust: score, interest: score, reliability: score, memories: score });
 
+it('keeps the three inherited items and stores the auction bicycle indoors after delivery in VK DEV', () => {
+  const initial = newGame(64);
+  const command = { type: 'skipStory', expectedRevision: revision(initial) } as const;
+  const state = reload(applyCommand(initial, command, true));
+  expect(getView(state).screen).toMatchObject({ phase: 'garage', garage: { used: 3 } });
+  expect(state.base.items.map(item => item.id)).toEqual(['home-kettle', 'home-lamp', 'home-tools']);
+  let won = buy(play(funded(25_000), auctions));
+  expect(getView(won, true).screen).toMatchObject({ phase: 'cargo', items: expect.arrayContaining([
+    expect.objectContaining({ id: 'bicycle', size: 3, storedIndoors: true }),
+  ]) });
+  for (const cmd of [{ type: 'openBox', boxId: 'box' }, { type: 'toggleCargo', itemId: 'bicycle' },
+    { type: 'toggleCargo', itemId: 'tool' }, { type: 'finishCargo', leaveRemaining: false }] as const) {
+    const next = applyCommand(won, { ...cmd, expectedRevision: revision(won) }, true);
+    expect(next).not.toBe(won);
+    won = next;
+  }
+  expect(getView(reload(won)).screen).toMatchObject({ phase: 'garage', garage: { used: 7 }, items: expect.arrayContaining([
+    expect.objectContaining({ id: 'owned-1-bicycle', size: 3, position: 'floor', storedIndoors: true }),
+    expect.objectContaining({ id: 'owned-1-tool', size: 1 }),
+  ]) });
+});
+
+it('skips directly to the night while preserving elapsed market updates and the next day', () => {
+  const morning = play(funded(10_000), home);
+  const rush = { type: 'waitUntilNight' } as const;
+  const oldNight = play(morning, wait, wait, wait, { type: 'sleep' });
+  const night = reload(play(morning, rush));
+  expect(night.calendar).toEqual(oldNight.calendar);
+  expect(getView(night)).toMatchObject({ calendar: { day: 1, period: 'night', time: '23:00' }, screen: { bank: 10_000 } });
+  expect(night.base.base.game.revision).toBe(revision(oldNight));
+  expect(send(night, rush)).toBe(night);
+  expect(send(play(morning, wait, wait, wait), rush).calendar.period).toBe('evening');
+  expect(send(play(morning, auctions), rush).calendar.period).toBe('morning');
+  expect(getView(reload(play(night, { type: 'wakeUp' }))).calendar)
+    .toMatchObject({ day: 2, period: 'morning', time: '08:00', remainingOutings: 3 });
+});
+
 for (const [tier, openingBid, requiredStatus] of [['selected', 8000, 15], ['antique', 30000, 30]] as const) {
   it(`quotes the actual ${tier} entry and enforces the last ruble`, () => {
     const below = play(reload(funded(openingBid, requiredStatus - 1)), auctions);

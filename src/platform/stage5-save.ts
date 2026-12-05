@@ -19,6 +19,7 @@ export function isOwned(value: unknown): value is OwnedItem {
     (condition === 'good' || condition === 'worn' || condition === 'damaged') &&
     isRecord(estimate) && isMoney(estimate.min) && isMoney(estimate.max) && isMoney(price) &&
     estimate.min <= price && price <= estimate.max && (lotNumber === null || isMoney(lotNumber)) &&
+    (value.storedIndoors === undefined || value.storedIndoors === true) &&
     (value.baggageId === undefined || typeof value.baggageId === 'string' && lotNumber === null);
 }
 

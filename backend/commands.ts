@@ -8,7 +8,8 @@ import { record, RequestError } from './signatures';
 
 type Validator = (value: unknown) => boolean;
 type Fields = Record<string, Validator>;
-type ClientCommand = Exclude<Stage7Command, { type: 'grantPurchase' }> | { type: 'restart'; expectedRevision: number };
+type ClientCommand = Exclude<Stage7Command, { type: 'grantPurchase' | 'waitUntilNight' }> |
+  { type: 'restart'; expectedRevision: number };
 
 const oneOf = (...values: readonly unknown[]): Validator => value => values.includes(value);
 const optional = (validator: Validator): Validator => value => value === undefined || validator(value);

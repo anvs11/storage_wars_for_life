@@ -1,0 +1,320 @@
+@media (orientation: landscape) {
+  [data-vk-layout] #app { container-type: size; }
+  [data-vk-dev] .garage:has(.auction-layout) { padding-block: 8px; }
+  [data-vk-dev] .garage:has(.auction-layout) .garage__title { font-size: clamp(1.15rem, 3vw, 2rem); }
+  [data-vk-dev] .auction-layout .door-scene { position: relative; }
+  [data-vk-dev] .auction-layout .garage__hints:not(:empty) {
+    position: absolute;
+    z-index: 6;
+    inset: auto 8px 8px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: #11191aea;
+    pointer-events: none;
+  }
+  [data-vk-dev] .auction-layout:has(.auction-decisions) .garage__hints,
+  [data-vk-dev] .auction-layout:has(.inspection-overlay:not(.inspection-overlay--open)) .garage__hints { display: none; }
+  [data-vk-dev] .auction-decisions .garage__prompt { margin: 0; font-size: .85rem; }
+
+  [data-vk-layout] .garage.stage5--home:has(.vk-yard-controls) {
+    block-size: 100%;
+  }
+  [data-vk-layout] .yard-hero:has(> .vk-yard-frame) {
+    display: grid;
+    grid-template-areas: "header" "scene" "controls";
+    grid-template-rows: auto minmax(150px, 1fr) auto;
+    block-size: 100%;
+  }
+  [data-vk-layout] .yard-hero > .garage__header { grid-area: header; }
+  [data-vk-layout] .vk-yard-frame {
+    grid-area: scene;
+    container-type: size;
+    display: grid;
+    place-items: center;
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+  [data-vk-layout] .vk-yard-frame > .yard-scene { inline-size: min(100%, 150cqh); }
+
+  [data-vk-layout] .vk-yard-controls {
+    grid-area: controls;
+    box-sizing: border-box;
+    display: flex;
+    align-items: start;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    margin: 0;
+    padding: 6px var(--edge-gap);
+    max-block-size: max(108px, 45cqh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: #11191a;
+  }
+  [data-vk-layout] .vk-yard-controls > .first-step {
+    flex: 0 1 27rem;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 4px 6px;
+    grid-template-columns: 30px minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 6px;
+  }
+  [data-vk-layout] .vk-yard-controls .first-step__message > p { line-height: 1.25; }
+  [data-vk-layout] .vk-yard-actions {
+    display: flex;
+    align-items: stretch;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+  [data-vk-layout] .vk-yard-actions > .garage__panel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin: 0;
+    padding: 4px 7px;
+  }
+  [data-vk-layout] .vk-yard-actions .garage__button { min-block-size: 44px; }
+  [data-vk-layout] .vk-yard-actions :is(.stage7__rest, .stage7__parked, .life-home, .stage7__occasion) p {
+    font-size: .875rem;
+    margin: 0;
+  }
+  [data-vk-layout] .vk-yard-actions h2 { font-size: 1rem; margin: 0; }
+  [data-vk-layout] .vk-yard-actions .life-home__record-player { inline-size: 44px; }
+  [data-vk-layout] .yard-footer [data-screen-focus="auctions"] { min-block-size: 44px; }
+  [data-vk-layout] .yard-hero .game-menu > summary { min-block-size: 44px; align-content: center; }
+
+  [data-vk-layout] dialog[open]:not(.rotate-game) {
+    box-sizing: border-box;
+    max-block-size: calc(var(--play-height) - 12px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block-start: 66px;
+  }
+  [data-vk-layout] dialog :is(.coin-shop__header, .showroom__header, .game-phone__header,
+    .cargo-item-header, .garage-jewelry__header, .vk-item-header) {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 3;
+    padding-block: 4px;
+    background: #1c2929;
+    border-radius: .35rem;
+  }
+  [data-vk-layout] .coin-shop__header { background: #234a3d; }
+  [data-vk-layout] .showroom__header { background: #14201e; }
+  [data-vk-layout] .game-phone__header { background: #f7f1e8; }
+  [data-vk-layout] .cargo-item-header { background: #222a28; }
+  [data-vk-layout] .vk-item-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  [data-vk-layout] .vk-item-header h2 { margin: 0; }
+  [data-vk-layout] .garage-opening__scene {
+    max-block-size: max(90px, calc(var(--play-height) - 140px));
+    background-position: center;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  [data-vk-layout][data-vk-dev] .yard-hero:has(> .vk-yard-frame) {
+    grid-template-areas: "header" "scene" "controls";
+    grid-template-rows: auto minmax(150px, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-vk-dev] .yard-hero .yard-clock {
+    padding: 3px 6px;
+    border: 1px solid #52635b;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  [data-vk-dev] .yard-hero > .garage__header { padding-block: 0; }
+  [data-vk-dev][data-vk-layout] .vk-yard-controls { flex-direction: row; padding-block: 3px; }
+  [data-vk-dev] .yard-footer [data-screen-focus="auctions"] { max-inline-size: 32%; line-height: 1.1; }
+  [data-vk-dev] .vk-yard-controls .first-step__message > p { font-size: .81rem; }
+  [data-vk-dev] .vk-yard-controls .first-step__message > strong { font-size: .88rem; }
+  [data-vk-layout] .yard-hero:has(> .vk-yard-frame) {
+    grid-template-areas: "header header" "scene controls";
+    grid-template-columns: minmax(0, 1fr) clamp(210px, 33vw, 264px);
+    grid-template-rows: auto minmax(150px, 1fr);
+  }
+  [data-vk-layout] .vk-yard-controls {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: start;
+    max-block-size: none;
+    min-block-size: 0;
+    padding: 6px;
+  }
+  [data-vk-layout] .vk-yard-controls > .first-step {
+    position: relative;
+    display: block;
+    flex: 0 0 auto;
+  }
+  [data-vk-layout] .vk-yard-controls > .first-step > img { display: none; }
+  [data-vk-layout] .vk-yard-controls .first-step__message > strong {
+    display: block;
+    min-block-size: 44px;
+    padding-inline-end: 46px;
+    align-content: center;
+  }
+  [data-vk-layout] .vk-yard-controls .first-step__dismiss { position: absolute; inset: 4px 6px auto auto; }
+  [data-vk-layout] .vk-yard-actions { flex: 0 1 auto; }
+  [data-vk-layout] .vk-yard-actions .stage7__summary { font-size: .85rem; }
+  [data-vk-layout] .coin-shop { padding: 8px 12px; }
+  [data-vk-layout] .coin-shop__packs { margin-block: 8px; }
+  [data-vk-layout] .coin-pack__image { max-block-size: 64px; object-fit: contain; }
+  [data-vk-layout] .coin-pack__label--ad { gap: 2px 6px; padding: 4px 8px; }
+  [data-vk-layout] .coin-pack .coin-shop__price { margin: auto 6px 6px; padding: 4px; }
+  [data-vk-layout] .coin-shop__header h2 { font-size: 1.55rem; }
+}
+.vk-save-status:not([hidden]) {
+  position: fixed;
+  z-index: 12;
+  inset: max(56px, calc(var(--safe-top) + 56px)) max(10px, var(--safe-right)) auto auto;
+  max-inline-size: min(30rem, 85vw);
+  padding: 6px 10px;
+  border: 1px solid #a08050;
+  border-radius: 8px;
+  background: #222820f5;
+  color: #fff2d6;
+  font-size: .875rem;
+  pointer-events: none;
+}
+
+[data-vk-dev] .vk-yard-controls:not(:has(.first-step, .vk-yard-actions > *)) { display: none; }
+[data-vk-dev] .yard-footer .vk-yard-time {
+  position: absolute;
+  inset: auto auto 4% 50%;
+  transform: translateX(-50%);
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 37%;
+  padding: 5px 10px;
+  color: #fff5df;
+  background: #1b352af5;
+  border: 1px solid #799487;
+  border-radius: 999px;
+  font-size: clamp(.78rem, 1.5vw, 1rem);
+  line-height: 1.15;
+}
+[data-vk-dev] .yard-footer .vk-neighbor-entry {
+  position: absolute;
+  inset: auto auto 4% 27%;
+  transform: translateX(-50%);
+  min-block-size: 44px;
+  padding: 5px 10px;
+  color: #fff5df;
+  background: #1b352af5;
+  border: 1px solid #799487;
+  border-radius: 999px;
+  font-size: clamp(.7rem, 1.35vw, .95rem);
+  max-inline-size: 17%;
+  line-height: 1.1;
+}
+[data-vk-dev] .vk-neighbor-dialog {
+  width: min(450px, 90vw);
+  color: #fff5df;
+  background: #172723;
+  border: 1px solid #799487;
+  border-radius: 16px;
+  padding: 16px;
+}
+[data-vk-dev] .vk-neighbor-dialog > .stage7__occasion { margin-bottom: 12px; }
+[data-vk-dev] .yard-footer .vk-yard-time:is(:hover, :focus-visible) { background: #305043; }
+@media (orientation: landscape) and (max-height: 520px) {
+  [data-vk-dev] .yard-footer .vk-yard-time { max-inline-size: 26%; }
+}
+[data-vk-dev] .yard-hero .yard-clock { white-space: nowrap; }
+[data-vk-dev] .vk-calendar {
+  display: inline-flex;
+  align-items: center;
+  gap: .3em;
+  flex: none;
+  white-space: nowrap;
+  padding: 3px 7px;
+  border: 1px solid #52635b;
+  border-radius: 999px;
+}
+[data-vk-dev] .vk-calendar abbr { text-decoration: none; }
+[data-vk-dev] .vk-calendar abbr::after { content: " ·"; }
+[data-vk-dev] .vk-calendar__bonus { font-size: .8em; white-space: normal; }
+@media (orientation: landscape) and (max-height: 520px) {
+  [data-vk-dev] .garage__header:has(.vk-calendar) {
+    flex-wrap: nowrap;
+    gap: clamp(3px, 1vw, 8px);
+  }
+  [data-vk-dev] .garage__header:has(.vk-calendar) .garage__title {
+    font-size: clamp(.95rem, 2.4vw, 1.4rem);
+    overflow-wrap: anywhere;
+  }
+  [data-vk-dev] .garage__header .vk-calendar { font-size: clamp(.7rem, 1.6vw, .85rem); }
+  [data-vk-dev] .game-menu > summary { min-block-size: 44px; align-content: center; }
+  [data-vk-dev] .stage5--cargo:has(.cargo-scene) {
+    block-size: 100%;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  [data-vk-dev] .stage5--cargo:has(.cargo-scene) > .stage5__layout {
+    container-type: size;
+    align-items: stretch;
+  }
+  [data-vk-dev] .stage5--cargo:has(.cargo-scene) .stage5__layout > .stage5__stack {
+    align-content: start;
+    min-block-size: 0;
+    overflow: auto;
+  }
+  [data-vk-dev] .stage5--cargo .stage5__stack:has(> .cargo-scene) {
+    width: min(100%, 150cqh);
+  }
+  [data-vk-dev] .stage5--cargo .garage__facts { margin: 0; }
+}
+[data-vk-dev] .vk-auction-transport { position: relative; align-self: center; }
+@media (orientation: landscape) and (max-width: 740px) and (max-height: 520px) {
+  [data-vk-dev] .garage__layout.auction-layout {
+    --lot-width: max(220px, calc((var(--play-height) - 104px) * 1.5));
+  }
+}
+[data-vk-dev] .vk-auction-transport > summary { cursor: pointer; min-block-size: 44px; align-content: center; white-space: nowrap; }
+[data-vk-dev] .vk-auction-transport > .auction-transport {
+  position: absolute;
+  z-index: 10;
+  inset: 100% 0 auto auto;
+  width: min(280px, 70vw);
+  padding: 8px;
+  border: 1px solid #52635b;
+  border-radius: 8px;
+  background: #172723;
+}
+[data-vk-dev] dialog .game-phone__header {
+  background: #f7f1e8;
+  color: #202522;
+}
+[data-vk-dev] .vk-night {
+  display: grid;
+  grid-template-rows: auto minmax(150px, 1fr);
+  gap: clamp(6px, 1.5dvh, 18px);
+  block-size: 100%;
+}
+[data-vk-dev] .vk-night .garage__header { margin: 0; }
+[data-vk-dev] .vk-night :is(.vk-night__scene, .vk-night__controls) { grid-area: 2 / 1; }
+[data-vk-dev] .vk-night__scene {
+  border-radius: .75rem;
+  background: linear-gradient(180deg, #101c3990, #10182c60 48%, #0a1019eb),
+    var(--night-yard) center 45% / cover no-repeat #172039;
+}
+[data-vk-dev] .vk-night__controls {
+  display: grid;
+  align-self: end;
+  justify-items: center;
+  gap: 6px;
+  padding: clamp(12px, 4dvh, 36px);
+  text-align: center;
+}
+[data-vk-dev] .vk-night__controls p { margin: 0; }
+[data-vk-dev] .vk-night__controls button {
+  min-block-size: 52px;
+  min-inline-size: min(220px, 100%);
+  font-size: 1.1rem;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  [data-vk-dev] .game-phone__status::after { content: none; }
+}

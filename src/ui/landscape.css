@@ -1,8 +1,8 @@
 :root {
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--platform-inset-top, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--platform-inset-right, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--platform-inset-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--platform-inset-left, 0px));
   --play-height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
   --edge-gap: clamp(8px, 1.6vw, 28px);
   background: #11191a;

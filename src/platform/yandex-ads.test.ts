@@ -11,7 +11,7 @@ function deferred<T>() {
 it.each([
   [['onRewarded','onRewarded','onClose'], 'rewarded'],
   [['onClose','onRewarded'], 'closed'],
-  [['onRewarded','onError','onClose'], 'rewarded'],
+  [['onRewarded','onError','onClose'], 'unavailable'],
   [['onError','onRewarded','onClose'], 'unavailable'],
 ] as const)('учитывает порядок событий SDK %j',async (events,expected)=>{
   vi.stubGlobal('window',{YaGames:{init:async()=>({adv:{
@@ -68,7 +68,7 @@ it('fails softly when SDK initialization is rejected', async () => {
   } finally { error.mockRestore(); }
 });
 
-it('waits for the open ad to close, rejects a competing ad, and retains the confirmed reward', async () => {
+it('waits for the open ad to close, rejects a competing ad, and preserves reviews after an ad error', async () => {
   vi.useFakeTimers();
   const callbacksReady = deferred<{
     onOpen(): void; onRewarded(): void; onClose(wasShown: boolean): void; onError(error: unknown): void;
@@ -91,7 +91,20 @@ it('waits for the open ad to close, rejects a competing ad, and retains the conf
   await vi.advanceTimersByTimeAsync(60_000);
   expect(finished).not.toHaveBeenCalled();
   callbacks.onClose(true);
-  expect(await pending).toBe('rewarded');
+  expect(await pending).toBe('unavailable');
+});
+
+it('credits the reward only after a successful ad closes', async () => {
+  vi.stubGlobal('window', { YaGames: { init: async () => ({ adv: {
+    showRewardedVideo: ({ callbacks }: { callbacks: { onOpen(): void; onRewarded(): void; onClose(): void } }) => {
+      callbacks.onOpen();
+      callbacks.onRewarded();
+      callbacks.onRewarded();
+      callbacks.onClose();
+    },
+  } }) } });
+  const { showRewardedVideo } = await import('./yandex-ads');
+  expect(await showRewardedVideo()).toBe('rewarded');
 });
 
 it.each([false, true])('skips fullscreen cleanly when its close reports wasShown=%s', async wasShown => {

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stage 22 · Проверка хранилища Bridge</title>
+  <style>
+    body { max-width: 48rem; margin: auto; padding: 1rem; font: 16px/1.45 system-ui, sans-serif; }
+    nav { display: flex; flex-wrap: wrap; gap: .5rem; }
+    button { min-height: 44px; padding: .5rem; font: inherit; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+  <h1>Проверка хранилища Bridge</h1>
+  <p>Откройте страницу в тестовом контейнере VK или ОК. В хранилище попадут синтетические строки и случайный маркер.</p>
+  <p id="status" role="status">Подключаем Bridge…</p>
+  <nav aria-label="Проверки">
+    <button type="button" id="sizes" disabled>Проверить размеры</button>
+    <button type="button" id="write" disabled>Записать маркер</button>
+    <button type="button" id="read" disabled>Прочитать маркер</button>
+    <button type="button" id="clear" disabled>Очистить тестовые значения</button>
+  </nav>
+  <pre id="report" aria-live="polite"></pre>
+  <script type="module" src="./probe.ts"></script>
+</html>

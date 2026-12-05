@@ -15,8 +15,8 @@ export interface ProfileFrame {
   tip: Tip | null;
 }
 
-export function profileFrame(state: Stage7State): ProfileFrame {
-  const view = getView(state);
+export function profileFrame(state: Stage7State, indoorTutorialBike = false): ProfileFrame {
+  const view = getView(state, indoorTutorialBike);
   const today = purchaseDay(state);
   const week = weekOf(state.calendar.day);
   let reviewDays = 0;

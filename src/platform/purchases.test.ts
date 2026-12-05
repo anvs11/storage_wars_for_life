@@ -9,9 +9,10 @@ it('B01 filters incomplete and unknown SKUs, keeps SDK TST prices and excludes p
   };
   const other = { ...known, id: 'review_protection_7d', title: 'Защита рейтинга', price: '79 ЯН', priceValue: '79', priceCurrencyCode: 'YAN' };
   const unknown = { ...known, id: 'unreleased' };
+  const retired = { ...known, id: 'remove_forced_ads' };
   const invalid = { ...known, id: 'coins_70000', price: '', priceValue: '' };
   expect(availableOffers([], true)).toEqual([]);
-  expect(availableOffers([unknown, known, invalid, other, known], true)).toEqual([known]);
+  expect(availableOffers([unknown, known, invalid, other, known, retired], true)).toEqual([known]);
   expect(availableOffers([known, other], false)).toEqual([other]);
 });
 
