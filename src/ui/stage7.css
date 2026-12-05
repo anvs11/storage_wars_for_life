@@ -83,3 +83,29 @@
 .stage7__rest h2, .stage7__rest p { margin: 0; }
 .stage7__rest h2 { font-size: 1.1rem; color: var(--amber); }
 .stage7__rest button { justify-self: start; }
+.tutorial-auction-intro {
+  position: fixed;
+  z-index: 20;
+  inset: var(--safe-top, 0px) var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  text-align: center;
+  background: #0b1714c9;
+  color: #fff6e6;
+  animation: tutorial-auction-fade 1.3s ease both;
+}
+.tutorial-auction-intro__copy { width: min(100%, 35rem); }
+.tutorial-auction-intro__copy strong {
+  color: #ffd28a;
+  font-size: clamp(1.65rem, 4vw, 2.75rem);
+}
+.tutorial-auction-intro__copy p { margin: .45rem 0 0; }
+.tutorial-auction-intro__copy p:first-of-type { font-size: clamp(1.15rem, 2.6vw, 1.65rem); font-weight: 700; }
+@keyframes tutorial-auction-fade {
+  0%, 100% { opacity: 0; }
+  12%, 82% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-auction-intro { animation: none; }
+}

@@ -210,6 +210,26 @@ async function start(root: HTMLElement): Promise<void> {
   let sdkPaused = false;
   let blurred = false;
   let returnFromPlatform: HTMLElement | null = null;
+  let tutorialIntroOpen = false;
+  function showTutorialAuctionIntro() {
+    const panel = element('div', 'tutorial-auction-intro');
+    panel.setAttribute('role', 'status');
+    const copy = element('div', 'tutorial-auction-intro__copy');
+    copy.append(element('strong', '', 'Первые торги'), element('p', '', 'Обучающий аукцион'),
+      element('p', '', 'Сделайте первую ставку и познакомьтесь с механикой торгов.'));
+    panel.append(copy);
+    const focus = root.contains(document.activeElement) ? document.activeElement : null;
+    tutorialIntroOpen = true;
+    root.after(panel);
+    syncPause();
+    window.setTimeout(() => {
+      panel.remove();
+      tutorialIntroOpen = false;
+      syncPause();
+      if (focus instanceof HTMLElement && root.contains(focus) && !root.inert)
+        focus.focus({ preventScroll: true });
+    }, 1300);
+  }
   const portrait = matchMedia('(orientation: portrait)');
   const rotatePrompt = element('dialog', 'rotate-game');
   rotatePrompt.setAttribute('aria-labelledby', 'rotate-game-title');
@@ -222,11 +242,11 @@ async function start(root: HTMLElement): Promise<void> {
   rotatePrompt.append(rotateIcon, rotateTitle, element('p', '', 'Для игры нужен горизонтальный экран.'));
   root.after(rotatePrompt);
   const paused = () => portrait.matches || document.hidden || blurred || showingPlatform || sdkPaused;
-  const overlay = 'dialog[open]:not(.rotate-game), .game-menu[open], .tour-curtain, .incoming-call:not([hidden])';
+  const overlay = 'dialog[open]:not(.rotate-game), .game-menu[open], .tour-curtain, .incoming-call:not([hidden]), .tutorial-auction-intro';
   const canOpenAd = () => !portrait.matches && !document.hidden && !blurred && !sdkPaused;
   const syncPause = () => {
     audio.setPaused(paused());
-    const blocked = portrait.matches || showingPlatform || sdkPaused;
+    const blocked = portrait.matches || showingPlatform || sdkPaused || tutorialIntroOpen;
     for (const panel of [root, feedback, ...document.querySelectorAll<HTMLElement>('dialog:not(.rotate-game), .incoming-call')]) {
       if (panel.inert !== blocked) panel.inert = blocked;
     }
@@ -286,7 +306,7 @@ async function start(root: HTMLElement): Promise<void> {
 
   const dispatch: Stage7Dispatch = submit;
   async function submit(command: Stage7Command): Promise<boolean> {
-    if (!frame || nightAdPending || cloudBusy) return false;
+    if (!frame || nightAdPending || cloudBusy || tutorialIntroOpen) return false;
     if (account && api) {
       if (accountRequest) return false;
       const current = account;
@@ -339,6 +359,10 @@ async function start(root: HTMLElement): Promise<void> {
       && (next.auctionBids ?? 0) > (previous.auctionBids ?? 0);
     const lost = command.type === 'auctionTick' && next.phase === 'result';
     const view = paint(next, '', Boolean(viewOpenedPhoto(next, previous, command)));
+    // Entering the lot is already saved. Resuming an existing inspection never replays this transition.
+    if ((previous.phase === 'hub' || previous.phase === 'recovery') &&
+      view.screen.phase === 'inspection' && view.screen.sceneId === 'tutorial' && view.screen.lotNumber === 1)
+      showTutorialAuctionIntro();
     if (won || lost || rivalBid || command.type === 'bid' || command.type === 'openBox') {
       if (!muted && window.navigator.userActivation?.isActive) navigator.vibrate?.(20);
     }
