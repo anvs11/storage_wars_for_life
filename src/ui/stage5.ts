@@ -196,7 +196,8 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
           details.append(showcase);
         }
         details.append(element('p', 'hub__detail', item.clue), itemFacts(item));
-        if (item.tutorialDelivery) details.append(element('p', 'hub__detail', 'Учебный вывоз не занимает место в сумке. После доставки велосипед будет у ворот.'));
+        if (item.tutorialDelivery) details.append(element('p', 'hub__detail', item.storedIndoors ? 'Учебный вывоз не занимает место в сумке. В гараже велосипед займёт 3 места.'
+          : 'Учебный вывоз не занимает место в сумке. После доставки велосипед будет у ворот.'));
         if (item.selected) details.append(element('p', 'cargo-picked', item.tutorialDelivery ? 'Доставка выбрана'
           : view.baggage ? 'Выбрано для гаража' : 'Место в транспорте занято'));
         if (item.blocked) details.append(element('p', 'hub__reason', item.blocked));
@@ -248,9 +249,11 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
     const costs = element('dl', 'garage__facts');
     addFact(costs, view.baggage ? 'Цена чемодана' : 'Цена лота', rubles(view.purchasePrice));
     addFact(costs, 'Уже выручено', rubles(view.revenue));
-    left.append(close, costs);
+    left.append(close);
     if (otherFinds.childElementCount) left.append(otherFinds);
     const panel = element('section', 'stage5__stack');
+    if (staged && document.body.hasAttribute('data-vk-dev')) panel.append(costs);
+    else close.after(costs);
     if (!view.baggage) panel.append(element('p', 'stage5__capacity', capacityLabel(view.vehicle ? vehicleName[view.vehicle.model] : 'Транспорт', view.car)));
     if (!view.baggage && loadedCount) panel.append(loaded);
     if (view.items.some(item => item.selected && item.tutorialDelivery)) {
@@ -423,7 +426,10 @@ function mountRoomContents(screen: HTMLElement, view: RoomView, button: Control,
 
 function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send: (action: Action) => void): void {
   const storage = element('section', 'garage-storage');
-  storage.append(element('p', 'stage5__capacity', capacityLabel('Гараж', view.garage)));
+  const capacity = element('p', 'stage5__capacity', capacityLabel('Гараж', view.garage));
+  const vkDev = document.body.hasAttribute('data-vk-dev');
+  if (vkDev) screen.append(capacity);
+  else storage.append(capacity);
   const scene = element('section', 'shelf-scene');
 
   scene.setAttribute('aria-label', 'Вещи в гараже');
@@ -581,7 +587,8 @@ function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send
   shelves.append(scene, tray);
   const workspace = element('div', 'garage-workspace');
   workspace.append(shelves, inspector);
-  screen.append(workspace, overflow, storage);
+  screen.append(workspace, overflow);
+  if (storage.childElementCount) screen.append(storage);
   if (shelfItems[0] && matchMedia('(min-width: 900px)').matches) inspect(shelfItems[0], scene);
   screen.append(dialog);
 }

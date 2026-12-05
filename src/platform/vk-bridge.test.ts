@@ -126,7 +126,7 @@ it('diagnoses VK desktop no-fill, avoids parallel checks and reports only a nume
       return { result: true };
     });
     expect(await desktop.platform.rewarded(() => true)).toBe('unavailable');
-    expect(logs).toHaveBeenCalledWith('[VK DEV rewarded]', { device: 'desktop', stage: 'show', outcome: 'bridge-error', code: 42 });
+    expect(logs).toHaveBeenCalledWith('[VK DEV rewarded]', { device: 'desktop', stage: 'show', outcome: 'sdk-error', code: 42 });
     expect(JSON.stringify(logs.mock.calls)).not.toContain('sensitive');
 
     const noCheck = setup('&vk_platform=desktop_web', { cloud: true, denied: ['VKWebAppCheckNativeAds'] });
@@ -136,20 +136,21 @@ it('diagnoses VK desktop no-fill, avoids parallel checks and reports only a nume
   } finally { logs.mockRestore(); }
 });
 
-it('traces VK desktop night cooldown and no-fill and preserves the existing frequency', async () => {
+it('shows VK desktop interstitial directly even if discovery or precheck would reject it', async () => {
   vi.useFakeTimers();
   const logs = vi.spyOn(console, 'info').mockImplementation(() => {});
   try {
-    const { platform, send } = setup('&vk_platform=desktop_web', { cloud: true, fill: false });
+    const { platform, send } = setup('&vk_platform=desktop_web', { cloud: true, fill: false,
+      denied: ['VKWebAppCheckNativeAds', 'VKWebAppShowNativeAds'] });
     await platform.language();
     const shows = () => send.mock.calls.filter(([method]) => method === 'VKWebAppShowNativeAds').length;
     await platform.interstitial(() => true);
-    expect(logs).toHaveBeenCalledWith('[VK DEV interstitial]', expect.objectContaining({ outcome: 'cooldown' }));
+    expect(logs).toHaveBeenCalledWith('[VK DEV interstitial]', expect.objectContaining({ outcome: 'frequency-cap' }));
     vi.setSystemTime(Date.now() + 90_000);
     await platform.interstitial(() => true);
-    expect(logs).toHaveBeenCalledWith('[VK DEV interstitial]', expect.objectContaining({ outcome: 'no-fill' }));
-    expect(shows()).toBe(0);
-    send.mockResolvedValue({ result: true });
+    expect(logs).toHaveBeenCalledWith('[VK DEV interstitial]', expect.objectContaining({ outcome: 'shown' }));
+    expect(send).not.toHaveBeenCalledWith('VKWebAppCheckNativeAds', { ad_format: 'interstitial' });
+    expect(shows()).toBe(1);
     await platform.interstitial(() => true);
     await platform.interstitial(() => true);
     expect(shows()).toBe(1);
@@ -196,6 +197,37 @@ it('unblocks the game if the ad SDK never responds or signals a return', async (
   expect(finished.mock.calls).toEqual([['unavailable']]);
   send.mockImplementation(async () => ({ result: true }));
   expect(await platform.rewarded(() => true)).toBe('rewarded');
+});
+
+it('probes real VK ad inventory when method discovery does not report either method', async () => {
+  vi.useFakeTimers();
+  const { platform, send } = setup('&vk_platform=desktop_web', {
+    cloud: true, denied: ['VKWebAppCheckNativeAds', 'VKWebAppShowNativeAds'],
+  });
+  await platform.language();
+  expect(platform.canReward()).toBe(true);
+  expect(await platform.rewarded(() => true)).toBe('rewarded');
+  await platform.interstitial(() => true);
+  expect(send).not.toHaveBeenCalledWith('VKWebAppShowNativeAds', { ad_format: 'interstitial' });
+  await vi.advanceTimersByTimeAsync(90_000);
+  await platform.interstitial(() => true);
+  await platform.interstitial(() => true);
+  expect(send.mock.calls.filter(args => args[0] === 'VKWebAppShowNativeAds')).toEqual([
+    ['VKWebAppShowNativeAds', { ad_format: 'reward' }], ['VKWebAppShowNativeAds', { ad_format: 'interstitial' }],
+  ]);
+});
+
+it('uses known native show when the inventory check errors and never grants a failed show', async () => {
+  const { platform, send } = setup('&vk_platform=mobile_android', { cloud: true });
+  await platform.language();
+  const sdkError = { error_data: { error_code: 2 } };
+  send.mockImplementation(async method => {
+    if (method === 'VKWebAppCheckNativeAds') throw sdkError;
+    return { result: true };
+  });
+  expect(await platform.rewarded(() => true)).toBe('rewarded');
+  send.mockRejectedValue(sdkError);
+  expect(await platform.rewarded(() => true)).toBe('unavailable');
 });
 
 it('uses resize banners on eligible VK clients and hides them on exit', async () => {

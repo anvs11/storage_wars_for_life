@@ -5,7 +5,7 @@ type Bridge = Pick<typeof bridge, 'send' | 'subscribe' | 'supportsAsync' | 'isEm
 const adResultTimeout = 120_000;
 
 async function within<T>(promise: Promise<T>, milliseconds: number,
-  failed?: (reason: 'timeout' | 'bridge-error', code?: number) => void): Promise<T | undefined> {
+  failed?: (reason: 'timeout' | 'sdk-error', code?: number) => void): Promise<T | undefined> {
   let cancel = () => {};
   try {
     return await Promise.race([promise, new Promise<undefined>(resolve => {
@@ -14,7 +14,7 @@ async function within<T>(promise: Promise<T>, milliseconds: number,
     })]);
   } catch (error) {
     const code = (error as { error_data?: { error_code?: unknown } } | null)?.error_data?.error_code;
-    failed?.('bridge-error', typeof code === 'number' && Number.isSafeInteger(code) ? code : undefined);
+    failed?.('sdk-error', typeof code === 'number' && Number.isSafeInteger(code) ? code : undefined);
     return undefined;
   }
   finally { cancel(); }
@@ -50,6 +50,7 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
   }
   if (!app || !user || !client.isEmbedded()) {
     diagnostic('init', 'outside-vk-container');
+    nightDiagnostic('init', 'outside-vk-container');
     return base;
   }
 
@@ -65,7 +66,9 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
   let closedByUser = false;
   let windowOpen = false;
   let adPending = false;
-  let desktopDirectReward = false;
+  let adsInitialized = false;
+  let showAdsSupported = false;
+  let directAds = false;
   let returned: (() => void) | undefined;
   let nextInterstitial = Date.now() + 90_000;
   // Launch params are only hints here. An authenticated profile requires server verification.
@@ -77,11 +80,13 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
     diagnostic('init', result?.result ? 'ready' : 'unavailable');
     nightDiagnostic('init', result?.result ? 'ready' : 'unavailable');
     if (!result?.result) return false;
+    adsInitialized = true;
     [mayReward, mayBanner, mayOrder, mayGetLaunch] = await Promise.all([
       environment === 'vk' || android ? Promise.all([
         supports('VKWebAppCheckNativeAds'), supports('VKWebAppShowNativeAds'),
       ]).then(([check, show]) => {
-        desktopDirectReward = vkDev && device === 'desktop' && check === false && show === true;
+        showAdsSupported = show === true;
+        directAds = vkDev && check !== true && showAdsSupported;
         diagnostic('support', `check=${check};show=${show}`);
         nightDiagnostic('support', `check=${check};show=${show}`);
         return check === true && show === true;
@@ -146,28 +151,42 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
 
   async function ad(ad_format: 'reward' | 'interstitial', canOpen: () => boolean): Promise<AdResult> {
     const trace = ad_format === 'reward' ? diagnostic : nightDiagnostic;
-    const direct = desktopDirectReward;
-    if ((!mayReward && !direct) || windowOpen || (vkDev && adPending) || hidden || Date.now() < noAdsBefore || !canOpen()) {
-      trace('request', !mayReward && !direct ? 'unsupported' : hidden ? 'container-hidden'
-        : windowOpen || adPending ? 'ad-in-progress' : 'not-eligible');
+    // The web SDK can cache a failed support discovery as an empty method list.
+    // In VK DEV allow a real inventory probe even when discovery could not confirm the methods.
+    const eligible = vkDev ? await init : mayReward;
+    if (!eligible || windowOpen || (vkDev && adPending) || hidden || Date.now() < noAdsBefore || !canOpen()) {
+      trace('request', !eligible ? 'bridge-not-ready' : hidden ? 'container-hidden'
+        : windowOpen || adPending ? 'ad-in-progress' : 'skipped-by-logic');
       return 'unavailable';
     }
     if (vkDev) adPending = true;
     try {
-      if (!direct) {
+      const directNight = vkDev && ad_format === 'interstitial';
+      if (directNight) trace('inventory', 'checking-via-direct-show');
+      else if (!directAds) {
         const check = await within(client.send('VKWebAppCheckNativeAds', { ad_format }), 3500,
           (reason, code) => trace('inventory', reason, code));
         if (check) trace('inventory', check.result === true ? 'available' : 'no-fill');
-        if (check?.result !== true || hidden || !canOpen()) return 'unavailable';
-      } else trace('inventory', 'check-unsupported-using-show');
+        if (check?.result !== true) {
+          if (check || !vkDev || !showAdsSupported) return 'unavailable';
+          trace('inventory', 'check-unavailable-using-show');
+        }
+      } else trace('inventory', 'method-unsupported-using-show');
+      if (hidden || !canOpen()) { trace('request', 'skipped-by-logic'); return 'unavailable'; }
       const result = await externalWindow<AdResult>(async () => {
+        if (directNight) nextInterstitial = Date.now() + 180_000;
+        trace('show', 'requested');
         const shown = await within(client.send('VKWebAppShowNativeAds', { ad_format }), adResultTimeout,
           (reason, code) => trace('show', reason, code));
         if (!shown) return 'unavailable';
+        trace('show', shown.result === true ? 'shown' : 'closed-or-no-fill');
         return ad_format === 'reward' && shown.result === true ? 'rewarded' : 'closed';
       }, 'unavailable');
       trace('result', result);
       return result;
+    } catch {
+      trace('request', 'sdk-error');
+      return 'unavailable';
     } finally { adPending = false; }
   }
 
@@ -222,10 +241,10 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
       return params.get('vk_language') || fallback;
     },
     ready(onPause) { pause = onPause; onPause(hidden); },
-    canReward: () => mayReward || desktopDirectReward,
+    canReward: () => vkDev ? adsInitialized : mayReward,
     rewarded: canOpen => ad('reward', canOpen),
     interstitial: async canOpen => {
-      if (Date.now() < nextInterstitial) { nightDiagnostic('request', 'cooldown'); return; }
+      if (Date.now() < nextInterstitial) { nightDiagnostic('request', 'frequency-cap'); return; }
       if (await ad('interstitial', canOpen) !== 'unavailable') nextInterstitial = Date.now() + 180_000;
     },
     banner(visible) {

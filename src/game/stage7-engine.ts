@@ -103,7 +103,7 @@ export function applyAdPack(state: Stage7State, id: AdPack, expectedRevision: nu
   };
 }
 
-type CalendarAction = 'waitUntilNextPeriod' | 'sleep' | 'wakeUp';
+type CalendarAction = 'waitUntilNextPeriod' | 'waitUntilNight' | 'sleep' | 'wakeUp';
 type PhotoAction = 'openVisitPhoto' | 'closeVisitPhoto';
 type SimpleAction = 'recoverCapital' | 'nextGarageOnTour' | 'leaveAuction' | 'startAuction' | 'auctionTick' | 'skipAsk' | CalendarAction | PhotoAction | 'giveBirthdayFlowers' | 'authorizeJob' | 'parkLot'
   | 'displayTurntable' | 'retrieveTurntable' | 'openReferral' | 'advanceTour';
@@ -366,14 +366,14 @@ function withCityBonus(before: Stage7State, next: Stage7State): Stage7State {
     paidVisit: { ...visit, record: { ...visit.record, ...(car ? {car, carried} : {}), ...(level > 1 ? {houseLevel: level} : {}), statusGain: baseGain + bonus } } };
 }
 
-function tourOffer(state: Stage7State) {
+function tourOffer(state: Stage7State, indoorTutorialBike = false) {
   const game = state.base.base.game;
   if (!('tier' in game) || !('lot' in game) || state.base.lotEdition < 14 ||
       state.lastAuctionNumber !== undefined || !outingAvailable(state.calendar.period)) return undefined;
   const stop = state.tourStop ?? 1;
   const nextPrice = nextAuctionEconomy(state.base).openingBid(game.tier, game.offerSeeds[game.tier], game.lotNumber + 1);
   const loaded = state.base.cargo.length > 0;
-  const canDeliver = !loaded || (game.phase === 'reveal' && finishCargo(state.base, false) !== null);
+  const canDeliver = !loaded || (game.phase === 'reveal' && finishCargo(state.base, false, indoorTutorialBike) !== null);
   const possible = stop < 3 && game.bank - (state.paidBalance ?? 0) >= nextPrice && canDeliver &&
     (game.phase === 'result' || game.phase === 'reveal' || game.phase === 'inspection' && state.round?.bids.at(-1) !== 'player');
   return { stop, nextPrice, possible };
@@ -392,14 +392,14 @@ function carriedSalePrice(item: ReturnType<typeof previousTourCargo>[number]) {
   return instantSalePrice(item.estimate.max, item.lotNumber, originalId);
 }
 
-function nextGarageOnTour(state: Stage7State): Stage7State {
+function nextGarageOnTour(state: Stage7State, indoorTutorialBike: boolean): Stage7State {
   const game = state.base.base.game;
-  if (!tourOffer(state)?.possible || !('tier' in game)) return state;
+  if (!tourOffer(state, indoorTutorialBike)?.possible || !('tier' in game)) return state;
   let closed = state;
   if (game.phase === 'inspection') closed = reduce(state, { type: 'pass', expectedRevision: game.revision });
   const revision = closed.base.base.game.revision;
   const parked = game.phase === 'reveal' && closed.base.cargo.length
-    ? reduce(closed, { type: 'finishCargo', leaveRemaining: false, expectedRevision: revision })
+    ? reduce(closed, { type: 'finishCargo', leaveRemaining: false, expectedRevision: revision }, indoorTutorialBike)
     : reduce(closed, { type: game.phase === 'reveal' ? 'parkLot' : 'nextLot', expectedRevision: revision });
   if (parked.base.base.game.phase !== 'hub' || parked === closed) return state;
   const base = applyStage5({ ...parked.base, room: null }, { type: 'enterAuction', tier: game.tier,
@@ -420,8 +420,8 @@ export function restartProfile(previous?:Stage7State): Stage7State {
     paidBalance:previous.paidBalance ?? 0};
 }
 
-export function applyCommand(state: Stage7State, command: Stage7Command): Stage7State {
-  let next = maintainPhone(state, maintainLife(state, reduce(state, command)), command);
+export function applyCommand(state: Stage7State, command: Stage7Command, indoorTutorialBike = false): Stage7State {
+  let next = maintainPhone(state, maintainLife(state, reduce(state, command, indoorTutorialBike)), command);
   if (state.tourStop && next !== state && next.base.base.game.phase === 'hub') {
     const { tourStop, tourRosterSeed, ...finished } = next;
     next = finished;
@@ -453,7 +453,7 @@ function profileBlockedForAid(state:Stage7State) {
     state.base.listings.length > 0 || state.base.opening !== null || state.base.base.relationshipOpen;
 }
 
-function reduce(state: Stage7State, command: Stage7Command): Stage7State {
+function reduce(state: Stage7State, command: Stage7Command, indoorTutorialBike = false): Stage7State {
   const { base, calendar, paidVisit, familyDate } = state;
   const profile = base.base;
   if (profile.game.revision !== command.expectedRevision) return state;
@@ -469,7 +469,7 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
     if ((auction.phase === 'inspection' || auction.phase === 'bidding') && auction.nextBidAmount > earned) return state;
   }
   if (command.type === 'callAirport') return state;
-  if (command.type === 'nextGarageOnTour') return nextGarageOnTour(state);
+  if (command.type === 'nextGarageOnTour') return nextGarageOnTour(state, indoorTutorialBike);
   if (state.tourUnloading && (command.type === 'instantSale' || command.type === 'toggleCargo')) {
     const carried = previousTourCargo(state);
     if (command.type === 'instantSale') {
@@ -483,7 +483,7 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
   if (command.type === 'advanceTour') {
     if (state.lastAuctionNumber !== undefined || !('lot' in game) || base.cargo.length) return state;
     if (game.phase === 'inspection' && state.round?.bids.at(-1) === 'player') return state;
-    if (tourOffer(state)?.possible) return nextGarageOnTour(state);
+    if (tourOffer(state, indoorTutorialBike)?.possible) return nextGarageOnTour(state, indoorTutorialBike);
     const first = game.lotNumber - (state.tourStop ?? 1) + 1;
     const closed = reduce(state, { type: game.phase === 'inspection' ? 'leaveAuction' :
       game.phase === 'reveal' ? 'parkLot' : 'nextLot', expectedRevision: game.revision });
@@ -587,21 +587,27 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
     return { ...state, base: updateStage5(base, {}), paidVisit: { ...paidVisit, open: false } };
   }
 
-  if (command.type === 'sleep' || command.type === 'wakeUp' || command.type === 'waitUntilNextPeriod') {
+  if (command.type === 'sleep' || command.type === 'wakeUp' || command.type === 'waitUntilNextPeriod' || command.type === 'waitUntilNight') {
     if (base.room !== 'home' || base.opening !== null || profile.relationshipOpen || profile.game.phase !== 'hub') return state;
     if (command.type === 'waitUntilNextPeriod') {
       return outingAvailable(calendar.period)
         ? { ...state, base: waitForOffers(base), calendar: finishOuting(calendar) } : state;
     }
     if (command.type === 'sleep' && calendar.period !== 'evening') return state;
+    if (command.type === 'waitUntilNight' && !outingAvailable(calendar.period)) return state;
     if (command.type === 'wakeUp' && (calendar.period !== 'night' || calendar.day >= Number.MAX_SAFE_INTEGER)) return state;
     const awake = command.type === 'wakeUp';
     const day = awake ? calendar.day + 1 : calendar.day;
     const { bonusAuctionUsed, ...rest } = state;
+    let nightBase = base;
+    if (command.type === 'waitUntilNight') {
+      for (let skipped = calendar; outingAvailable(skipped.period); skipped = finishOuting(skipped))
+        nightBase = waitForOffers(nightBase);
+    }
     return {
       ...rest,
       ...(!awake && bonusAuctionUsed ? { bonusAuctionUsed } : {}),
-      base: updateStage5(base, {}),
+      base: updateStage5(nightBase, {}),
       calendar: { day, period: awake ? 'morning' : 'night' },
       familyDate: awake ? familyDateAtWake(familyDate, day) : familyDate,
     };
@@ -692,7 +698,7 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
   const fromRoom = game.phase === 'hub' && !profile.relationshipOpen && base.room !== null;
   const source = fromRoom && (command.type === 'openRelationship' || command.type === 'spend' && visit)
     ? { ...base, room: null } : base;
-  const next = applyStage5(source, command);
+  const next = applyStage5(source, command, indoorTutorialBike);
   if (next === source) return state;
   if (command.type === 'upgradeTransport' && state.fleet && next.transport) {
     const transport = next.transport;
@@ -735,7 +741,7 @@ function reduce(state: Stage7State, command: Stage7Command): Stage7State {
   };
 }
 
-export function getView(state: Stage7State): Stage7View {
+export function getView(state: Stage7State, indoorTutorialBike = false): Stage7View {
   const { base, calendar, familyDate } = state;
   const { game, relationshipStep: step } = base.base;
   const economy = economyFor(base);
@@ -748,7 +754,7 @@ export function getView(state: Stage7State): Stage7View {
   const displayed = base.items.find(({ id }) => id === life.displayId);
   const candidate = homeImproved && !displayed ? displayCandidate(base) : null;
   const promised = base.items.find(({ id }) => id === life.promise?.itemId);
-  const stage5 = getStage5View(base);
+  const stage5 = getStage5View(base, indoorTutorialBike);
   const screen = stage5.phase === 'hub' ? { ...stage5, allowedActions:stage5.allowedActions.filter(a=>a !== 'callAirport'), offers: stage5.offers.filter(({ id }) => id !== 'home') }
     : stage5.phase === 'relationship' && !canMoveIn(phoneFor(state))
       ? { ...stage5, allowedActions: stage5.allowedActions.filter(action => action !== 'confirmMoveIn') } : stage5;
@@ -772,7 +778,7 @@ export function getView(state: Stage7State): Stage7View {
     const winner = state.tourRosterSeed === undefined ? game.lot.opponents[index]?.name : biddersFor(state.tourRosterSeed)[index];
     closingCall = winner ? `Победитель — ${winner}. Цена ${offer.standing.toLocaleString('ru-RU')} ₽.` : 'Ставок нет. Лот остался непроданным.';
   }
-  const tour = tourOffer(state);
+  const tour = tourOffer(state, indoorTutorialBike);
   const auctionScreen = auction && homeScreen.phase === 'inspection' ? {
     ...homeScreen, nextBidAmount: auction.ask,
     opponents: (homeScreen.opponents ?? []).map((opponent, index) => ({ ...opponent, name: auction.participants[index]!.name })),

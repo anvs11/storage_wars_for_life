@@ -201,13 +201,56 @@
   [data-vk-dev] .yard-footer .vk-yard-time { max-inline-size: 26%; }
 }
 [data-vk-dev] .yard-hero .yard-clock { white-space: nowrap; }
-[data-vk-dev] .garage:has(.auction-layout) .yard-clock {
+[data-vk-dev] .vk-calendar {
+  display: inline-flex;
+  align-items: center;
+  gap: .3em;
+  flex: none;
+  white-space: nowrap;
   padding: 3px 7px;
   border: 1px solid #52635b;
   border-radius: 999px;
 }
+[data-vk-dev] .vk-calendar abbr { text-decoration: none; }
+[data-vk-dev] .vk-calendar abbr::after { content: " ·"; }
+[data-vk-dev] .vk-calendar__bonus { font-size: .8em; white-space: normal; }
+@media (orientation: landscape) and (max-height: 520px) {
+  [data-vk-dev] .garage__header:has(.vk-calendar) {
+    flex-wrap: nowrap;
+    gap: clamp(3px, 1vw, 8px);
+  }
+  [data-vk-dev] .garage__header:has(.vk-calendar) .garage__title {
+    font-size: clamp(.95rem, 2.4vw, 1.4rem);
+    overflow-wrap: anywhere;
+  }
+  [data-vk-dev] .garage__header .vk-calendar { font-size: clamp(.7rem, 1.6vw, .85rem); }
+  [data-vk-dev] .game-menu > summary { min-block-size: 44px; align-content: center; }
+  [data-vk-dev] .stage5--cargo:has(.cargo-scene) {
+    block-size: 100%;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  [data-vk-dev] .stage5--cargo:has(.cargo-scene) > .stage5__layout {
+    container-type: size;
+    align-items: stretch;
+  }
+  [data-vk-dev] .stage5--cargo:has(.cargo-scene) .stage5__layout > .stage5__stack {
+    align-content: start;
+    min-block-size: 0;
+    overflow: auto;
+  }
+  [data-vk-dev] .stage5--cargo .stage5__stack:has(> .cargo-scene) {
+    width: min(100%, 150cqh);
+  }
+  [data-vk-dev] .stage5--cargo .garage__facts { margin: 0; }
+}
 [data-vk-dev] .vk-auction-transport { position: relative; align-self: center; }
-[data-vk-dev] .vk-auction-transport > summary { cursor: pointer; min-block-size: 44px; align-content: center; }
+@media (orientation: landscape) and (max-width: 740px) and (max-height: 520px) {
+  [data-vk-dev] .garage__layout.auction-layout {
+    --lot-width: max(220px, calc((var(--play-height) - 104px) * 1.5));
+  }
+}
+[data-vk-dev] .vk-auction-transport > summary { cursor: pointer; min-block-size: 44px; align-content: center; white-space: nowrap; }
 [data-vk-dev] .vk-auction-transport > .auction-transport {
   position: absolute;
   z-index: 10;
@@ -217,4 +260,38 @@
   border: 1px solid #52635b;
   border-radius: 8px;
   background: #172723;
+}
+[data-vk-dev] dialog .game-phone__header {
+  background: #f7f1e8;
+  color: #202522;
+}
+[data-vk-dev] .vk-night {
+  display: grid;
+  grid-template-rows: auto minmax(150px, 1fr);
+  gap: clamp(6px, 1.5dvh, 18px);
+  block-size: 100%;
+}
+[data-vk-dev] .vk-night .garage__header { margin: 0; }
+[data-vk-dev] .vk-night :is(.vk-night__scene, .vk-night__controls) { grid-area: 2 / 1; }
+[data-vk-dev] .vk-night__scene {
+  border-radius: .75rem;
+  background: linear-gradient(180deg, #101c3990, #10182c60 48%, #0a1019eb),
+    var(--night-yard) center 45% / cover no-repeat #172039;
+}
+[data-vk-dev] .vk-night__controls {
+  display: grid;
+  align-self: end;
+  justify-items: center;
+  gap: 6px;
+  padding: clamp(12px, 4dvh, 36px);
+  text-align: center;
+}
+[data-vk-dev] .vk-night__controls p { margin: 0; }
+[data-vk-dev] .vk-night__controls button {
+  min-block-size: 52px;
+  min-inline-size: min(220px, 100%);
+  font-size: 1.1rem;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  [data-vk-dev] .game-phone__status::after { content: none; }
 }

@@ -35,7 +35,7 @@ export function incomingRing(view: Stage7View) {
 }
 
 export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch,
-  watchReview: () => Promise<AdResult>, canWatchReview: () => boolean) {
+  watchReview: () => Promise<AdResult>, canWatchReview: () => boolean, gameClock = false) {
   const dialog = element('dialog', 'game-phone');
   dialog.setAttribute('aria-labelledby', 'game-phone-title');
   root.after(dialog);
@@ -53,15 +53,17 @@ export function createPhone(root: HTMLElement, dispatch: Stage7Dispatch,
   let previousCount: number | undefined;
   let casualTopic: string | undefined;
   let leaving = false;
-  const localClock = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const localClock = gameClock ? undefined : new Intl.DateTimeFormat('ru-RU', {
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  });
   function refreshClock() {
-    const text = localClock.format(new Date());
+    const text = localClock ? localClock.format(new Date()) : view.calendar.time;
     for (const node of [dialog.querySelector('time'), root.querySelector('.game-phone-trigger__clock')]) {
       if (node) node.textContent = text;
       if (node instanceof HTMLTimeElement) node.dateTime = text;
     }
   }
-  window.setInterval(refreshClock, 1000);
+  if (localClock) window.setInterval(refreshClock, 1000);
 
   async function respondToRing(accept: boolean) {
     const ring = incomingRing(view);

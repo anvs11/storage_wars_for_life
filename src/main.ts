@@ -4,7 +4,7 @@ import { translateText } from './i18n/content';
 import { renderAdShop, renderShop, type ShopState } from './ui/coin-shop';
 import { adPacks, emptyAdPacks, type AdPack } from './game/ad-packs';
 import type { Product, SaleProduct } from './game/purchases';
-import { profileFrame, type ProfileFrame } from './game/profile-frame';
+import { profileFrame as buildProfileFrame, type ProfileFrame } from './game/profile-frame';
 import { accountApi, AccountError, finishConsumption, type Account } from './platform/account-api';
 import { availableOffers, settlePurchase, type Payments, type PlatformProduct, type SignedPayments } from './platform/purchases';
 import { weekOf } from './game/life';
@@ -53,6 +53,7 @@ async function start(root: HTMLElement): Promise<void> {
     if (vkDev) document.body.dataset.vkDev = '';
     await import('./ui/vk-layout.css');
   }
+  const profileFrame = (state: Stage7State) => buildProfileFrame(state, vkDev);
   const localStorage: SaveStorage = {
     getItem: (key) => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
@@ -164,7 +165,7 @@ async function start(root: HTMLElement): Promise<void> {
   let cloudConflict = false;
   let cloudTimer: number | undefined;
   let cloudSyncRequest: Promise<void> | undefined;
-  const audio = createAuctionAudio(vkLayout ? .15 : undefined);
+  const audio = createAuctionAudio(vkDev ? .10 : vkLayout ? .15 : undefined, vkDev ? .75 : 1);
   const captions = element('div', 'auction-caption');
   captions.setAttribute('role', 'status');
   root.after(captions);
@@ -307,6 +308,7 @@ async function start(root: HTMLElement): Promise<void> {
   const dispatch: Stage7Dispatch = submit;
   async function submit(command: Stage7Command): Promise<boolean> {
     if (!frame || nightAdPending || cloudBusy || tutorialIntroOpen) return false;
+    if (command.type === 'waitUntilNight' && !vkDev) return false;
     if (account && api) {
       if (accountRequest) return false;
       const current = account;
@@ -326,7 +328,7 @@ async function start(root: HTMLElement): Promise<void> {
       return false;
     }
     if (!guestState) return false;
-    const result = applySavedCommand(storage, guestState, command);
+    const result = applySavedCommand(storage, guestState, command, vkDev);
     if (result.kind === 'ignored') {
       commandIgnored(command);
       return false;
@@ -394,8 +396,10 @@ async function start(root: HTMLElement): Promise<void> {
       openNewGarage(root, command.level, () => dispatch({ type: 'navigate', room: 'garage',
         expectedRevision: next.view.screen.revision }), audio.play);
     }
-    if (command.type === 'sleep' && rightsChecked && !next.noNightAds) {
-      if (vkDev && paused()) console.info('[VK DEV interstitial]', { stage: 'night-transition', outcome: 'game-paused' });
+    const nightTransition = command.type === 'sleep' || command.type === 'waitUntilNight';
+    if (vkDev && nightTransition) console.info('[VK DEV interstitial]', { stage: 'night-transition',
+      outcome: !rightsChecked ? 'rights-pending' : next.noNightAds ? 'ads-disabled' : paused() ? 'game-paused' : 'eligible' });
+    if (nightTransition && rightsChecked && !next.noNightAds) {
       const returnFocus = root.contains(document.activeElement);
       nightAdPending = true;
       void platformWindow(() => platform.interstitial(canOpenAd), undefined).finally(() => {
@@ -411,7 +415,7 @@ async function start(root: HTMLElement): Promise<void> {
   }
   const showroom = createShowroom(root, dispatch);
   const houseShowroom = createHouseShowroom(root, dispatch, () => phone.homeActivities());
-  const phone = createPhone(root, dispatch, watchVideo, () => platform.canReward());
+  const phone = createPhone(root, dispatch, watchVideo, () => platform.canReward(), vkDev);
 
   const shop = element('dialog','coin-shop');
   shop.setAttribute('aria-label','Магазин монет');

@@ -33,6 +33,7 @@ export interface GarageItemView {
   readonly id: ItemId;
   readonly name: string;
   readonly size: 1 | 2 | 3 | 4;
+  readonly storedIndoors?: true;
   readonly position: 'shelf' | 'floor' | 'jewelryBox';
   readonly condition: 'good' | 'worn' | 'damaged';
   readonly clue: string;
