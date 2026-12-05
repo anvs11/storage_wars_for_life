@@ -296,8 +296,9 @@ function isPhone(value: unknown, { base, calendar }: CalendarSnapshot): value is
 
 function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = false, modern = false, legacySizes = false): Stage7State | null {
   if (!isRecord(value)) return null;
-  const { adPacks, tourRosterSeed, tourUnloading, priorPurchaseDays, paidBalance, receipts, recoveryWeek, reviewAllowance, videoWallet, tourStop, cityBonusTenths, paidVisit = null, familyDate: savedDate, jobUnlocked, parkedLots, lastAuctionNumber, bonusAuctionUsed, life, cityVisit, personalCar, fleet, phone, round, ...core } = value;
+  const { adPacks, vkSmallAdWeek, tourRosterSeed, tourUnloading, priorPurchaseDays, paidBalance, receipts, recoveryWeek, reviewAllowance, videoWallet, tourStop, cityBonusTenths, paidVisit = null, familyDate: savedDate, jobUnlocked, parkedLots, lastAuctionNumber, bonusAuctionUsed, life, cityVisit, personalCar, fleet, phone, round, ...core } = value;
   if (adPacks !== undefined && !validAdPacks(adPacks)) return null;
+  if (vkSmallAdWeek !== undefined && !isMoney(vkSmallAdWeek)) return null;
   if (tourRosterSeed !== undefined && (!isMoney(tourRosterSeed) || tourRosterSeed > 0xffffffff || !tourStop)) return null;
   if (tourUnloading !== undefined && (!isMoney(tourUnloading) || tourUnloading < 1 || !isMoney(lastAuctionNumber) || tourUnloading > lastAuctionNumber)) return null;
   if (tourStop !== undefined && tourStop !== 2 && tourStop !== 3) return null;
@@ -367,7 +368,8 @@ function readStage7(value: unknown, fleaLimit = fleaCapacity, legacyPhone = fals
     const { datingSince: _start, relationshipContactDay: _contact, relationshipDiscussion: _discussion, ...rest } = state.phone;
     return { ...state, phone: { ...rest, consent: 'close', milestone: true } };
   }
-  return adPacks ? { ...state, adPacks } : state;
+  if (vkSmallAdWeek !== undefined && vkSmallAdWeek > weekOf(state.calendar.day)) return null;
+  return { ...state, ...(adPacks ? { adPacks } : {}), ...(vkSmallAdWeek !== undefined ? { vkSmallAdWeek } : {}) };
 }
 
 function upgradeStorage(state: Stage7State | null): Stage7State | null {

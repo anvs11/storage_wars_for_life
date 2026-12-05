@@ -4,14 +4,19 @@ import { standalone, type AdResult, type OrderResult, type Platform } from './pl
 type Bridge = Pick<typeof bridge, 'send' | 'subscribe' | 'supportsAsync' | 'isEmbedded'>;
 const adResultTimeout = 120_000;
 
-async function within<T>(promise: Promise<T>, milliseconds: number): Promise<T | undefined> {
+async function within<T>(promise: Promise<T>, milliseconds: number,
+  failed?: (reason: 'timeout' | 'bridge-error', code?: number) => void): Promise<T | undefined> {
   let cancel = () => {};
   try {
     return await Promise.race([promise, new Promise<undefined>(resolve => {
-      const timer = setTimeout(resolve, milliseconds);
+      const timer = setTimeout(() => { failed?.('timeout'); resolve(undefined); }, milliseconds);
       cancel = () => clearTimeout(timer);
     })]);
-  } catch { return undefined; }
+  } catch (error) {
+    const code = (error as { error_data?: { error_code?: unknown } } | null)?.error_data?.error_code;
+    failed?.('bridge-error', typeof code === 'number' && Number.isSafeInteger(code) ? code : undefined);
+    return undefined;
+  }
   finally { cancel(); }
 }
 
@@ -31,7 +36,22 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
   const { app, user, environment, params } = launch;
   const base = { ...standalone(fallback), environment,
     storagePrefix: `stage22:${environment}:${app ?? 'local'}:${user ?? 'guest'}:` };
-  if (!app || !user || !client.isEmbedded()) return base;
+  const vkDev = cloudEnabled && environment === 'vk';
+  const launchClient = params.get('vk_platform') ?? '';
+  const device = /^(desktop_web|desktop_web_messenger|desktop_app_messenger)$/.test(launchClient) ? 'desktop'
+    : /^(mobile_web|mobile_android|mobile_android_messenger|mobile_iphone|mobile_iphone_messenger|mobile_ipad)$/.test(launchClient)
+      ? 'mobile' : 'unknown';
+  function diagnostic(stage: string, outcome: string, code?: number) {
+    if (vkDev) console.info('[VK DEV rewarded]', { device, stage, outcome, ...(code !== undefined ? { code } : {}) });
+  }
+  function nightDiagnostic(stage: string, outcome: string, code?: number) {
+    if (vkDev) console.info('[VK DEV interstitial]', { device, viewportWidth: viewport.clientWidth,
+      stage, outcome, ...(code !== undefined ? { code } : {}) });
+  }
+  if (!app || !user || !client.isEmbedded()) {
+    diagnostic('init', 'outside-vk-container');
+    return base;
+  }
 
   let pause: ((state: boolean) => void) | undefined;
   let hidden = false;
@@ -44,6 +64,8 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
   let updatingBanner = false;
   let closedByUser = false;
   let windowOpen = false;
+  let adPending = false;
+  let desktopDirectReward = false;
   let returned: (() => void) | undefined;
   let nextInterstitial = Date.now() + 90_000;
   // Launch params are only hints here. An authenticated profile requires server verification.
@@ -51,12 +73,19 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
   const supports = (method: Parameters<Bridge['supportsAsync']>[0]) => within(client.supportsAsync(method), 1800);
   const noAdsBefore = environment === 'ok' && import.meta.env.MODE === 'vk' ? Date.now() + 30_000 : 0;
   const init = (async () => {
-    const result = await within(client.send('VKWebAppInit'), 3200);
+    const result = await within(client.send('VKWebAppInit'), 3200, (reason, code) => diagnostic('init', reason, code));
+    diagnostic('init', result?.result ? 'ready' : 'unavailable');
+    nightDiagnostic('init', result?.result ? 'ready' : 'unavailable');
     if (!result?.result) return false;
     [mayReward, mayBanner, mayOrder, mayGetLaunch] = await Promise.all([
       environment === 'vk' || android ? Promise.all([
         supports('VKWebAppCheckNativeAds'), supports('VKWebAppShowNativeAds'),
-      ]).then(flags => flags.every(Boolean)) : false,
+      ]).then(([check, show]) => {
+        desktopDirectReward = vkDev && device === 'desktop' && check === false && show === true;
+        diagnostic('support', `check=${check};show=${show}`);
+        nightDiagnostic('support', `check=${check};show=${show}`);
+        return check === true && show === true;
+      }) : false,
       environment === 'vk' ? Promise.all([
         supports('VKWebAppShowBannerAd'), supports('VKWebAppHideBannerAd'),
       ]).then(flags => flags.every(Boolean)) : false,
@@ -116,14 +145,30 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
   }
 
   async function ad(ad_format: 'reward' | 'interstitial', canOpen: () => boolean): Promise<AdResult> {
-    if (!mayReward || windowOpen || hidden || Date.now() < noAdsBefore || !canOpen()) return 'unavailable';
-    const check = await within(client.send('VKWebAppCheckNativeAds', { ad_format }), 3500);
-    if (!check?.result || hidden || !canOpen()) return 'unavailable';
-    return externalWindow<AdResult>(async () => {
-      const shown = await within(client.send('VKWebAppShowNativeAds', { ad_format }), adResultTimeout);
-      if (!shown) return 'unavailable';
-      return ad_format === 'reward' && shown.result === true ? 'rewarded' : 'closed';
-    }, 'unavailable');
+    const trace = ad_format === 'reward' ? diagnostic : nightDiagnostic;
+    const direct = desktopDirectReward;
+    if ((!mayReward && !direct) || windowOpen || (vkDev && adPending) || hidden || Date.now() < noAdsBefore || !canOpen()) {
+      trace('request', !mayReward && !direct ? 'unsupported' : hidden ? 'container-hidden'
+        : windowOpen || adPending ? 'ad-in-progress' : 'not-eligible');
+      return 'unavailable';
+    }
+    if (vkDev) adPending = true;
+    try {
+      if (!direct) {
+        const check = await within(client.send('VKWebAppCheckNativeAds', { ad_format }), 3500,
+          (reason, code) => trace('inventory', reason, code));
+        if (check) trace('inventory', check.result === true ? 'available' : 'no-fill');
+        if (check?.result !== true || hidden || !canOpen()) return 'unavailable';
+      } else trace('inventory', 'check-unsupported-using-show');
+      const result = await externalWindow<AdResult>(async () => {
+        const shown = await within(client.send('VKWebAppShowNativeAds', { ad_format }), adResultTimeout,
+          (reason, code) => trace('show', reason, code));
+        if (!shown) return 'unavailable';
+        return ad_format === 'reward' && shown.result === true ? 'rewarded' : 'closed';
+      }, 'unavailable');
+      trace('result', result);
+      return result;
+    } finally { adPending = false; }
   }
 
   async function updateBanner() {
@@ -177,10 +222,10 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
       return params.get('vk_language') || fallback;
     },
     ready(onPause) { pause = onPause; onPause(hidden); },
-    canReward: () => mayReward,
+    canReward: () => mayReward || desktopDirectReward,
     rewarded: canOpen => ad('reward', canOpen),
     interstitial: async canOpen => {
-      if (Date.now() < nextInterstitial) return;
+      if (Date.now() < nextInterstitial) { nightDiagnostic('request', 'cooldown'); return; }
       if (await ad('interstitial', canOpen) !== 'unavailable') nextInterstitial = Date.now() + 180_000;
     },
     banner(visible) {

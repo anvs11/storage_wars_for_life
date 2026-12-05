@@ -140,12 +140,30 @@ export async function openVkSave(remote: VkStorage, local: SaveStorage, report: 
   let pending = false;
   let writing = false;
   let blocked = false;
+  let due = 0;
+  let firstPending = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let task: Promise<void> | undefined;
+  let settle: (() => void) | undefined;
+  let limited = false;
+  function schedule() {
+    clearTimeout(timer);
+    if (writing) return;
+    if (pending && !blocked) {
+      if (due <= Date.now()) void flush();
+      else timer = setTimeout(() => { void flush(); }, due - Date.now());
+    }
+    else {
+      task = undefined;
+      settle?.();
+      settle = undefined;
+    }
+  }
   async function flush() {
     if (writing || blocked) return;
     writing = true;
-    let limited = false;
     try {
-      while (pending) {
+      while (pending && due <= Date.now()) {
         pending = false;
         const payload = localPayload(local);
         if (!payload) continue;
@@ -176,22 +194,29 @@ export async function openVkSave(remote: VkStorage, local: SaveStorage, report: 
         synced = hash;
         local.setItem(baselineKey, hash);
       }
-      report(limited ? 'limit' : synced ? 'saved' : 'ready');
+      if (!pending) report(limited ? 'limit' : synced ? 'saved' : 'ready');
     } catch {
       blocked = true;
       report('offline');
-    } finally { writing = false; }
+    } finally {
+      writing = false;
+      schedule();
+    }
   }
 
-  let task: Promise<void> | undefined;
-  function queue() {
+  function queue(immediate = false) {
     if (blocked) return Promise.resolve();
+    const now = Date.now();
+    if (!pending) firstPending = now;
+    due = immediate || (pending && due <= now) ? now : Math.min(now + 1250, firstPending + 4000);
     pending = true;
-    report('saving');
-    return task ??= Promise.resolve().then(flush).finally(() => {
-      task = undefined;
-      if (pending && !blocked) void queue();
-    });
+    if (!task) {
+      task = new Promise(resolve => { settle = resolve; });
+      report('saving');
+    }
+    const result = task;
+    schedule();
+    return result;
   }
   report(synced ? 'saved' : 'ready');
   if (startup) void queue();

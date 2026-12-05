@@ -112,6 +112,53 @@ it('rewards only successful reward video, prevents concurrent shows and respects
   expect(await platform.orderBox?.('product')).toEqual({ status: 'submitted', order: '417' });
 });
 
+it('diagnoses VK desktop no-fill, avoids parallel checks and reports only a numeric SDK error', async () => {
+  const logs = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    const desktop = setup('&vk_platform=desktop_web', { cloud: true, fill: false });
+    await desktop.platform.language();
+    await Promise.all([desktop.platform.rewarded(() => true), desktop.platform.rewarded(() => true)]);
+    expect(desktop.send.mock.calls.filter(([method]) => method === 'VKWebAppCheckNativeAds')).toHaveLength(1);
+    expect(desktop.send.mock.calls.filter(([method]) => method === 'VKWebAppShowNativeAds')).toHaveLength(0);
+    expect(logs).toHaveBeenCalledWith('[VK DEV rewarded]', { device: 'desktop', stage: 'inventory', outcome: 'no-fill' });
+    desktop.send.mockImplementation(async method => {
+      if (method === 'VKWebAppShowNativeAds') throw { error_data: { error_code: 42, error_reason: 'sensitive' } };
+      return { result: true };
+    });
+    expect(await desktop.platform.rewarded(() => true)).toBe('unavailable');
+    expect(logs).toHaveBeenCalledWith('[VK DEV rewarded]', { device: 'desktop', stage: 'show', outcome: 'bridge-error', code: 42 });
+    expect(JSON.stringify(logs.mock.calls)).not.toContain('sensitive');
+
+    const noCheck = setup('&vk_platform=desktop_web', { cloud: true, denied: ['VKWebAppCheckNativeAds'] });
+    await noCheck.platform.language();
+    expect(await noCheck.platform.rewarded(() => true)).toBe('rewarded');
+    expect(noCheck.send.mock.calls.filter(([method]) => method === 'VKWebAppCheckNativeAds')).toHaveLength(0);
+  } finally { logs.mockRestore(); }
+});
+
+it('traces VK desktop night cooldown and no-fill and preserves the existing frequency', async () => {
+  vi.useFakeTimers();
+  const logs = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    const { platform, send } = setup('&vk_platform=desktop_web', { cloud: true, fill: false });
+    await platform.language();
+    const shows = () => send.mock.calls.filter(([method]) => method === 'VKWebAppShowNativeAds').length;
+    await platform.interstitial(() => true);
+    expect(logs).toHaveBeenCalledWith('[VK DEV interstitial]', expect.objectContaining({ outcome: 'cooldown' }));
+    vi.setSystemTime(Date.now() + 90_000);
+    await platform.interstitial(() => true);
+    expect(logs).toHaveBeenCalledWith('[VK DEV interstitial]', expect.objectContaining({ outcome: 'no-fill' }));
+    expect(shows()).toBe(0);
+    send.mockResolvedValue({ result: true });
+    await platform.interstitial(() => true);
+    await platform.interstitial(() => true);
+    expect(shows()).toBe(1);
+    vi.setSystemTime(Date.now() + 180_000);
+    await platform.interstitial(() => true);
+    expect(shows()).toBe(2);
+  } finally { logs.mockRestore(); }
+});
+
 it('waits for a real return after a lost ad response and ignores late rewards', async () => {
   vi.useFakeTimers();
   const { platform, send, event } = setup();

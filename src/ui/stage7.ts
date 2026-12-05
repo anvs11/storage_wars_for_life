@@ -52,6 +52,8 @@ function familyDatePanel(view: Stage7View, dispatch: Stage7Dispatch): HTMLElemen
 export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage7Dispatch, animateVisit = false,
   openShop?: () => void, play: (cue: SoundEffect) => void = () => {}): void {
   const { screen, calendar, paidVisit } = view;
+  const vkDev = Boolean(root.closest('[data-vk-dev]'));
+  const vkAuction = vkDev && (screen.phase === 'inspection' || screen.phase === 'bidding');
   if (screen.phase !== 'inspection') clearInspection(root);
   const lifeFocus = root.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.lifeFocus : undefined;
   const expectedRevision = screen.revision;
@@ -210,8 +212,11 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
       panel.parentElement?.append(controls);
     }
     panel.querySelector('.garage__prompt')?.remove();
-    if (auction.running && auction.ask > view.auctionBank && !leading)
-      panel.append(element('p', 'garage__prompt', `Для ставки нужно ${rubles(auction.ask)}, для торгов доступно ${rubles(view.auctionBank)}.`));
+    if (auction.running && auction.ask > view.auctionBank && !leading) {
+      const note = element('p', 'garage__prompt', `Для ставки нужно ${rubles(auction.ask)}, для торгов доступно ${rubles(view.auctionBank)}.`);
+      if (vkAuction) controls.prepend(note);
+      else panel.append(note);
+    }
     const line = panel.querySelector('.auctioneer p');
     if (auction.running && line?.parentElement) {
       const host = line.parentElement;
@@ -255,10 +260,10 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
   if (screen.phase === 'car' && view.showroom) {
     mountOwnedTransport(root, view, dispatch, previousTransport, transportFocus);
   }
-  if (screen.phase === 'home') {
-    root.querySelector('.yard-hero > .garage__header')?.prepend(
-      element('p', 'yard-clock', `День ${calendar.day} · ${periodNames[calendar.period]}`),
-    );
+  if (screen.phase === 'home' || vkAuction) {
+    const clock = element('p', 'yard-clock', `День ${calendar.day} · ${periodNames[calendar.period]}`);
+    if (vkDev && !vkAuction) clock.append(element('span', 'vk-outing-count', ` · Выезды: ${calendar.remainingOutings}`));
+    root.querySelector('.garage__header')?.prepend(clock);
   }
   if (view.auctionTransport) {
     const { garageFree, tutorialDelivery, longLoad } = view.auctionTransport;
@@ -270,7 +275,11 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     if (tutorialDelivery) notes.append(element('p', '', 'Учебный велосипед доставят к воротам бесплатно.'));
     if (longLoad) notes.append(element('p', '', `Для находки «${longLoad}» понадобится пикап или фургон.`));
     transport.append(notes);
-    root.querySelector('.auction-layout')?.after(transport);
+    if (vkAuction) {
+      const cargo = element('details', 'vk-auction-transport');
+      cargo.append(element('summary', '', 'Транспорт'), transport);
+      root.querySelector('.garage__header')?.append(cargo);
+    } else root.querySelector('.auction-layout')?.after(transport);
   }
   if (screen.phase === 'opening') return;
   const panel = element('section', 'garage__panel stage7__calendar');
@@ -294,14 +303,23 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     if (paidVisit) panel.append(actionButton('Фото последней поездки', 'garage__button',
       () => dispatch({ type: 'openVisitPhoto', expectedRevision })));
     if (outingAvailable(calendar.period)) {
-      panel.append(actionButton(`Подождать ${waitLabels[calendar.period]}`, 'garage__button',
-        () => dispatch({ type: 'waitUntilNextPeriod', expectedRevision })));
+      const label = `Подождать ${waitLabels[calendar.period]}`;
+      const wait = actionButton(vkDev ? 'Ждать' : label, 'garage__button',
+        () => dispatch({ type: 'waitUntilNextPeriod', expectedRevision }));
+      if (vkDev) {
+        wait.classList.add('vk-yard-time');
+        wait.title = label;
+        wait.setAttribute('aria-label', label);
+        root.querySelector('.yard-footer')?.prepend(wait);
+      } else panel.append(wait);
     }
   }
   const scene = root.querySelector(':scope > .garage');
-  if (view.auctionTransport) scene?.querySelector('.auction-transport')?.before(panel);
-  else if (['garage', 'home', 'inspection', 'bidding', 'relationship'].includes(screen.phase)) scene?.append(panel);
-  else if (!['car', 'market', 'inbox'].includes(screen.phase)) scene?.querySelector('.garage__header')?.after(panel);
+  if (!vkAuction) {
+    if (view.auctionTransport) scene?.querySelector('.auction-transport')?.before(panel);
+    else if (['garage', 'home', 'inspection', 'bidding', 'relationship'].includes(screen.phase)) scene?.append(panel);
+    else if (!['car', 'market', 'inbox'].includes(screen.phase)) scene?.querySelector('.garage__header')?.after(panel);
+  }
   if (view.canParkLot && screen.phase === 'cargo') {
     const action = actionButton('Отложить разбор и вернуться к торгам', 'garage__button',
       () => dispatch({ type: 'parkLot', expectedRevision }));
@@ -332,11 +350,36 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
       auctionLink.disabled = true;
       auctionLink.textContent = 'Торги завтра';
     }
-    if (atHome) scene?.querySelector('.yard-hero')?.after(notice);
+    if (atHome && vkDev) {
+      rest.textContent = 'Спать · новый день';
+      rest.className = 'garage__button vk-yard-time';
+      rest.title = notice.querySelector('p')?.textContent ?? '';
+      scene?.querySelector('.yard-footer')?.prepend(rest);
+    } else if (atHome) scene?.querySelector('.yard-hero')?.after(notice);
     else scene?.querySelector('.garage__header')?.after(notice);
     if (returningToRest) rest.focus({ preventScroll: true });
   }
   const datePanel = familyDatePanel(view, dispatch);
   if (datePanel) panel.after(datePanel);
   mountLife(root, view, dispatch, lifeFocus);
+  if (screen.phase === 'home' && root.closest('[data-vk-layout]')) {
+    const hero = scene?.querySelector('.yard-hero');
+    const yard = hero?.querySelector('.yard-scene');
+    if (!scene || !hero || !yard) return;
+    const frame = element('div', 'vk-yard-frame');
+    yard.before(frame);
+    frame.append(yard);
+    const controls = element('div', 'vk-yard-controls');
+    const actions = element('div', 'vk-yard-actions');
+    const focused = document.activeElement;
+    actions.append(...scene.querySelectorAll(':scope > :is(.stage7__rest, .stage7__parked, .stage7__occasion, .life-home)'));
+    if (!vkDev) actions.prepend(panel);
+    else {
+      actions.prepend(...panel.querySelectorAll('button'));
+      panel.remove();
+    }
+    controls.append(actions);
+    hero.append(controls);
+    if (focused instanceof HTMLElement && controls.contains(focused)) focused.focus({ preventScroll: true });
+  }
 }

@@ -469,7 +469,12 @@ function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send
       button(`Подтвердить отказ: ${item.name}`, { type: 'discardItem', itemId: item.id }, `discard:${item.id}`));
     details.classList.toggle('garage-jewelry__panel', Boolean(back));
     details.classList.toggle('garage-jewelry__panel--detail', Boolean(back));
-    details.replaceChildren(heading);
+    const pinnedHeader = !docked && screen.closest('[data-vk-layout]');
+    if (pinnedHeader) {
+      const header = element('header', 'vk-item-header');
+      header.append(heading, close);
+      details.replaceChildren(header);
+    } else details.replaceChildren(heading);
     if (graphic) details.append(graphic);
     details.append(element('p', 'stage5__copy', item.clue), itemFacts(item), publish, discard);
     if (item.repair) {
@@ -489,7 +494,7 @@ function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send
     else {
       dialog.classList.toggle('object-dialog--jewelry', Boolean(back));
       if (back) details.append(actionButton('К шкатулке', buttonClass, back));
-      details.append(close);
+      if (!pinnedHeader) details.append(close);
       dialog.replaceChildren(details);
       if (!dialog.open) {
         dialog.addEventListener('close', () => source.focus({ preventScroll: true }), { once: true });

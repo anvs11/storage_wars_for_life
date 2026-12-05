@@ -11,7 +11,7 @@ import { weekOf } from './game/life';
 import { auctionCallStart } from './game/open-bidding';
 import { openNewGarage } from './ui/garage-opening';
 import { createAuctionAudio } from './ui/auction-audio';
-import { applyAdPack, canWatchAdPack, newGame, purchaseDay, restartProfile } from './game/stage7-engine';
+import { applyAdPack, canWatchAdPack, newGame, purchaseDay, restartProfile, vkSmallAdUsed } from './game/stage7-engine';
 import type { Stage7Command, Stage7Dispatch, Stage7State } from './game/stage7-engine';
 import type { SaveStorage } from './platform/save';
 import { applySavedCommand, encodeStage7Snapshot, load, resetSave, save } from './platform/stage7-save';
@@ -46,6 +46,13 @@ const vkSaveMessages: Record<VkSaveStatus, [string, string]> = {
 
 async function start(root: HTMLElement): Promise<void> {
   const platform = await gamePlatform();
+  const vkLayout = import.meta.env.MODE === 'vk' && platform.environment === 'vk';
+  const vkDev = vkLayout && import.meta.env.VITE_VK_CLOUD_SAVE === '1';
+  if (vkLayout) {
+    document.body.dataset.vkLayout = '';
+    if (vkDev) document.body.dataset.vkDev = '';
+    await import('./ui/vk-layout.css');
+  }
   const localStorage: SaveStorage = {
     getItem: (key) => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
@@ -59,7 +66,7 @@ async function start(root: HTMLElement): Promise<void> {
     ? import.meta.env.VITE_OK_ACCUMULATED_ADS === '1' : import.meta.env.VITE_VK_ACCUMULATED_ADS === '1';
   root.textContent = 'Загрузка / Loading…';
   let vkSaveStatus: VkSaveStatus | undefined;
-  let queueVkSave: (() => Promise<void>) | undefined;
+  let queueVkSave: ((immediate?: boolean) => Promise<void>) | undefined;
   let vkCloudExpected = false;
   let updateVkStatus: ((next: VkSaveStatus) => void) | undefined;
   if (adsOnly && import.meta.env.VITE_VK_CLOUD_SAVE === '1' && platform.vkStorage) {
@@ -100,17 +107,23 @@ async function start(root: HTMLElement): Promise<void> {
   const vkStatus = element('div', 'vk-save-status');
   vkStatus.setAttribute('role', 'status');
   vkStatus.hidden = true;
-  feedback.prepend(vkStatus);
+  if (vkDev) root.after(vkStatus);
   root.before(feedback);
   updateVkStatus = next => {
     const message = vkSaveMessages[next][language.locale === 'ru' ? 0 : 1];
-    vkStatus.textContent = message;
-    vkStatus.hidden = next === 'ready' || next === 'saved';
-    vkStatus.style.padding = vkStatus.hidden ? '' : '0.35rem 1rem';
-    for (const label of root.querySelectorAll<HTMLElement>('[data-vk-save]')) label.textContent = message;
+    vkStatus.hidden = next === 'ready' || next === 'saving' || next === 'saved';
+    if (!vkStatus.hidden && vkStatus.textContent !== message) vkStatus.textContent = message;
+    const label = root.querySelector<HTMLElement>('[data-vk-save]');
+    if (label && label.textContent !== message) label.textContent = message;
   };
   function renderVkSave(next: VkSaveStatus) { vkSaveStatus = next; updateVkStatus?.(next); }
   if (vkSaveStatus) renderVkSave(vkSaveStatus);
+  if (queueVkSave) {
+    window.addEventListener('pagehide', () => { void queueVkSave?.(true); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) void queueVkSave?.(true);
+    });
+  }
 
   function saveVkPreferences() {
     if (!queueVkSave || !guestState) return;
@@ -141,6 +154,7 @@ async function start(root: HTMLElement): Promise<void> {
   rightsChecked ||= choseGuest;
   let watching = false;
   let pendingPack: AdPack | undefined;
+  let pendingVkProfile: Stage7State | undefined;
   let lastSocialOrder: string | undefined;
   const socialItems = new Map<Product, string>();
   let confirmedVideoFor: ProfileFrame | undefined;
@@ -150,7 +164,7 @@ async function start(root: HTMLElement): Promise<void> {
   let cloudConflict = false;
   let cloudTimer: number | undefined;
   let cloudSyncRequest: Promise<void> | undefined;
-  const audio = createAuctionAudio();
+  const audio = createAuctionAudio(vkLayout ? .15 : undefined);
   const captions = element('div', 'auction-caption');
   captions.setAttribute('role', 'status');
   root.after(captions);
@@ -304,9 +318,10 @@ async function start(root: HTMLElement): Promise<void> {
       phone.error(result.message);
       return false;
     }
+    const phaseChanged = guestState.base.base.game.phase !== result.state.base.base.game.phase;
     guestState = result.state;
     scheduleCloud();
-    void queueVkSave?.();
+    void queueVkSave?.(phaseChanged || !['auctionTick', 'inspect', 'navigate'].includes(command.type));
     return acceptCommand(profileFrame(result.state), command);
   }
 
@@ -356,6 +371,7 @@ async function start(root: HTMLElement): Promise<void> {
         expectedRevision: next.view.screen.revision }), audio.play);
     }
     if (command.type === 'sleep' && rightsChecked && !next.noNightAds) {
+      if (vkDev && paused()) console.info('[VK DEV interstitial]', { stage: 'night-transition', outcome: 'game-paused' });
       const returnFocus = root.contains(document.activeElement);
       nightAdPending = true;
       void platformWindow(() => platform.interstitial(canOpenAd), undefined).finally(() => {
@@ -749,10 +765,29 @@ async function start(root: HTMLElement): Promise<void> {
   }
 
   async function watchPack(id: AdPack) {
+    if (vkDev && navigator.locks) {
+      await navigator.locks.request('reward:' + platform.storagePrefix, { ifAvailable: true }, async lock => {
+        if (lock) await watchPackOnce(id);
+      });
+    } else await watchPackOnce(id);
+  }
+
+  async function watchPackOnce(id: AdPack) {
     const before = guestState;
+    if (vkDev && pendingVkProfile && pendingVkProfile !== before) {
+      pendingPack = undefined;
+      pendingVkProfile = undefined;
+    }
     if (!before || !frame || temporary || watching || paused() || (pendingPack && pendingPack !== id) ||
         (!accumulatedAds && id !== 'small')) return;
-    const grant = applyAdPack(before, id, frame.view.screen.revision);
+    if (vkDev && id === 'small' && !pendingPack) {
+      const current = load(storage);
+      if ((current.kind === 'loaded' || current.kind === 'recovered') && vkSmallAdUsed(current.state)) {
+        openShop('Малый набор снова доступен в игровой понедельник.');
+        return;
+      }
+    }
+    const grant = applyAdPack(before, id, frame.view.screen.revision, vkDev);
     if (!grant) return;
     watching = true;
     openShop();
@@ -766,11 +801,13 @@ async function start(root: HTMLElement): Promise<void> {
         const saved = save(storage, grant.state);
         if (!saved.ok) {
           pendingPack = id;
+          if (vkDev) pendingVkProfile = before;
           message = 'Просмотр подтверждён. Повторите сохранение без нового ролика.';
         } else {
           pendingPack = undefined;
+          pendingVkProfile = undefined;
           guestState = grant.state;
-          void queueVkSave?.();
+          void queueVkSave?.(true);
           paint(profileFrame(grant.state));
           message = grant.amount ? `Начислено за набор: ${rubles(grant.amount)}.`
             : `Просмотр сохранён: ${grant.state.adPacks[id]}/${adPacks[id].views}.`;
@@ -787,6 +824,7 @@ async function start(root: HTMLElement): Promise<void> {
     if (adsOnly && guestState) {
       const eligible = !temporary && canWatchAdPack(guestState);
       renderAdShop(shop, { bank: screen.bank, progress: guestState.adPacks ?? emptyAdPacks,
+        vkSmallUsed: vkDev && vkSmallAdUsed(guestState),
         available: eligible && platform.canReward(), accumulatedAds,
         busy: watching, pending: eligible ? pendingPack : undefined, message,
         ...(before.view.grantAvailableInShop ? { aid: async () => {
@@ -1037,14 +1075,16 @@ async function start(root: HTMLElement): Promise<void> {
       finally { accountRequest = false; }
       return;
     }
-    const fresh = restartProfile(guestState);
+    const restart = restartProfile(guestState);
+    const fresh = vkDev && guestState && vkSmallAdUsed(guestState) ? { ...restart, vkSmallAdWeek: 0 } : restart;
     const result = resetSave(storage, fresh);
     if (result.ok) {
       mockChecked = false;
       pendingPack = undefined;
+      pendingVkProfile = undefined;
       guestState = fresh;
       scheduleCloud();
-      void queueVkSave?.();
+      void queueVkSave?.(true);
       paint(profileFrame(fresh));
     } else {
       notify(result.message, { label: 'Начать новую игру', run: startNew });

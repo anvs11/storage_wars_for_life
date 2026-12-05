@@ -14,6 +14,42 @@ const memory = () => {
   };
 };
 
+it('объединяет изменения до отправки и не записывает одинаковый снимок повторно', async () => {
+  const remote = bridge()(11);
+  const device = memory();
+  const session = (await openVkSave(remote, device, vi.fn()))!;
+  expect(save(device, newGame(1)).ok).toBe(true);
+  const first = session.queue();
+  expect(save(device, newGame(2)).ok).toBe(true);
+  expect(session.queue()).toBe(first);
+  expect(remote.write).not.toHaveBeenCalled();
+  expect(save(device, newGame(3)).ok).toBe(true);
+  await session.queue(true);
+  await first;
+  const writes = remote.write.mock.calls.length;
+  expect(remote.write.mock.calls.filter(([key]) => key === vkSaveHead)).toHaveLength(1);
+  await session.queue(true);
+  expect(remote.write).toHaveBeenCalledTimes(writes);
+  const clean = memory();
+  await openVkSave(remote, clean, vi.fn());
+  expect(load(clean)).toEqual(load(device));
+});
+
+it('сохраняет лимит малого набора и восстанавливает его до начала новой игровой недели только в VK DEV', () => {
+  const device = memory();
+  const before = play(device, newGame(1), { type: 'skipStory' });
+  const grant = applyAdPack(before, 'small', getView(before).screen.revision, true)!;
+  expect(grant.amount).toBe(1000);
+  expect(save(device, grant.state).ok).toBe(true);
+  const restored = load(device);
+  if (restored.kind !== 'loaded') throw Error('Expected a saved profile');
+  const revision = getView(restored.state).screen.revision;
+  expect(applyAdPack(restored.state, 'small', revision, true)).toBeUndefined();
+  expect(applyAdPack(restored.state, 'small', revision)?.amount).toBe(1000);
+  const monday = { ...restored.state, calendar: { ...restored.state.calendar, day: 8 } };
+  expect(applyAdPack(monday, 'small', revision, true)?.state.vkSmallAdWeek).toBe(1);
+});
+
 function bridge() {
   const accounts = new Map<string, Map<string, string>>();
   return (user: number) => {
@@ -59,7 +95,7 @@ it('сохраняет игру и настройки на A, восстанав
   state = play(deviceA, state, { type: 'pass' });
   state = play(deviceA, state, { type: 'nextLot' });
   state = play(deviceA, state, { type: 'buyVehicle', target: { category: 'work', model: 'pickup' }, tradeIn: false });
-  const paid = applyAdPack(state, 'small', getView(state).screen.revision)!;
+  const paid = applyAdPack(state, 'small', getView(state).screen.revision, true)!;
   expect(paid.amount).toBe(1000);
   expect(paid.state.base.base.game.bank).toBe(state.base.base.game.bank + paid.amount);
   const partial = applyAdPack(paid.state, 'medium', getView(paid.state).screen.revision)!;
@@ -70,7 +106,7 @@ it('сохраняет игру и настройки на A, восстанав
   play(deviceA, state, { type: 'enterAuction', tier: 'ordinary' });
   const preferences = ['en', '1', '0'];
   savePreferences.forEach((key, index) => deviceA.setItem(key, preferences[index]!));
-  await session?.queue();
+  await session?.queue(true);
   expect(status).toHaveBeenLastCalledWith('saved');
 
   const deviceB = memory();
@@ -78,6 +114,7 @@ it('сохраняет игру и настройки на A, восстанав
   await openVkSave(remoteB, deviceB, vi.fn());
   expect(load(deviceB)).toEqual(load(deviceA));
   expect(load(deviceB)).toMatchObject({ state: { adPacks: { small: 0, medium: 1, large: 0 } } });
+  expect(load(deviceB)).toMatchObject({ state: { vkSmallAdWeek: 0 } });
   expect(savePreferences.map(key => deviceB.getItem(key))).toEqual(preferences);
   expect(remoteB.write).not.toHaveBeenCalled();
 });
@@ -89,11 +126,11 @@ it('изолирует аккаунты VK на одном устройстве 
   const bob = namespacedStorage(device, 'stage22:vk:54941002:22:');
   const a = await openVkSave(cloud(11), alice, vi.fn());
   expect(save(alice, newGame(1)).ok).toBe(true);
-  await a?.queue();
+  await a?.queue(true);
   const b = await openVkSave(cloud(22), bob, vi.fn());
   expect(load(bob)).toEqual({ kind: 'new' });
   expect(save(bob, newGame(2)).ok).toBe(true);
-  await b?.queue();
+  await b?.queue(true);
   const restored = memory();
   await openVkSave(cloud(11), restored, vi.fn());
   expect(load(restored)).toEqual(load(alice));
@@ -116,7 +153,7 @@ it('восстанавливает открытые торги старого п
   const oldSnapshot = device.getItem(SAVE_KEY);
   const original = load(device);
   const session = await openVkSave(remote, device, vi.fn());
-  await session?.queue();
+  await session?.queue(true);
   expect(device.getItem(SAVE_KEY)).toBe(oldSnapshot);
   device.data.clear();
   await openVkSave(remote, device, vi.fn());
@@ -130,7 +167,7 @@ it('сохраняет облако при ошибке чтения и расх
   const b = memory();
   const session = await openVkSave(remote, a, vi.fn());
   const start = play(a, newGame(1), { type: 'skipStory' });
-  await session?.queue();
+  await session?.queue(true);
   expect(save(b, newGame(2)).ok).toBe(true);
   const original = load(b);
   const head = remote.data.get(vkSaveHead);
@@ -145,7 +182,7 @@ it('сохраняет облако при ошибке чтения и расх
   expect(remote.data.get(vkSaveHead)).toBe(head);
   expect(load(b)).toEqual(original);
   play(a, start, { type: 'navigate', room: 'auctions' });
-  await session?.queue();
+  await session?.queue(true);
   const clean = memory();
   await openVkSave(remote, clean, status);
   expect(load(clean)).toEqual(load(a));
@@ -156,15 +193,15 @@ it('оставляет предыдущее облачное сохранени�
   const device = memory();
   const session = await openVkSave(remote, device, vi.fn());
   const start = play(device, newGame(1), { type: 'skipStory' });
-  await session?.queue();
+  await session?.queue(true);
   const before = load(device);
   const oldHead = remote.data.get(vkSaveHead);
   play(device, start, { type: 'navigate', room: 'auctions' });
   remote.write.mockRejectedValueOnce(Error('Write denied'));
-  await session?.queue();
+  await session?.queue(true);
   expect(remote.data.get(vkSaveHead)).toBe(oldHead);
   const retry = await openVkSave(remote, device, vi.fn());
-  await retry?.queue();
+  await retry?.queue(true);
   expect(remote.data.get(vkSaveHead)).not.toBe(oldHead);
   remote.data.delete(`${vkSaveHead}_1_0`);
   const fresh = memory();
@@ -180,14 +217,14 @@ it('останавливает запись с устройства, котор�
   const b = memory();
   const sessionA = await openVkSave(remote, a, vi.fn());
   const start = play(a, newGame(1), { type: 'skipStory' });
-  await sessionA?.queue();
+  await sessionA?.queue(true);
   const statusB = vi.fn();
   const sessionB = await openVkSave(remote, b, statusB);
   play(a, start, { type: 'navigate', room: 'auctions' });
-  await sessionA?.queue();
+  await sessionA?.queue(true);
   const writes = remote.write.mock.calls.length;
   play(b, start, { type: 'navigate', room: 'market' });
-  await sessionB?.queue();
+  await sessionB?.queue(true);
   expect(statusB).toHaveBeenLastCalledWith('conflict');
   expect(remote.write).toHaveBeenCalledTimes(writes);
   const clean = memory();

@@ -11,10 +11,9 @@ export type AuctionVoice = 'auction-start' | 'bid-ask-1' | 'bid-ask-2' | 'bid-as
 export type SoundEffect = 'lock-cut' | 'door-open' | 'door-close' | 'bid' | 'gavel' | 'box-open'
   | 'find' | 'sale' | 'purchase' | 'notification';
 
-const musicVolume = .26;
 const ducking = 10 ** (-15 / 20);
 
-export function createAuctionAudio() {
+export function createAuctionAudio(musicVolume = .26) {
   const music = new Audio();
   music.preload = 'none';
   let context: AudioContext | undefined;
