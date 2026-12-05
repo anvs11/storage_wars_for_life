@@ -144,6 +144,28 @@ it('изолирует аккаунты VK на одном устройстве 
   expect(status).toHaveBeenLastCalledWith('offline');
 });
 
+it('восстанавливает отдельный профиль ОК на втором устройстве и не принимает профиль VK', async () => {
+  const vk = bridge()(11);
+  const ok = { ...bridge()(11), owner: 'ok:54941002:11' };
+  const first = memory();
+  const session = await openVkSave(ok, first, vi.fn());
+  const start = play(first, newGame(23), { type: 'skipStory' });
+  const paid = applyAdPack(start, 'small', getView(start).screen.revision, true)!;
+  expect(save(first, paid.state).ok).toBe(true);
+  await session?.queue(true);
+  const second = memory();
+  await openVkSave(ok, second, vi.fn());
+  expect(load(second)).toEqual(load(first));
+  const state = load(second);
+  if (state.kind !== 'loaded') throw Error('Expected restored OK profile');
+  expect(applyAdPack(state.state, 'small', getView(state.state).screen.revision, true)).toBeUndefined();
+  const wrong = memory();
+  const status = vi.fn();
+  await openVkSave({ ...ok, owner: vk.owner }, wrong, status);
+  expect(load(wrong)).toEqual({ kind: 'new' });
+  expect(status).toHaveBeenLastCalledWith('offline');
+});
+
 it('восстанавливает открытые торги старого профиля после очистки локальных данных', async () => {
   const remote = bridge()(11);
   const device = memory();

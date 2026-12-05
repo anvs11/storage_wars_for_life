@@ -3,7 +3,7 @@ import { guestStorage, namespacedStorage } from './platform';
 import { vkPlatform } from './vk-bridge';
 
 vi.mock('@vkontakte/vk-bridge', () => ({ default: {} }));
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 function setup(extra = '', options: { embedded?: boolean; fill?: boolean; denied?: string[]; cloud?: boolean; identity?: number; diagnostics?: boolean } = {}) {
   let subscriber: (event: { detail: { type: string; data?: object } }) => void = () => {};
@@ -41,6 +41,18 @@ it('only opens VK cloud storage after Bridge confirms the account and method sup
   expect(await unsupported.platform.vkStorage?.()).toBeUndefined();
   expect(setup('&vk_client=ok', { cloud: true }).platform.vkStorage).toBeUndefined();
   expect(setup().platform.vkStorage).toBeUndefined();
+});
+
+it('enables a separate OK cloud owner only in the OK integration build', async () => {
+  vi.stubEnv('VITE_OK_ACCUMULATED_ADS', '1');
+  const ok = setup('&vk_client=ok&vk_platform=mobile_android_ok', { cloud: true });
+  const storage = await ok.platform.vkStorage?.();
+  expect(storage?.owner).toBe('ok:12:45');
+  expect(await storage?.read(['save'])).toEqual(new Map([['save', 'snapshot']]));
+  await storage?.write('save', 'new');
+  expect(ok.send).toHaveBeenCalledWith('VKWebAppStorageGet', { keys: ['ok_save'] });
+  expect(ok.send).toHaveBeenCalledWith('VKWebAppStorageSet', { key: 'ok_save', value: 'new' });
+  expect(ok.platform.canReward()).toBe(true);
 });
 
 it('initializes Bridge once, preserves locale and composes with shell hide and restore', async () => {

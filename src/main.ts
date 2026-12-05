@@ -46,7 +46,8 @@ const vkSaveMessages: Record<VkSaveStatus, [string, string]> = {
 
 async function start(root: HTMLElement): Promise<void> {
   const platform = await gamePlatform();
-  const vkLayout = import.meta.env.MODE === 'vk' && platform.environment === 'vk';
+  const okIntegration = platform.environment === 'ok' && import.meta.env.VITE_OK_ACCUMULATED_ADS === '1';
+  const vkLayout = import.meta.env.MODE === 'vk' && (platform.environment === 'vk' || okIntegration);
   const vkDev = vkLayout && import.meta.env.VITE_VK_CLOUD_SAVE === '1';
   if (vkLayout) {
     document.body.dataset.vkLayout = '';
@@ -111,7 +112,8 @@ async function start(root: HTMLElement): Promise<void> {
   if (vkDev) root.after(vkStatus);
   root.before(feedback);
   updateVkStatus = next => {
-    const message = vkSaveMessages[next][language.locale === 'ru' ? 0 : 1];
+    const raw = vkSaveMessages[next][language.locale === 'ru' ? 0 : 1];
+    const message = okIntegration ? raw.replaceAll('VK', 'OK') : raw;
     vkStatus.hidden = next === 'ready' || next === 'saving' || next === 'saved';
     if (!vkStatus.hidden && vkStatus.textContent !== message) vkStatus.textContent = message;
     const label = root.querySelector<HTMLElement>('[data-vk-save]');
@@ -1047,7 +1049,8 @@ async function start(root: HTMLElement): Promise<void> {
     const languagePicker = languageControl();
     menuActions.append(languagePicker);
     if (vkSaveStatus) {
-      const sync = element('p', '', vkSaveMessages[vkSaveStatus][language.locale === 'ru' ? 0 : 1]);
+      const raw = vkSaveMessages[vkSaveStatus][language.locale === 'ru' ? 0 : 1];
+      const sync = element('p', '', okIntegration ? raw.replaceAll('VK', 'OK') : raw);
       sync.dataset.vkSave = '';
       menuActions.append(sync);
     }
@@ -1141,7 +1144,7 @@ async function start(root: HTMLElement): Promise<void> {
       case 'new':
         if (vkCloudExpected && !queueVkSave) {
           root.replaceChildren();
-          notify('Не удалось загрузить сохранение VK. Проверьте соединение и попробуйте ещё раз.',
+          notify(okIntegration ? 'Не удалось загрузить сохранение ОК. Проверьте соединение и попробуйте ещё раз.' : 'Не удалось загрузить сохранение VK. Проверьте соединение и попробуйте ещё раз.',
             { label: 'Повторить загрузку', run: () => window.location.reload() });
           break;
         }
