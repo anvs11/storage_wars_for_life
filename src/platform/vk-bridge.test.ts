@@ -5,7 +5,7 @@ import { vkPlatform } from './vk-bridge';
 vi.mock('@vkontakte/vk-bridge', () => ({ default: {} }));
 afterEach(() => vi.useRealTimers());
 
-function setup(extra = '', options: { embedded?: boolean; fill?: boolean; denied?: string[]; cloud?: boolean; identity?: number } = {}) {
+function setup(extra = '', options: { embedded?: boolean; fill?: boolean; denied?: string[]; cloud?: boolean; identity?: number; diagnostics?: boolean } = {}) {
   let subscriber: (event: { detail: { type: string; data?: object } }) => void = () => {};
   const send = vi.fn(async (method: string): Promise<unknown> => {
     if (method === 'VKWebAppCheckNativeAds') return { result: options.fill ?? true };
@@ -21,7 +21,7 @@ function setup(extra = '', options: { embedded?: boolean; fill?: boolean; denied
   };
   const setProperty = vi.fn();
   const platform = vkPlatform(client as unknown as Parameters<typeof vkPlatform>[0],
-    '?vk_app_id=12&vk_user_id=45&sign=signed' + extra, 'en', { style: { setProperty } } as unknown as HTMLElement, true, options.cloud);
+    '?vk_app_id=12&vk_user_id=45&sign=signed' + extra, 'en', { style: { setProperty } } as unknown as HTMLElement, true, options.cloud, options.diagnostics);
   return { platform, send, setProperty, event: (type: string, data?: object) =>
     subscriber({ detail: data === undefined ? { type } : { type, data } }) };
 }
@@ -215,6 +215,18 @@ it('probes real VK ad inventory when method discovery does not report either met
   expect(send.mock.calls.filter(args => args[0] === 'VKWebAppShowNativeAds')).toEqual([
     ['VKWebAppShowNativeAds', { ad_format: 'reward' }], ['VKWebAppShowNativeAds', { ad_format: 'interstitial' }],
   ]);
+});
+
+it('keeps cloud and rewards available when diagnostics are disabled', async () => {
+  const logs = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    const { platform } = setup('&vk_platform=mobile_android', { cloud: true, diagnostics: false });
+    await platform.language();
+    expect(platform.canReward()).toBe(true);
+    expect(await platform.rewarded(() => true)).toBe('rewarded');
+    expect((await platform.vkStorage?.())?.owner).toBe('vk:12:45');
+    expect(logs).not.toHaveBeenCalled();
+  } finally { logs.mockRestore(); }
 });
 
 it('uses known native show when the inventory check errors and never grants a failed show', async () => {

@@ -11,7 +11,7 @@ import { weekOf } from './game/life';
 import { auctionCallStart } from './game/open-bidding';
 import { openNewGarage } from './ui/garage-opening';
 import { createAuctionAudio } from './ui/auction-audio';
-import { applyAdPack, canWatchAdPack, newGame, purchaseDay, restartProfile, vkSmallAdUsed } from './game/stage7-engine';
+import { applyAdPack, canWatchAdPack, newGame, purchaseDay, restartProfile, vkSmallAdUsed, vkAdCooldownDays } from './game/stage7-engine';
 import type { Stage7Command, Stage7Dispatch, Stage7State } from './game/stage7-engine';
 import type { SaveStorage } from './platform/save';
 import { applySavedCommand, encodeStage7Snapshot, load, resetSave, save } from './platform/stage7-save';
@@ -397,7 +397,7 @@ async function start(root: HTMLElement): Promise<void> {
         expectedRevision: next.view.screen.revision }), audio.play);
     }
     const nightTransition = command.type === 'sleep' || command.type === 'waitUntilNight';
-    if (vkDev && nightTransition) console.info('[VK DEV interstitial]', { stage: 'night-transition',
+    if (vkDev && import.meta.env.VITE_VK_DIAGNOSTICS === '1' && nightTransition) console.info('[VK DEV interstitial]', { stage: 'night-transition',
       outcome: !rightsChecked ? 'rights-pending' : next.noNightAds ? 'ads-disabled' : paused() ? 'game-paused' : 'eligible' });
     if (nightTransition && rightsChecked && !next.noNightAds) {
       const returnFocus = root.contains(document.activeElement);
@@ -808,10 +808,11 @@ async function start(root: HTMLElement): Promise<void> {
     }
     if (!before || !frame || temporary || watching || paused() || (pendingPack && pendingPack !== id) ||
         (!accumulatedAds && id !== 'small')) return;
-    if (vkDev && id === 'small' && !pendingPack) {
+    if (vkDev && !pendingPack) {
       const current = load(storage);
-      if ((current.kind === 'loaded' || current.kind === 'recovered') && vkSmallAdUsed(current.state)) {
-        openShop('Малый набор снова доступен в игровой понедельник.');
+      if ((current.kind === 'loaded' || current.kind === 'recovered') &&
+          (id === 'small' ? vkSmallAdUsed(current.state) : vkAdCooldownDays(current.state, id) > 0)) {
+        openShop();
         return;
       }
     }
@@ -853,6 +854,7 @@ async function start(root: HTMLElement): Promise<void> {
       const eligible = !temporary && canWatchAdPack(guestState);
       renderAdShop(shop, { bank: screen.bank, progress: guestState.adPacks ?? emptyAdPacks,
         vkSmallUsed: vkDev && vkSmallAdUsed(guestState),
+        ...(vkDev ? { cooldown: { medium: vkAdCooldownDays(guestState, 'medium'), large: vkAdCooldownDays(guestState, 'large') } } : {}),
         available: eligible && platform.canReward(), accumulatedAds,
         busy: watching, pending: eligible ? pendingPack : undefined, message,
         ...(before.view.grantAvailableInShop ? { aid: async () => {
@@ -1104,7 +1106,12 @@ async function start(root: HTMLElement): Promise<void> {
       return;
     }
     const restart = restartProfile(guestState);
-    const fresh = vkDev && guestState && vkSmallAdUsed(guestState) ? { ...restart, vkSmallAdWeek: 0 } : restart;
+    const cooldown = vkDev && guestState ? {
+      ...(vkAdCooldownDays(guestState, 'medium') ? { medium: 1 } : {}),
+      ...(vkAdCooldownDays(guestState, 'large') ? { large: 1 } : {}),
+    } : {};
+    const fresh = { ...restart, ...(vkDev && guestState && vkSmallAdUsed(guestState) ? { vkSmallAdWeek: 0 } : {}),
+      ...(Object.keys(cooldown).length ? { vkAdCooldown: cooldown } : {}) };
     const result = resetSave(storage, fresh);
     if (result.ok) {
       mockChecked = false;

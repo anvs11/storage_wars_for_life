@@ -39,6 +39,7 @@ function focusShop(dialog: HTMLDialogElement, close: HTMLButtonElement, lastFocu
 export function renderAdShop(dialog: HTMLDialogElement, options: {
   bank: number; progress: AdPackProgress; available: boolean; accumulatedAds: boolean; busy: boolean;
   pending: AdPack | undefined; message: string; watch: (id: AdPack) => void; aid?: () => void; vkSmallUsed?: boolean;
+  cooldown?: { medium: number; large: number };
 }) {
   const lastFocus = dialog.dataset.lastFocus;
   const { header, close } = shopHeader(dialog, options.bank);
@@ -52,6 +53,7 @@ export function renderAdShop(dialog: HTMLDialogElement, options: {
   for (const [id, name, requirement, image] of cards) {
     const pack = adPacks[id];
     const exhausted = id === 'small' && options.vkSmallUsed === true;
+    const remaining = id === 'small' ? 0 : options.cooldown?.[id] ?? 0;
     const watched = exhausted ? pack.views : options.progress[id];
     const card = element('article', 'coin-pack');
     const img = element('img', 'coin-pack__image');
@@ -66,11 +68,11 @@ export function renderAdShop(dialog: HTMLDialogElement, options: {
     progress.setAttribute('aria-label', `${name} · Просмотрено`);
     label.append(progress, element('span', 'coin-pack__count', `${watched}/${pack.views}`));
     const enabled = id === 'small' || options.accumulatedAds;
-    const button = actionButton(exhausted ? 'Доступно в игровой понедельник' : !enabled ? 'Пока недоступно'
+    const button = actionButton(exhausted ? 'Доступно в игровой понедельник' : remaining ? `Доступно через игровых дней: ${remaining}` : !enabled ? 'Пока недоступно'
       : options.pending === id ? 'Сохранить просмотр' : 'Посмотреть один ролик',
       'coin-shop__price', () => options.watch(id));
     button.dataset.shopFocus = 'ad-' + id;
-    button.disabled = exhausted || !enabled || options.busy || (options.pending !== undefined ? options.pending !== id : !options.available);
+    button.disabled = exhausted || remaining > 0 || !enabled || options.busy || (options.pending !== undefined ? options.pending !== id : !options.available);
     card.append(img, label, button);
     grid.append(card);
   }

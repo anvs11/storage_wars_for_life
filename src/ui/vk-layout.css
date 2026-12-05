@@ -196,6 +196,29 @@
   font-size: clamp(.78rem, 1.5vw, 1rem);
   line-height: 1.15;
 }
+[data-vk-dev] .yard-footer .vk-neighbor-entry {
+  position: absolute;
+  inset: auto auto 4% 27%;
+  transform: translateX(-50%);
+  min-block-size: 44px;
+  padding: 5px 10px;
+  color: #fff5df;
+  background: #1b352af5;
+  border: 1px solid #799487;
+  border-radius: 999px;
+  font-size: clamp(.7rem, 1.35vw, .95rem);
+  max-inline-size: 17%;
+  line-height: 1.1;
+}
+[data-vk-dev] .vk-neighbor-dialog {
+  width: min(450px, 90vw);
+  color: #fff5df;
+  background: #172723;
+  border: 1px solid #799487;
+  border-radius: 16px;
+  padding: 16px;
+}
+[data-vk-dev] .vk-neighbor-dialog > .stage7__occasion { margin-bottom: 12px; }
 [data-vk-dev] .yard-footer .vk-yard-time:is(:hover, :focus-visible) { background: #305043; }
 @media (orientation: landscape) and (max-height: 520px) {
   [data-vk-dev] .yard-footer .vk-yard-time { max-inline-size: 26%; }

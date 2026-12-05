@@ -31,7 +31,7 @@ export function vkLaunch(search: string) {
 }
 
 export function vkPlatform(client: Bridge = bridge, search = location.search, fallback = navigator.language,
-  viewport = document.documentElement, paymentsEnabled = true, cloudEnabled = false): Platform {
+  viewport = document.documentElement, paymentsEnabled = true, cloudEnabled = false, diagnostics = true): Platform {
   const launch = vkLaunch(search);
   const { app, user, environment, params } = launch;
   const base = { ...standalone(fallback), environment,
@@ -42,10 +42,11 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
     : /^(mobile_web|mobile_android|mobile_android_messenger|mobile_iphone|mobile_iphone_messenger|mobile_ipad)$/.test(launchClient)
       ? 'mobile' : 'unknown';
   function diagnostic(stage: string, outcome: string, code?: number) {
-    if (vkDev) console.info('[VK DEV rewarded]', { device, stage, outcome, ...(code !== undefined ? { code } : {}) });
+    if (import.meta.env.VITE_VK_DIAGNOSTICS !== '0' && vkDev && diagnostics)
+      console.info('[VK DEV rewarded]', { device, stage, outcome, ...(code !== undefined ? { code } : {}) });
   }
   function nightDiagnostic(stage: string, outcome: string, code?: number) {
-    if (vkDev) console.info('[VK DEV interstitial]', { device, viewportWidth: viewport.clientWidth,
+    if (import.meta.env.VITE_VK_DIAGNOSTICS !== '0' && vkDev && diagnostics) console.info('[VK DEV interstitial]', { device, viewportWidth: viewport.clientWidth,
       stage, outcome, ...(code !== undefined ? { code } : {}) });
   }
   if (!app || !user || !client.isEmbedded()) {

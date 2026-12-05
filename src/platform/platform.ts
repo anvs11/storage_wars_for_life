@@ -66,7 +66,8 @@ export async function gamePlatform(): Promise<Platform> {
   if (import.meta.env.MODE === 'vk' || import.meta.env.MODE === 'vk-payments') {
     const { vkPlatform } = await import('./vk-bridge');
     return vkPlatform(undefined, undefined, undefined, undefined, import.meta.env.MODE === 'vk-payments',
-      import.meta.env.MODE === 'vk' && import.meta.env.VITE_VK_CLOUD_SAVE === '1');
+      import.meta.env.MODE === 'vk' && import.meta.env.VITE_VK_CLOUD_SAVE === '1',
+      import.meta.env.VITE_VK_DIAGNOSTICS === '1');
   }
   if (import.meta.env.MODE === 'yandex' || import.meta.env.DEV) {
     const yandex = await import('./yandex-ads');

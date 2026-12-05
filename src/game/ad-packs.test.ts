@@ -62,3 +62,25 @@ it('rejects claims outside an open hub and does not mutate the old snapshot', ()
   expect(applyAdPack(night, 'small', game(night).revision)).toBeUndefined();
   expect(initial.adPacks).toBeUndefined();
 });
+
+it('persists independent VK three-day cooldowns after completing medium and large packs', () => {
+  let state = start();
+  for (const id of ['medium', 'large'] as const) {
+    for (let count = 0; count < (id === 'medium' ? 3 : 5); count++) {
+      const next = applyAdPack(state, id, game(state).revision, true);
+      expect(next).toBeDefined();
+      state = decodeStage7Snapshot(encodeStage7Snapshot(next!.state))!;
+    }
+    expect(state.vkAdCooldown?.[id]).toBe(1);
+    expect(applyAdPack(state, id, game(state).revision, true)).toBeUndefined();
+  }
+  for (const day of [2, 3]) {
+    const later = { ...state, calendar: { ...state.calendar, day } };
+    expect(applyAdPack(later, 'medium', game(later).revision, true)).toBeUndefined();
+    expect(applyAdPack(later, 'large', game(later).revision, true)).toBeUndefined();
+  }
+  const open = { ...state, calendar: { ...state.calendar, day: 4 } };
+  expect(applyAdPack(open, 'medium', game(open).revision, true)?.amount).toBe(0);
+  expect(applyAdPack(open, 'large', game(open).revision, true)?.amount).toBe(0);
+  expect(applyAdPack(state, 'small', game(state).revision, true)?.amount).toBe(1000);
+});

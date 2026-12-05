@@ -62,7 +62,7 @@ function familyDatePanel(view: Stage7View, dispatch: Stage7Dispatch): HTMLElemen
   if (screen.phase === 'home') {
     if (date.nextGoal) panel.append(element('h3', 'hub__name', 'Следующий шаг истории'),
       relationshipGoalFor(date.nextGoal, date.status, screen.bank));
-    panel.append(actionButton(date.step === 'movedIn' ? 'Открыть эпилог' : 'К истории с соседями', 'garage__button',
+    panel.append(actionButton(date.step === 'movedIn' ? 'Открыть эпилог' : 'К истории с соседями', 'garage__button stage7__occasion-story',
       () => dispatch({ type: 'openRelationship', expectedRevision })));
   }
   return panel;
@@ -329,7 +329,7 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
   if (calendar.bonusAuction) summary.append(element('p', 'hub__detail', calendar.bonusAuction === 'available'
     ? 'Доступен вечерний аукцион' : 'Вечерний аукцион использован'));
   if (screen.phase === 'home') {
-    if (paidVisit) panel.append(actionButton('Фото последней поездки', 'garage__button',
+    if (paidVisit && !vkDev) panel.append(actionButton('Фото последней поездки', 'garage__button',
       () => dispatch({ type: 'openVisitPhoto', expectedRevision })));
     if (outingAvailable(calendar.period)) {
       const label = `Подождать ${waitLabels[calendar.period]}`;
@@ -393,6 +393,29 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
     else panel.after(datePanel);
   }
   mountLife(root, view, dispatch, lifeFocus);
+  if (vkDev && screen.phase === 'home') {
+    const sections = [...(datePanel ? [datePanel] : []), ...root.querySelectorAll<HTMLElement>(':scope > .garage .life-home')];
+    if (sections.length || view.life.canOpen) {
+      const story = element('dialog', 'vk-neighbor-dialog');
+      const heading = element('h2', 'garage__heading', 'История соседки');
+      heading.id = 'vk-neighbor-title';
+      story.setAttribute('aria-labelledby', heading.id);
+      datePanel?.querySelector('.stage7__occasion-story')?.remove();
+      const close = actionButton('Закрыть', 'garage__button', () => story.close());
+      const enter = actionButton('История соседки', 'garage__button vk-neighbor-entry', () => {
+        story.showModal();
+        close.focus({ preventScroll: true });
+      });
+      story.append(heading, ...sections);
+      if (view.life.canOpen && !sections.some(section => section.querySelector('[data-life-focus="openRelationship"]')))
+        story.append(actionButton('К истории с соседями', 'garage__button',
+          () => dispatch({ type: 'openRelationship', expectedRevision })));
+      story.append(close);
+      story.addEventListener('close', () => enter.focus({ preventScroll: true }));
+      scene?.querySelector('.yard-footer')?.append(enter);
+      scene?.append(story);
+    }
+  }
   if (screen.phase === 'home' && root.closest('[data-vk-layout]')) {
     const hero = scene?.querySelector('.yard-hero');
     const yard = hero?.querySelector('.yard-scene');

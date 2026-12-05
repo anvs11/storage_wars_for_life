@@ -61,6 +61,7 @@ export interface Stage7State {
   readonly videoWallet?: { coins: number; week: number; count: number };
   readonly adPacks?: AdPackProgress;
   readonly vkSmallAdWeek?: number;
+  readonly vkAdCooldown?: { readonly medium?: number; readonly large?: number };
   readonly jobUnlocked?: true;
   readonly tourUnloading?: number;
   readonly parkedLots?: readonly ParkedLot[];
@@ -84,10 +85,16 @@ export function vkSmallAdUsed(state: Stage7State) {
   return state.vkSmallAdWeek === weekOf(state.calendar.day);
 }
 
+export function vkAdCooldownDays(state: Stage7State, id: 'medium' | 'large') {
+  const lastDay = state.vkAdCooldown?.[id];
+  return lastDay === undefined ? 0 : Math.max(0, 3 - (state.calendar.day - lastDay));
+}
+
 export function applyAdPack(state: Stage7State, id: AdPack, expectedRevision: number, limitVkSmall = false) {
   if (!Object.hasOwn(adPacks, id) || state.base.base.game.revision !== expectedRevision || !canWatchAdPack(state)) return;
   const limited = limitVkSmall && id === 'small';
   if (limited && vkSmallAdUsed(state)) return;
+  if (limitVkSmall && id !== 'small' && vkAdCooldownDays(state, id) > 0) return;
   const { base } = state;
   const { bank } = base.base.game;
   const progress = state.adPacks ?? emptyAdPacks;
@@ -98,6 +105,8 @@ export function applyAdPack(state: Stage7State, id: AdPack, expectedRevision: nu
   return {
     amount,
     state: { ...state, ...(limited ? { vkSmallAdWeek: weekOf(state.calendar.day) } : {}),
+      ...(limitVkSmall && id !== 'small' && completed
+        ? { vkAdCooldown: { ...state.vkAdCooldown, [id]: state.calendar.day } } : {}),
       adPacks: { ...progress, [id]: completed ? 0 : progress[id] + 1 },
       base: updateStage5(base, {}, bank + amount) },
   };
