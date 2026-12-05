@@ -73,7 +73,7 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
   let returned: (() => void) | undefined;
   let nextInterstitial = Date.now() + 90_000;
   // Launch params are only hints here. An authenticated profile requires server verification.
-  const android = params.get('vk_platform') === 'mobile_android';
+  const android = /^(mobile_android|mobile_android_ok)$/.test(params.get('vk_platform') ?? '');
   const supports = (method: Parameters<Bridge['supportsAsync']>[0]) => within(client.supportsAsync(method), 1800);
   const noAdsBefore = environment === 'ok' && import.meta.env.MODE === 'vk' ? Date.now() + 30_000 : 0;
   const init = (async () => {
@@ -209,7 +209,8 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
     }
   }
 
-  const vkStorage: Platform['vkStorage'] = cloudEnabled && environment === 'vk' ? async () => {
+  const okCloud = environment === 'ok' && import.meta.env.VITE_OK_ACCUMULATED_ADS === '1';
+  const vkStorage: Platform['vkStorage'] = cloudEnabled && (environment === 'vk' || okCloud) ? async () => {
     if (!await init) throw Error('VK Bridge unavailable');
     const checkOwner = async () => {
       const profile = await within(client.send('VKWebAppGetUserInfo'), 2800);
@@ -218,17 +219,18 @@ export function vkPlatform(client: Bridge = bridge, search = location.search, fa
     await checkOwner();
     const available = await Promise.all([supports('VKWebAppStorageGet'), supports('VKWebAppStorageSet')]);
     if (!available.every(Boolean)) return;
+    const remoteKey = (key: string) => environment === 'ok' ? `ok_${key}` : key;
     return {
-      owner: `vk:${app}:${user}`,
+      owner: `${environment}:${app}:${user}`,
       async read(keys) {
-        const result = await within(client.send('VKWebAppStorageGet', { keys }), 3500);
+        const result = await within(client.send('VKWebAppStorageGet', { keys: keys.map(remoteKey) }), 3500);
         if (!Array.isArray(result?.keys) || result.keys.some(entry =>
           !entry || typeof entry.key !== 'string' || typeof entry.value !== 'string')) throw Error('VK storage read failed');
-        return new Map(result.keys.map(({ key, value }) => [key, value]));
+        return new Map(result.keys.map(({ key, value }) => [environment === 'ok' && key.startsWith('ok_') ? key.slice(3) : key, value]));
       },
       async write(key, value) {
         await checkOwner();
-        const result = await within(client.send('VKWebAppStorageSet', { key, value }), 3500);
+        const result = await within(client.send('VKWebAppStorageSet', { key: remoteKey(key), value }), 3500);
         if (!result?.result) throw Error('VK storage write failed');
       },
     };
