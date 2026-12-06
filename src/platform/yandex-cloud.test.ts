@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { applyCommand, newGame, type Stage7State } from '../game/stage7-engine';
 import { profileFrame } from '../game/profile-frame';
 import { decodeStage7Snapshot } from './stage7-save';
-import { CloudConflict, cloudStartupState, openCloudProfile, settleCloudPurchase } from './yandex-cloud';
+import { CloudConflict, cloudStartupState, openCloudProfile, settleCloudPurchase, yandexPurchaseAllowed, yandexTestPayload } from './yandex-cloud';
 
 const starter = () => applyCommand(newGame(42), { type: 'skipStory', expectedRevision: 0 });
 function fixture() {
@@ -21,6 +21,51 @@ function fixture() {
   };
 }
 const coinPack = { productID: 'coins_25000', purchaseToken: 'one' };
+
+it('separates production purchases from the known TST context without requiring a production payload', () => {
+  expect(yandexPurchaseAllowed('production', coinPack)).toBe(true);
+  expect(yandexPurchaseAllowed('production', { ...coinPack, developerPayload: 'previous-version' })).toBe(true);
+  expect(yandexPurchaseAllowed('production', { ...coinPack, developerPayload: yandexTestPayload })).toBe(false);
+  expect(yandexPurchaseAllowed('tst', coinPack)).toBe(false);
+});
+
+it('uses independent cloud keys for production and TST', async () => {
+  const storage = fixture();
+  await openCloudProfile(storage.player, 'production');
+  expect(storage.player.getData).toHaveBeenCalledWith(['storageWarsProfileV1']);
+  await openCloudProfile(storage.player, 'tst');
+  expect(storage.player.getData).toHaveBeenCalledWith(['storageWarsProfileTst']);
+});
+
+it('preserves preferences in the production cloud profile and restores them on another device', async () => {
+  const storage = fixture();
+  const values = ['en', '1', '0'];
+  const preferences = { read: () => values, restore: vi.fn() };
+  const profile = await openCloudProfile(storage.player, 'production', preferences);
+  await profile.commit(starter());
+  const other = { read: () => [null, null, null], restore: vi.fn() };
+  await openCloudProfile(storage.player, 'production', other);
+  expect(other.restore).toHaveBeenCalledWith(values);
+});
+
+it('does not consume when account verification fails after the cloud write', async () => {
+  const storage = fixture();
+  const profile = await openCloudProfile(storage.player, 'production');
+  const verify = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new CloudConflict());
+  await expect(settleCloudPurchase(profile, starter(), coinPack, storage, vi.fn(), verify)).rejects.toBeInstanceOf(CloudConflict);
+  expect(storage.snapshot()?.paidBalance).toBe(25_000);
+  expect(storage.consumePurchase).not.toHaveBeenCalled();
+});
+
+it('does not consume purchases if the confirmed profile exceeds the cloud limit', async () => {
+  const storage = fixture();
+  const profile = await openCloudProfile(storage.player, 'production');
+  const oversized = { ...starter(), receipts: Array.from({ length: 60 }, (_, i) => ({
+    productID: 'coins_25000' as const, purchaseToken: `${i}-` + 'x'.repeat(3900), day: 1,
+  })) };
+  await expect(settleCloudPurchase(profile, oversized, coinPack, storage, vi.fn())).rejects.toThrow();
+  expect(storage.consumePurchase).not.toHaveBeenCalled();
+});
 
 it('flushes a paid balance and receipt before consuming and restores both on another client', async () => {
   const storage = fixture();

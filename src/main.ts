@@ -17,7 +17,7 @@ import type { SaveStorage } from './platform/save';
 import { applySavedCommand, encodeStage7Snapshot, load, resetSave, save } from './platform/stage7-save';
 import { gamePlatform, guestStorage, namespacedStorage, type OrderResult } from './platform/platform';
 import type { VkSaveStatus } from './platform/vk-cloud-save';
-import { CloudConflict, cloudStartupState, openCloudProfile, settleCloudPurchase, withCloudDeadline, type YandexCloudProfile } from './platform/yandex-cloud';
+import { CloudConflict, cloudStartupState, openCloudProfile, settleCloudPurchase, withCloudDeadline, yandexPurchaseAllowed, yandexTestPayload, type YandexCloudMode, type YandexCloudProfile } from './platform/yandex-cloud';
 import { actionButton, element, rubles } from './ui/dom';
 import { mountStage7 } from './ui/stage7';
 import { mountFirstSteps } from './ui/first-steps';
@@ -96,7 +96,7 @@ async function start(root: HTMLElement): Promise<void> {
       resolve(navigator.language);
     }, 5000); }),
   ]).finally(() => window.clearTimeout(timer));
-  const language = languageSettings(system, storage);
+  let language = languageSettings(system, storage);
   document.documentElement.lang = language.locale;
   const refreshLanguage = localizeDisplay(document.body, () => language.locale);
   root.replaceChildren();
@@ -132,6 +132,7 @@ async function start(root: HTMLElement): Promise<void> {
   }
 
   function saveVkPreferences() {
+    if (cloud) scheduleCloud();
     if (!queueVkSave || !guestState) return;
     if (load(storage).kind === 'new' && !save(storage, guestState).ok) {
       renderVkSave('offline');
@@ -146,9 +147,10 @@ async function start(root: HTMLElement): Promise<void> {
     platform.environment);
   const sandboxCheckout = !social && import.meta.env.VITE_YANDEX_SANDBOX_CHECKOUT === '1';
   const unsignedMock = !social && import.meta.env.DEV && import.meta.env.VITE_YANDEX_TEST_PAYMENTS === '1';
-  const sdkCheckout = platform.environment === 'yandex' && !api && import.meta.env.VITE_YANDEX_CLOUD_CHECKOUT === '1';
-  const testPayload = 'storage-wars-yandex-cloud-tst-v1';
-  const cloudBaselineKey = 'storage-wars.cloud-tst-baseline';
+  const cloudMode: YandexCloudMode = import.meta.env.VITE_YANDEX_CLOUD_CHECKOUT === 'production' ? 'production' : 'tst';
+  const sdkCheckout = platform.environment === 'yandex' && !api && ['1', 'production'].includes(import.meta.env.VITE_YANDEX_CLOUD_CHECKOUT ?? '');
+  const testPayload = yandexTestPayload;
+  const cloudBaselineKey = cloudMode === 'tst' ? 'storage-wars.cloud-tst-baseline' : 'storage-wars.cloud-prod-baseline';
   let guestState: Stage7State | undefined;
   let frame: ProfileFrame | undefined;
   let account: Account | undefined;
@@ -170,6 +172,7 @@ async function start(root: HTMLElement): Promise<void> {
   let cloudConflict = false;
   let cloudTimer: number | undefined;
   let cloudSyncRequest: Promise<void> | undefined;
+  let cloudRecoveryQueued = false;
   const audio = createAuctionAudio(compactLayout ? .10 : vkLayout ? .15 : undefined, compactLayout ? .75 : 1);
   const captions = element('div', 'auction-caption');
   captions.setAttribute('role', 'status');
@@ -626,8 +629,17 @@ async function start(root: HTMLElement): Promise<void> {
     try {
       const player = await withCloudDeadline(platform.cloudPlayer(interactive), interactive ? 120_000 : 12_000);
       if (!player) return;
-      const profile = await openCloudProfile(player);
-      const scoped = namespacedStorage(localStorage, 'yandex-cloud-tst:' + encodeURIComponent(profile.owner) + ':');
+      const scoped = namespacedStorage(localStorage, `yandex-cloud-${cloudMode === 'tst' ? 'tst' : 'prod'}:` + encodeURIComponent(player.getUniqueID()) + ':');
+      const keys = ['storage-wars-language-v1', 'storage-wars.mute-sounds', tipsPreference];
+      for (const key of keys) {
+        const previous = storage.getItem(key);
+        if (previous && !scoped.getItem(key)) scoped.setItem(key, previous);
+      }
+      const profile = await openCloudProfile(player, cloudMode, {
+        read: () => keys.map(key => scoped.getItem(key) || null),
+        restore: values => keys.forEach((key, index) => scoped.setItem(key, values[index] ?? '')),
+      });
+      await verifyCloudOwner(profile);
       const baseline = scoped.getItem(cloudBaselineKey);
       const cached = load(scoped);
       const local = cached.kind === 'loaded' || cached.kind === 'recovered' ? cached.state : undefined;
@@ -637,6 +649,12 @@ async function start(root: HTMLElement): Promise<void> {
       const saved = save(scoped, state);
       if (!saved.ok) throw Error(saved.message);
       storage = scoped;
+      language = languageSettings(system, storage);
+      document.documentElement.lang = language.locale;
+      refreshLanguage();
+      muted = storage.getItem('storage-wars.mute-sounds') === '1';
+      audio.setMuted(muted);
+      tipsHidden = storage.getItem(tipsPreference) === '1';
       cloud = profile;
       markCloudCommitted(profile);
       guestState = state;
@@ -667,10 +685,14 @@ async function start(root: HTMLElement): Promise<void> {
       const provider = await withCloudDeadline(platform.cloudPayments());
       if (!provider) throw Error('Cloud payments unavailable');
       payments = provider;
-      catalog = availableOffers(await withCloudDeadline(provider.getCatalog()), true);
+      const entries = await withCloudDeadline(provider.getCatalog());
+      if (cloudMode === 'production' && entries.length === 0) throw Error('Cannot verify an empty production catalog');
+      if (cloudMode === 'production' && entries.some(entry => entry.priceCurrencyCode === 'TST'))
+        throw Error('Test catalog is not allowed in production');
+      catalog = availableOffers(entries, cloudMode === 'tst');
       for (const purchase of await withCloudDeadline(provider.getPurchases())) {
-        if (purchase.developerPayload === testPayload && guestState)
-          await settleCloudPurchase(profile, guestState, purchase, provider, publishCloudState);
+        if (yandexPurchaseAllowed(cloudMode, purchase) && guestState)
+          await settleCloudPurchase(profile, guestState, purchase, provider, publishCloudState, () => verifyCloudOwner(profile));
       }
       checkout = catalog.length ? 'available' : 'unavailable';
     } catch (error) {
@@ -703,13 +725,13 @@ async function start(root: HTMLElement): Promise<void> {
       await profile.commit(before, true);
       markCloudCommitted(profile);
       opened = true;
-      const purchase = await platformWindow(() => withCloudDeadline(provider.purchase({ id, developerPayload: testPayload }),
+      const purchase = await platformWindow(() => withCloudDeadline(provider.purchase(cloudMode === 'tst' ? { id, developerPayload: testPayload } : { id }),
         120_000), undefined);
       if (!purchase) { checkout = 'cancelled'; return; }
       received = true;
-      if (purchase.productID !== id || purchase.developerPayload !== testPayload) throw Error('Unexpected purchase context');
+      if (purchase.productID !== id || !yandexPurchaseAllowed(cloudMode, purchase)) throw Error('Unexpected purchase context');
       await verifyCloudOwner(profile);
-      await settleCloudPurchase(profile, before, purchase, provider, publishCloudState);
+      await settleCloudPurchase(profile, before, purchase, provider, publishCloudState, () => verifyCloudOwner(profile));
       checkout = 'granted';
     } catch (error) {
       checkout = opened ? 'pending' : 'error';
@@ -1042,6 +1064,10 @@ async function start(root: HTMLElement): Promise<void> {
     audio.setPhone(Boolean(incomingRing(view)), view.phone.available && (Boolean(view.phone.session) || view.phone.houseVisit === 'talk'));
     if (!paymentBusy && next.phase === 'hub' && !next.opening && view.screen.phase !== 'relationship' && !view.paidVisit?.open) {
       if (account && signedPending) queueMicrotask(() => { void restorePurchases(); });
+      else if (cloud && !cloudRecoveryQueued) {
+        cloudRecoveryQueued = true;
+        queueMicrotask(() => { void restorePurchases(); });
+      }
       else if (!account && unsignedMock && !mockChecked) {
         mockChecked = true;
         queueMicrotask(() => { void restorePurchases(); });
