@@ -71,7 +71,7 @@ function familyDatePanel(view: Stage7View, dispatch: Stage7Dispatch): HTMLElemen
 export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage7Dispatch, animateVisit = false,
   openShop?: () => void, play: (cue: SoundEffect) => void = () => {}): void {
   const { screen, calendar, paidVisit } = view;
-  const vkDev = Boolean(root.closest('[data-vk-dev]'));
+  const vkDev = Boolean(root.closest('[data-game-compact]'));
   const vkAuction = vkDev && (screen.phase === 'inspection' || screen.phase === 'bidding');
   if (screen.phase !== 'inspection') clearInspection(root);
   const lifeFocus = root.contains(document.activeElement) ? (document.activeElement as HTMLElement)?.dataset.lifeFocus : undefined;
@@ -416,7 +416,7 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
       scene?.append(story);
     }
   }
-  if (screen.phase === 'home' && root.closest('[data-vk-layout]')) {
+  if (screen.phase === 'home' && root.closest('[data-game-layout]')) {
     const hero = scene?.querySelector('.yard-hero');
     const yard = hero?.querySelector('.yard-scene');
     if (!scene || !hero || !yard) return;

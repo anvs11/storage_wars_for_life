@@ -49,12 +49,15 @@ async function start(root: HTMLElement): Promise<void> {
   const okIntegration = platform.environment === 'ok' && import.meta.env.VITE_OK_ACCUMULATED_ADS === '1';
   const vkLayout = import.meta.env.MODE === 'vk' && (platform.environment === 'vk' || okIntegration);
   const vkDev = vkLayout && import.meta.env.VITE_VK_CLOUD_SAVE === '1';
-  if (vkLayout) {
-    document.body.dataset.vkLayout = '';
+  const compactLayout = vkDev || platform.environment === 'yandex';
+  if (vkLayout || compactLayout) {
+    if (vkLayout) document.body.dataset.vkLayout = '';
     if (vkDev) document.body.dataset.vkDev = '';
+    document.body.dataset.gameLayout = '';
+    if (compactLayout) document.body.dataset.gameCompact = '';
     await import('./ui/vk-layout.css');
   }
-  const profileFrame = (state: Stage7State) => buildProfileFrame(state, vkDev);
+  const profileFrame = (state: Stage7State) => buildProfileFrame(state, compactLayout);
   const localStorage: SaveStorage = {
     getItem: (key) => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
@@ -167,7 +170,7 @@ async function start(root: HTMLElement): Promise<void> {
   let cloudConflict = false;
   let cloudTimer: number | undefined;
   let cloudSyncRequest: Promise<void> | undefined;
-  const audio = createAuctionAudio(vkDev ? .10 : vkLayout ? .15 : undefined, vkDev ? .75 : 1);
+  const audio = createAuctionAudio(compactLayout ? .10 : vkLayout ? .15 : undefined, compactLayout ? .75 : 1);
   const captions = element('div', 'auction-caption');
   captions.setAttribute('role', 'status');
   root.after(captions);
@@ -310,7 +313,7 @@ async function start(root: HTMLElement): Promise<void> {
   const dispatch: Stage7Dispatch = submit;
   async function submit(command: Stage7Command): Promise<boolean> {
     if (!frame || nightAdPending || cloudBusy || tutorialIntroOpen) return false;
-    if (command.type === 'waitUntilNight' && !vkDev) return false;
+    if (command.type === 'waitUntilNight' && !compactLayout) return false;
     if (account && api) {
       if (accountRequest) return false;
       const current = account;
@@ -330,7 +333,7 @@ async function start(root: HTMLElement): Promise<void> {
       return false;
     }
     if (!guestState) return false;
-    const result = applySavedCommand(storage, guestState, command, vkDev);
+    const result = applySavedCommand(storage, guestState, command, compactLayout);
     if (result.kind === 'ignored') {
       commandIgnored(command);
       return false;
@@ -417,7 +420,7 @@ async function start(root: HTMLElement): Promise<void> {
   }
   const showroom = createShowroom(root, dispatch);
   const houseShowroom = createHouseShowroom(root, dispatch, () => phone.homeActivities());
-  const phone = createPhone(root, dispatch, watchVideo, () => platform.canReward(), vkDev);
+  const phone = createPhone(root, dispatch, watchVideo, () => platform.canReward(), compactLayout);
 
   const shop = element('dialog','coin-shop');
   shop.setAttribute('aria-label','Магазин монет');

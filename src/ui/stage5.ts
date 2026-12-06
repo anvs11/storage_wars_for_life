@@ -252,7 +252,7 @@ export function mountNewScene(root: HTMLElement, view: NewView, dispatch: Stage5
     left.append(close);
     if (otherFinds.childElementCount) left.append(otherFinds);
     const panel = element('section', 'stage5__stack');
-    if (staged && document.body.hasAttribute('data-vk-dev')) panel.append(costs);
+    if (staged && document.body.hasAttribute('data-game-compact')) panel.append(costs);
     else close.after(costs);
     if (!view.baggage) panel.append(element('p', 'stage5__capacity', capacityLabel(view.vehicle ? vehicleName[view.vehicle.model] : 'Транспорт', view.car)));
     if (!view.baggage && loadedCount) panel.append(loaded);
@@ -427,7 +427,7 @@ function mountRoomContents(screen: HTMLElement, view: RoomView, button: Control,
 function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send: (action: Action) => void): void {
   const storage = element('section', 'garage-storage');
   const capacity = element('p', 'stage5__capacity', capacityLabel('Гараж', view.garage));
-  const vkDev = document.body.hasAttribute('data-vk-dev');
+  const vkDev = document.body.hasAttribute('data-game-compact');
   if (vkDev) screen.append(capacity);
   else storage.append(capacity);
   const scene = element('section', 'shelf-scene');
@@ -475,7 +475,7 @@ function renderGarage(screen: HTMLElement, view: RoomView, button: Control, send
       button(`Подтвердить отказ: ${item.name}`, { type: 'discardItem', itemId: item.id }, `discard:${item.id}`));
     details.classList.toggle('garage-jewelry__panel', Boolean(back));
     details.classList.toggle('garage-jewelry__panel--detail', Boolean(back));
-    const pinnedHeader = !docked && screen.closest('[data-vk-layout]');
+    const pinnedHeader = !docked && screen.closest('[data-game-layout]');
     if (pinnedHeader) {
       const header = element('header', 'vk-item-header');
       header.append(heading, close);
