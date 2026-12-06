@@ -434,6 +434,7 @@ async function start(root: HTMLElement): Promise<void> {
   root.after(shop);
   let payments: Payments | undefined;
   let catalog: PlatformProduct[] = [];
+  let legacyTestWarning = false;
   let paymentBusy = false;
   let checkout: ShopState = 'unavailable';
   let signedProvider: SignedPayments | undefined;
@@ -686,14 +687,15 @@ async function start(root: HTMLElement): Promise<void> {
       if (!provider) throw Error('Cloud payments unavailable');
       payments = provider;
       const entries = await withCloudDeadline(provider.getCatalog());
-      if (cloudMode === 'production' && entries.length === 0) throw Error('Cannot verify an empty production catalog');
-      if (cloudMode === 'production' && entries.some(entry => entry.priceCurrencyCode === 'TST'))
-        throw Error('Test catalog is not allowed in production');
-      catalog = availableOffers(entries, cloudMode === 'tst');
+      catalog = availableOffers(entries, cloudMode === 'tst' ? true : 'sdk');
+      let legacyTestPending = false;
       for (const purchase of await withCloudDeadline(provider.getPurchases())) {
         if (yandexPurchaseAllowed(cloudMode, purchase) && guestState)
           await settleCloudPurchase(profile, guestState, purchase, provider, publishCloudState, () => verifyCloudOwner(profile));
+        else if (cloudMode === 'production' && purchase.developerPayload === testPayload) legacyTestPending = true;
       }
+      legacyTestWarning = legacyTestPending;
+      if (legacyTestPending) message = 'Есть необработанная покупка предыдущего теста. Проверьте её в тестовом черновике.';
       checkout = catalog.length ? 'available' : 'unavailable';
     } catch (error) {
       checkout = 'error';
@@ -913,6 +915,7 @@ async function start(root: HTMLElement): Promise<void> {
     });
     bonus.disabled = !remaining || watching || paymentBusy || (!platform.canReward() && !retryCredit);
     const active = (id: SaleProduct) => id === 'review_protection_7d' && before.reviewDays > 0;
+    if (!message && legacyTestWarning) message = 'Есть необработанная покупка предыдущего теста. Проверьте её в тестовом черновике.';
     renderShop(shop,{
       bank:screen.bank, paidBalance:before.paidBalance, remaining, message, bonus, catalog, checkout,
       active, daysLeft:before.reviewDays, coinPacksOnly: social,
