@@ -103,6 +103,8 @@
     border-radius: .35rem;
   }
   [data-game-layout] .coin-shop__header { background: #234a3d; }
+  /* Cover the dialog's top padding while its content scrolls behind the header. */
+  [data-game-layout]:not([data-vk-layout]) .coin-shop__header { box-shadow: 0 -16px 0 #234a3d; }
   [data-game-layout] .showroom__header { background: #14201e; }
   [data-game-layout] .game-phone__header { background: #f7f1e8; }
   [data-game-layout] .cargo-item-header { background: #222a28; }
