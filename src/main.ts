@@ -1099,7 +1099,7 @@ async function start(root: HTMLElement): Promise<void> {
         const label = translateText('Открыть магазин монет', language.locale);
         shopButton.title = label;
         shopButton.setAttribute('aria-label', label);
-        const icon = element('span', 'yard-bank-shop__icon', '+');
+        const icon = element('span', 'yard-bank-shop__icon');
         icon.setAttribute('aria-hidden', 'true');
         shopButton.append(...bank.childNodes, icon);
         bank.replaceWith(shopButton);
