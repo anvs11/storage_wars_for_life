@@ -496,8 +496,8 @@ export function resetSave(storage: SaveStorage, fresh: Stage7State): SaveResult 
 }
 
 export function applySavedCommand(storage: SaveStorage, state: Stage7State, command: Stage7Command,
-  indoorTutorialBike = false): SavedCommandResult<Stage7State> {
-  const next = applyCommand(state, command, indoorTutorialBike);
+  indoorTutorialBike = false, allowPaidBids = false): SavedCommandResult<Stage7State> {
+  const next = applyCommand(state, command, indoorTutorialBike, allowPaidBids);
   if (next === state) return { kind: 'ignored', state };
   const result = save(storage, next);
   return result.ok ? { kind: 'saved', state: next } : { kind: 'failed', state, message: result.message };

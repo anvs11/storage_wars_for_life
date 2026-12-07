@@ -320,3 +320,37 @@
 @media (orientation: landscape) and (max-height: 520px) {
   [data-game-compact] .game-phone__status::after { content: none; }
 }
+
+[data-yandex-release] .yard-bank-shop {
+  min-block-size: 44px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+[data-yandex-release] .yard-bank-shop__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: #ffc669;
+  font-weight: 700;
+}
+[data-yandex-release] .hub-shop { justify-self: start; min-block-size: 44px; }
+
+@media (orientation: landscape) and (max-height: 520px) {
+  [data-yandex-release] :is(.stage5:has(.garage-shelves), .market-room) > .garage__header {
+    flex-wrap: wrap;
+  }
+  [data-yandex-release] :is(.stage5:has(.garage-shelves), .market-room) > .garage__header
+    :is(.game-phone-trigger, .game-menu > summary, .garage__bank) {
+    flex: none;
+    white-space: nowrap;
+  }
+  [data-yandex-release] :is(.stage5:has(.garage-shelves), .market-room) > .garage__header
+    > .garage__title {
+    flex: 1 1 max-content;
+    overflow-wrap: normal;
+  }
+}

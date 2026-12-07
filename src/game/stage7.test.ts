@@ -1884,3 +1884,105 @@ it.each([[19, stage19Economy], [20, stage20Economy]] as const)(
     expect(reload(historical).base.base.game).toEqual(historical.base.base.game);
   },
 );
+
+
+it('lets the Yandex profile win with purchased funds and preserves the receipt after reloading', () => {
+  const receipt = { productID: 'coins_25000', purchaseToken: 'yandex-auction-balance', day: 1 } as const;
+  const fresh = newGame(64);
+  const starterProfile = funded(1650);
+  const hub = reload(play({ ...starterProfile, base: { ...starterProfile.base, lotEdition: fresh.base.lotEdition } },
+    { type: 'grantPurchase', receipt }, auctions));
+  const storage = memory();
+  const act = (state: Stage7State, action: Action) => {
+    const result = applySavedCommand(storage, state, { ...action, expectedRevision: revision(state) }, true, true);
+    expect(result.kind, action.type).toBe('saved');
+    if (result.kind !== 'saved') throw Error(result.kind);
+    return result.state;
+  };
+
+  expect(send(hub, enter)).toBe(hub);
+  expect(getView(hub, true, true).auctionBank).toBe(26650);
+  const atAuction = act(hub, enter);
+  let current = atAuction;
+  for (let turn = 0; turn < 80 && current.base.base.game.phase === 'inspection'; turn++) {
+    current = act(current, { type: getView(current, true, true).auction?.leader === 'player' ? 'auctionTick' : 'bid' });
+  }
+  const game = current.base.base.game;
+  if (game.phase !== 'reveal') throw Error(game.phase);
+  expect(game.purchasePrice).toBeGreaterThan(1650);
+  expect(game.bank).toBe(26650 - game.purchasePrice);
+  const restored = reload(current);
+  expect(restored.paidBalance).toBe(25000 - game.purchasePrice);
+  expect(restored.receipts).toEqual([receipt]);
+  expect(getView(restored, true, true).tour?.possible).toBe(true);
+  const next = reload(act(restored, { type: 'advanceTour' }));
+  expect(next.base.base.game.phase).toBe('inspection');
+  expect(next.paidBalance).toBe(restored.paidBalance);
+});
+
+it('does not recover capital when a Yandex player can afford the opening bid from the full bank', () => {
+  const empty = funded(100);
+  const hub = play({ ...empty, base: { ...empty.base, items: [] } }, { type: 'grantPurchase',
+    receipt: { productID: 'coins_25000', purchaseToken: 'yandex-capital', day: 1 } }, auctions);
+  const command = { type: 'recoverCapital', expectedRevision: revision(hub) } as const;
+  expect(getView(hub, true, true).grantAvailableInShop).toBe(false);
+  expect(applyCommand(hub, command, true, true)).toBe(hub);
+  expect(send(hub, command)).not.toBe(hub);
+});
+
+
+it('combines three lots in a 16-slot RAM and delivers each selected find once to a 32-slot garage', () => {
+  const opening = play(newGame(64), { type: 'skipStory' });
+  const start = { ...opening, base: { ...opening.base, base: { ...opening.base.base,
+    game: { ...opening.base.base.game, bank: 12_000_000, status: 60 } } } } as Stage7State;
+  const afterTutorial = play(start, auctions, enter, pass, homeFromLot);
+  const estate = play(reachMorning(afterTutorial, 2), { type: 'buyHouse', level: 5 },
+    { type: 'buyVehicle', target: { category: 'work', model: 'heavy' }, tradeIn: false },
+    { type: 'buyVehicle', target: { category: 'trailers', model: 2 }, tradeIn: false });
+  expect(getView(estate).vehicle).toMatchObject({ model: 'heavy', capacity: 16 });
+  expect(getView(estate).screen).toMatchObject({ phase: 'home', garage: { limit: 32 } });
+
+  let state = play(estate, auctions, { type: 'enterAuction', tier: 'antique' });
+  for (let stop = 1; stop <= 3; stop++) {
+    for (let tick = 0; tick < 200 && state.base.base.game.phase === 'inspection'; tick++) {
+      state = play(state, { type: getView(state).auction?.leader === 'player' ? 'auctionTick' : 'bid' });
+    }
+    expect(state.base.base.game.phase).toBe('reveal');
+    state = reload(play(state, { type: 'advanceTour' }));
+  }
+  expect(state.parkedLots).toHaveLength(2);
+  const initialIds = estate.base.items.map(item => item.id);
+  const picked: string[] = [];
+  let carried = 0;
+  let rejected = false;
+  for (let stop = 1; stop <= 3; stop++) {
+    const lot = state.base.base.game;
+    if (lot.phase !== 'reveal') throw Error(lot.phase);
+    for (const box of lot.lot.boxes) state = play(state, { type: 'openBox', boxId: box.id });
+    const view = getView(state).screen;
+    if (view.phase !== 'cargo') throw Error(view.phase);
+    expect(view.car).toMatchObject({ used: carried, limit: 16 });
+    const firstItem = picked.length;
+    const target = [6, 11, 16][stop - 1]!;
+    for (const item of view.items.filter(item => !item.selected).sort((a, b) => b.size - a.size)) {
+      if (carried + item.size <= target) {
+        state = play(state, { type: 'toggleCargo', itemId: item.id });
+        picked.push(`owned-${lot.lotNumber}-${item.id}`);
+        carried += item.size;
+      } else if (carried + item.size > 16) {
+        expect(send(state, { type: 'toggleCargo', itemId: item.id })).toBe(state);
+        rejected = true;
+      }
+    }
+    expect(picked.length).toBeGreaterThan(firstItem);
+    const loaded = getView(state).screen;
+    expect(loaded).toMatchObject({ phase: 'cargo', car: { used: carried, limit: 16 } });
+    state = reload(play(state, { type: 'finishCargo', leaveRemaining: true }));
+  }
+  expect(carried).toBe(16);
+  expect(rejected).toBe(true);
+  expect(state.calendar.period).toBe('afternoon');
+  const garage = reload(state);
+  expect(getView(garage).screen).toMatchObject({ phase: 'garage', garage: { limit: 32 } });
+  expect(garage.base.items.map(item => item.id).sort()).toEqual([...initialIds, ...picked].sort());
+});

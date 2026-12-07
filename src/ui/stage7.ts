@@ -69,7 +69,7 @@ function familyDatePanel(view: Stage7View, dispatch: Stage7Dispatch): HTMLElemen
 }
 
 export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage7Dispatch, animateVisit = false,
-  openShop?: () => void, play: (cue: SoundEffect) => void = () => {}): void {
+  openShop?: () => void, play: (cue: SoundEffect) => void = () => {}, showShopInHub = false): void {
   const { screen, calendar, paidVisit } = view;
   const vkDev = Boolean(root.closest('[data-game-compact]'));
   const vkAuction = vkDev && (screen.phase === 'inspection' || screen.phase === 'bidding');
@@ -198,7 +198,9 @@ export function mountStage7(root: HTMLElement, view: Stage7View, dispatch: Stage
   if (screen.phase === 'hub') {
     const section = root.querySelector('.hub__section');
     section?.querySelector('.hub__grid')?.before(element('p','hub__detail',`${vehicleName[view.vehicle.model]} · мест для груза: ${view.vehicle.capacity} · для ставок: ${rubles(view.auctionBank)}`));
-    if (openShop && screen.auctions.some(a=>a.availability === 'fundsLocked' || a.availability === 'recovery'))
+    if (openShop && showShopInHub) {
+      section?.querySelector('.hub__grid')?.before(actionButton('Магазин монет', 'garage__button hub-shop', openShop));
+    } else if (openShop && screen.auctions.some(a=>a.availability === 'fundsLocked' || a.availability === 'recovery'))
       section?.append(actionButton('Бесплатные монеты и магазин','garage__button',openShop));
   }
   if (view.closingCall) {

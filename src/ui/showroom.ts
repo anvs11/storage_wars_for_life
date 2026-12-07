@@ -100,8 +100,8 @@ export function createShowroom(root: HTMLElement, dispatch: Stage7Dispatch) {
       }
       panel.append(element('p', 'hub__detail', 'Поездки вдвоём — в телефоне во «Встречах», деловые приглашения — в «Контактах».'));
     } else if (card.target.category === 'trailers') {
-      addFact(facts, 'Грузовых мест с RAM', String(card.trailerCapacity));
-      addFact(facts, 'Дополнительных мест', String((card.trailerCapacity ?? heavyCapacity) - heavyCapacity));
+      addFact(facts, 'Всего грузовых мест с RAM', String(card.trailerCapacity));
+      addFact(facts, 'Дополнительных мест', `+${(card.trailerCapacity ?? heavyCapacity) - heavyCapacity}`);
     } else if (card.vehicle) {
       addFact(facts, 'Грузовых мест', String(card.vehicle.capacity));
       addFact(facts, 'Длинномер', card.bulky ? 'Поместится' : 'Не поместится');
@@ -244,7 +244,7 @@ function comparisonFor(active: Card | undefined, card: Card): HTMLDListElement {
   const facts = element('dl', 'garage__facts');
   if (card.target.category === 'trailers') {
     addFact(facts, 'Прицеп', `${active?.name ?? 'Без прицепа'} → ${card.name}`);
-    addFact(facts, 'Грузовых мест с RAM', `${active?.trailerCapacity ?? heavyCapacity} → ${card.trailerCapacity}`);
+    addFact(facts, 'Всего грузовых мест с RAM', `${active?.trailerCapacity ?? heavyCapacity} → ${card.trailerCapacity}`);
   } else if (card.vehicle) {
     addFact(facts, 'Модель', `${active?.name ?? 'Нет машины'} → ${card.name}`);
     addFact(facts, 'Груз', `${active?.vehicle?.capacity ?? '—'} → ${card.vehicle.capacity}`);

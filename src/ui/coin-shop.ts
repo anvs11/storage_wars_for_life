@@ -97,7 +97,7 @@ const checkoutStatus: Partial<Record<ShopState, string>> = {
 };
 
 export function renderShop(dialog: HTMLDialogElement, options: {
-  bank:number; paidBalance:number; remaining:number; message:string; catalog:readonly PlatformProduct[];
+  bank:number; paidBalance:number; allowPaidBids?:boolean; remaining:number; message:string; catalog:readonly PlatformProduct[];
   checkout: ShopState; coinPacksOnly?: boolean;
   active:(id:SaleProduct)=>boolean; daysLeft:number; buy:(id:SaleProduct)=>Promise<void>;
   bonus:HTMLButtonElement; aid?:()=>void; restore?:()=>void;
@@ -146,7 +146,9 @@ export function renderShop(dialog: HTMLDialogElement, options: {
     card.append(img,label,purchase(pack.id));
     grid.append(card);
   }
-  const details = element('p','coin-shop__terms','Пакеты дают игровые рубли для покупок с известной ценой. На аукционе можно ставить заработанные деньги.');
+  const details = element('p','coin-shop__terms', options.allowPaidBids
+    ? 'Купленные игровые рубли можно тратить на ставки и другие покупки в игре.'
+    : 'Пакеты дают игровые рубли для покупок с известной ценой. На аукционе можно ставить заработанные деньги.');
   if (options.paidBalance) details.append(' Остаток купленных рублей · ' + rubles(options.paidBalance));
   const free = element('section','coin-shop__free');
   const copy = element('div','');

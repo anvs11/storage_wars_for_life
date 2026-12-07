@@ -49,6 +49,8 @@ async function start(root: HTMLElement): Promise<void> {
   const okIntegration = platform.environment === 'ok' && import.meta.env.VITE_OK_ACCUMULATED_ADS === '1';
   const vkLayout = import.meta.env.MODE === 'vk' && (platform.environment === 'vk' || okIntegration);
   const vkDev = vkLayout && import.meta.env.VITE_VK_CLOUD_SAVE === '1';
+  const yandexRelease = import.meta.env.MODE === 'yandex' && platform.environment === 'yandex';
+  if (yandexRelease) document.body.dataset.yandexRelease = '';
   const compactLayout = vkDev || platform.environment === 'yandex';
   if (vkLayout || compactLayout) {
     if (vkLayout) document.body.dataset.vkLayout = '';
@@ -57,7 +59,7 @@ async function start(root: HTMLElement): Promise<void> {
     if (compactLayout) document.body.dataset.gameCompact = '';
     await import('./ui/vk-layout.css');
   }
-  const profileFrame = (state: Stage7State) => buildProfileFrame(state, compactLayout);
+  const profileFrame = (state: Stage7State) => buildProfileFrame(state, compactLayout, yandexRelease);
   const localStorage: SaveStorage = {
     getItem: (key) => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
@@ -336,7 +338,7 @@ async function start(root: HTMLElement): Promise<void> {
       return false;
     }
     if (!guestState) return false;
-    const result = applySavedCommand(storage, guestState, command, compactLayout);
+    const result = applySavedCommand(storage, guestState, command, compactLayout, yandexRelease);
     if (result.kind === 'ignored') {
       commandIgnored(command);
       return false;
@@ -917,7 +919,7 @@ async function start(root: HTMLElement): Promise<void> {
     const active = (id: SaleProduct) => id === 'review_protection_7d' && before.reviewDays > 0;
     if (!message && legacyTestWarning) message = 'Есть необработанная покупка предыдущего теста. Проверьте её в тестовом черновике.';
     renderShop(shop,{
-      bank:screen.bank, paidBalance:before.paidBalance, remaining, message, bonus, catalog, checkout,
+      bank:screen.bank, paidBalance:before.paidBalance, allowPaidBids:yandexRelease, remaining, message, bonus, catalog, checkout,
       active, daysLeft:before.reviewDays, coinPacksOnly: social,
       ...(before.view.grantAvailableInShop ? {aid:async ()=>{
         await submit({type:'recoverCapital',expectedRevision:screen.revision});
@@ -1059,7 +1061,7 @@ async function start(root: HTMLElement): Promise<void> {
     mountStage7(root, view, send, animateVisit, async () => {
       if (view.screen.phase === 'job') await submit({ type:'navigate', room:'home', expectedRevision:view.screen.revision });
       if (frame?.phase === 'hub') showShop();
-    }, audio.play);
+    }, audio.play, yandexRelease);
     showroom.update(view);
     houseShowroom.update(view);
     phone.update(view);
@@ -1090,6 +1092,19 @@ async function start(root: HTMLElement): Promise<void> {
     const header = root.querySelector('.garage__header');
     header?.querySelector('.game-menu')?.remove();
     header?.append(menu);
+    if (yandexRelease && view.screen.phase === 'home' && next.phase === 'hub' && !view.paidVisit?.open) {
+      const bank = header?.querySelector('.garage__bank');
+      if (bank) {
+        const shopButton = actionButton('', 'garage__bank yard-bank-shop', showShop);
+        const label = translateText('Открыть магазин монет', language.locale);
+        shopButton.title = label;
+        shopButton.setAttribute('aria-label', label);
+        const icon = element('span', 'yard-bank-shop__icon', '+');
+        icon.setAttribute('aria-hidden', 'true');
+        shopButton.append(...bank.childNodes, icon);
+        bank.replaceWith(shopButton);
+      }
+    }
     if (account) menuActions.append(actionButton('Перейти к отдельной гостевой игре', 'garage__button', continueAsGuest));
     if (next.opening) return view;
     const tipsToggle = actionButton('', 'garage__button', () => setTips(!tipsHidden, true));
