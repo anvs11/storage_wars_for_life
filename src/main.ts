@@ -1133,7 +1133,7 @@ async function start(root: HTMLElement): Promise<void> {
       try { storage.setItem('storage-wars.mute-sounds', muted ? '1' : '0'); } catch { /* Use session preference. */ }
       saveVkPreferences();
     });
-    if (next.phase === 'hub' && !view.paidVisit?.open)
+    if (!yandexRelease && next.phase === 'hub' && !view.paidVisit?.open)
       menuActions.prepend(actionButton('Магазин монет', 'garage__button', () => { menu.open = false; showShop(); }));
     languagePicker.before(sound);
     renderTips();

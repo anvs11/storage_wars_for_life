@@ -323,9 +323,13 @@
 
 [data-yandex-release] .yard-bank-shop {
   min-block-size: 44px;
-  color: inherit;
-  font: inherit;
+  align-items: center;
+  background: #192a27;
+  font-family: inherit;
   cursor: pointer;
+}
+[data-yandex-release] .yard-bank-shop:hover {
+  border-color: var(--amber);
 }
 [data-yandex-release] .yard-bank-shop__icon {
   display: grid;
@@ -336,6 +340,7 @@
   border-radius: 50%;
   color: #ffc669;
   font-weight: 700;
+  line-height: 1;
 }
 [data-yandex-release] .hub-shop { justify-self: start; min-block-size: 44px; }
 
