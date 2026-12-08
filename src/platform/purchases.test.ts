@@ -14,6 +14,7 @@ it('B01 filters incomplete and unknown SKUs, keeps SDK TST prices and excludes p
   expect(availableOffers([], true)).toEqual([]);
   expect(availableOffers([unknown, known, invalid, other, known, retired], true)).toEqual([known]);
   expect(availableOffers([known, other], false)).toEqual([other]);
+  expect(availableOffers([known, other, retired, unknown], 'sdk')).toEqual([known, other]);
 });
 
 it('повторяет непогашенную покупку после ошибки записи и ошибки SDK',async () => {

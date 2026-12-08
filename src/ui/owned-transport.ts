@@ -65,7 +65,7 @@ export function mountOwnedTransport(root: HTMLElement, view: Stage7View, dispatc
         addFact(facts, 'Бонус рейтинга в городе', '+' + benefit.percent + '%');
         addFact(facts, 'Досуг', benefit.event);
       }
-      if (target.category === 'trailers') addFact(facts, 'Грузовых мест с RAM', String(card.trailerCapacity));
+      if (target.category === 'trailers') addFact(facts, 'Всего грузовых мест с RAM', String(card.trailerCapacity));
       panel.append(heading, element('p', 'showroom__state', card.active
         ? target.category === 'trailers' ? 'Подсоединён к RAM' : 'Используется' : 'В собственности'), facts);
       if (!card.active) panel.append(actionButton(target.category === 'trailers' ? 'Подсоединить' : 'Сделать активной', primary,

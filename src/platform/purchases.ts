@@ -31,14 +31,14 @@ export interface SignedPayments extends PaymentCatalog {
   purchase(options: { id: SaleProduct; developerPayload: string }): Promise<SignedPayment>;
 }
 
-export function availableOffers(entries: readonly PlatformProduct[], testOnly: boolean): PlatformProduct[] {
+export function availableOffers(entries: readonly PlatformProduct[], testOnly: boolean | 'sdk'): PlatformProduct[] {
   if (!Array.isArray(entries)) return [];
   const offers = new Map<string, PlatformProduct>();
   for (const entry of entries) {
     if (!entry || !isSaleProduct(entry.id) || typeof entry.price !== 'string' || !entry.price.trim() ||
         typeof entry.priceValue !== 'string' || !entry.priceValue.trim() ||
         typeof entry.priceCurrencyCode !== 'string' || !/^[A-Z]{3}$/.test(entry.priceCurrencyCode) ||
-        (entry.priceCurrencyCode === 'TST') !== testOnly) continue;
+        (testOnly !== 'sdk' && (entry.priceCurrencyCode === 'TST') !== testOnly)) continue;
     offers.set(entry.id, entry);
   }
   return [...offers.values()];

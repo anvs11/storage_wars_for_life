@@ -32,7 +32,7 @@ export function createHouseShowroom(root: HTMLElement, dispatch: Stage7Dispatch,
         actionButton('Пригласить соседку домой', 'garage__button garage__button--primary', () => { dialog.close(); openActivities(); }),
         actionButton('Шоурум домов', 'garage__button', () => { atHome = false; render('next'); }));
       let heading: HTMLElement = title;
-      if (dialog.closest('[data-vk-layout]')) {
+      if (dialog.closest('[data-game-layout]')) {
         heading = element('header', 'showroom__header');
         heading.append(title, close);
       } else controls.append(close);

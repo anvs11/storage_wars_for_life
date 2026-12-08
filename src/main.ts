@@ -17,7 +17,7 @@ import type { SaveStorage } from './platform/save';
 import { applySavedCommand, encodeStage7Snapshot, load, resetSave, save } from './platform/stage7-save';
 import { gamePlatform, guestStorage, namespacedStorage, type OrderResult } from './platform/platform';
 import type { VkSaveStatus } from './platform/vk-cloud-save';
-import { CloudConflict, cloudStartupState, openCloudProfile, settleCloudPurchase, withCloudDeadline, type YandexCloudProfile } from './platform/yandex-cloud';
+import { CloudConflict, cloudStartupState, openCloudProfile, settleCloudPurchase, withCloudDeadline, yandexPurchaseAllowed, yandexTestPayload, type YandexCloudMode, type YandexCloudProfile } from './platform/yandex-cloud';
 import { actionButton, element, rubles } from './ui/dom';
 import { mountStage7 } from './ui/stage7';
 import { mountFirstSteps } from './ui/first-steps';
@@ -49,12 +49,17 @@ async function start(root: HTMLElement): Promise<void> {
   const okIntegration = platform.environment === 'ok' && import.meta.env.VITE_OK_ACCUMULATED_ADS === '1';
   const vkLayout = import.meta.env.MODE === 'vk' && (platform.environment === 'vk' || okIntegration);
   const vkDev = vkLayout && import.meta.env.VITE_VK_CLOUD_SAVE === '1';
-  if (vkLayout) {
-    document.body.dataset.vkLayout = '';
+  const yandexRelease = import.meta.env.MODE === 'yandex' && platform.environment === 'yandex';
+  if (yandexRelease) document.body.dataset.yandexRelease = '';
+  const compactLayout = vkDev || platform.environment === 'yandex';
+  if (vkLayout || compactLayout) {
+    if (vkLayout) document.body.dataset.vkLayout = '';
     if (vkDev) document.body.dataset.vkDev = '';
+    document.body.dataset.gameLayout = '';
+    if (compactLayout) document.body.dataset.gameCompact = '';
     await import('./ui/vk-layout.css');
   }
-  const profileFrame = (state: Stage7State) => buildProfileFrame(state, vkDev);
+  const profileFrame = (state: Stage7State) => buildProfileFrame(state, compactLayout, yandexRelease);
   const localStorage: SaveStorage = {
     getItem: (key) => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
@@ -93,7 +98,7 @@ async function start(root: HTMLElement): Promise<void> {
       resolve(navigator.language);
     }, 5000); }),
   ]).finally(() => window.clearTimeout(timer));
-  const language = languageSettings(system, storage);
+  let language = languageSettings(system, storage);
   document.documentElement.lang = language.locale;
   const refreshLanguage = localizeDisplay(document.body, () => language.locale);
   root.replaceChildren();
@@ -129,6 +134,7 @@ async function start(root: HTMLElement): Promise<void> {
   }
 
   function saveVkPreferences() {
+    if (cloud) scheduleCloud();
     if (!queueVkSave || !guestState) return;
     if (load(storage).kind === 'new' && !save(storage, guestState).ok) {
       renderVkSave('offline');
@@ -143,9 +149,10 @@ async function start(root: HTMLElement): Promise<void> {
     platform.environment);
   const sandboxCheckout = !social && import.meta.env.VITE_YANDEX_SANDBOX_CHECKOUT === '1';
   const unsignedMock = !social && import.meta.env.DEV && import.meta.env.VITE_YANDEX_TEST_PAYMENTS === '1';
-  const sdkCheckout = platform.environment === 'yandex' && !api && import.meta.env.VITE_YANDEX_CLOUD_CHECKOUT === '1';
-  const testPayload = 'storage-wars-yandex-cloud-tst-v1';
-  const cloudBaselineKey = 'storage-wars.cloud-tst-baseline';
+  const cloudMode: YandexCloudMode = import.meta.env.VITE_YANDEX_CLOUD_CHECKOUT === 'production' ? 'production' : 'tst';
+  const sdkCheckout = platform.environment === 'yandex' && !api && ['1', 'production'].includes(import.meta.env.VITE_YANDEX_CLOUD_CHECKOUT ?? '');
+  const testPayload = yandexTestPayload;
+  const cloudBaselineKey = cloudMode === 'tst' ? 'storage-wars.cloud-tst-baseline' : 'storage-wars.cloud-prod-baseline';
   let guestState: Stage7State | undefined;
   let frame: ProfileFrame | undefined;
   let account: Account | undefined;
@@ -167,7 +174,8 @@ async function start(root: HTMLElement): Promise<void> {
   let cloudConflict = false;
   let cloudTimer: number | undefined;
   let cloudSyncRequest: Promise<void> | undefined;
-  const audio = createAuctionAudio(vkDev ? .10 : vkLayout ? .15 : undefined, vkDev ? .75 : 1);
+  let cloudRecoveryQueued = false;
+  const audio = createAuctionAudio(compactLayout ? .10 : vkLayout ? .15 : undefined, compactLayout ? .75 : 1);
   const captions = element('div', 'auction-caption');
   captions.setAttribute('role', 'status');
   root.after(captions);
@@ -310,7 +318,7 @@ async function start(root: HTMLElement): Promise<void> {
   const dispatch: Stage7Dispatch = submit;
   async function submit(command: Stage7Command): Promise<boolean> {
     if (!frame || nightAdPending || cloudBusy || tutorialIntroOpen) return false;
-    if (command.type === 'waitUntilNight' && !vkDev) return false;
+    if (command.type === 'waitUntilNight' && !compactLayout) return false;
     if (account && api) {
       if (accountRequest) return false;
       const current = account;
@@ -330,7 +338,7 @@ async function start(root: HTMLElement): Promise<void> {
       return false;
     }
     if (!guestState) return false;
-    const result = applySavedCommand(storage, guestState, command, vkDev);
+    const result = applySavedCommand(storage, guestState, command, compactLayout, yandexRelease);
     if (result.kind === 'ignored') {
       commandIgnored(command);
       return false;
@@ -417,7 +425,7 @@ async function start(root: HTMLElement): Promise<void> {
   }
   const showroom = createShowroom(root, dispatch);
   const houseShowroom = createHouseShowroom(root, dispatch, () => phone.homeActivities());
-  const phone = createPhone(root, dispatch, watchVideo, () => platform.canReward(), vkDev);
+  const phone = createPhone(root, dispatch, watchVideo, () => platform.canReward(), compactLayout);
 
   const shop = element('dialog','coin-shop');
   shop.setAttribute('aria-label','Магазин монет');
@@ -428,6 +436,7 @@ async function start(root: HTMLElement): Promise<void> {
   root.after(shop);
   let payments: Payments | undefined;
   let catalog: PlatformProduct[] = [];
+  let legacyTestWarning = false;
   let paymentBusy = false;
   let checkout: ShopState = 'unavailable';
   let signedProvider: SignedPayments | undefined;
@@ -623,8 +632,17 @@ async function start(root: HTMLElement): Promise<void> {
     try {
       const player = await withCloudDeadline(platform.cloudPlayer(interactive), interactive ? 120_000 : 12_000);
       if (!player) return;
-      const profile = await openCloudProfile(player);
-      const scoped = namespacedStorage(localStorage, 'yandex-cloud-tst:' + encodeURIComponent(profile.owner) + ':');
+      const scoped = namespacedStorage(localStorage, `yandex-cloud-${cloudMode === 'tst' ? 'tst' : 'prod'}:` + encodeURIComponent(player.getUniqueID()) + ':');
+      const keys = ['storage-wars-language-v1', 'storage-wars.mute-sounds', tipsPreference];
+      for (const key of keys) {
+        const previous = storage.getItem(key);
+        if (previous && !scoped.getItem(key)) scoped.setItem(key, previous);
+      }
+      const profile = await openCloudProfile(player, cloudMode, {
+        read: () => keys.map(key => scoped.getItem(key) || null),
+        restore: values => keys.forEach((key, index) => scoped.setItem(key, values[index] ?? '')),
+      });
+      await verifyCloudOwner(profile);
       const baseline = scoped.getItem(cloudBaselineKey);
       const cached = load(scoped);
       const local = cached.kind === 'loaded' || cached.kind === 'recovered' ? cached.state : undefined;
@@ -634,6 +652,12 @@ async function start(root: HTMLElement): Promise<void> {
       const saved = save(scoped, state);
       if (!saved.ok) throw Error(saved.message);
       storage = scoped;
+      language = languageSettings(system, storage);
+      document.documentElement.lang = language.locale;
+      refreshLanguage();
+      muted = storage.getItem('storage-wars.mute-sounds') === '1';
+      audio.setMuted(muted);
+      tipsHidden = storage.getItem(tipsPreference) === '1';
       cloud = profile;
       markCloudCommitted(profile);
       guestState = state;
@@ -664,11 +688,16 @@ async function start(root: HTMLElement): Promise<void> {
       const provider = await withCloudDeadline(platform.cloudPayments());
       if (!provider) throw Error('Cloud payments unavailable');
       payments = provider;
-      catalog = availableOffers(await withCloudDeadline(provider.getCatalog()), true);
+      const entries = await withCloudDeadline(provider.getCatalog());
+      catalog = availableOffers(entries, cloudMode === 'tst' ? true : 'sdk');
+      let legacyTestPending = false;
       for (const purchase of await withCloudDeadline(provider.getPurchases())) {
-        if (purchase.developerPayload === testPayload && guestState)
-          await settleCloudPurchase(profile, guestState, purchase, provider, publishCloudState);
+        if (yandexPurchaseAllowed(cloudMode, purchase) && guestState)
+          await settleCloudPurchase(profile, guestState, purchase, provider, publishCloudState, () => verifyCloudOwner(profile));
+        else if (cloudMode === 'production' && purchase.developerPayload === testPayload) legacyTestPending = true;
       }
+      legacyTestWarning = legacyTestPending;
+      if (legacyTestPending) message = 'Есть необработанная покупка предыдущего теста. Проверьте её в тестовом черновике.';
       checkout = catalog.length ? 'available' : 'unavailable';
     } catch (error) {
       checkout = 'error';
@@ -700,13 +729,13 @@ async function start(root: HTMLElement): Promise<void> {
       await profile.commit(before, true);
       markCloudCommitted(profile);
       opened = true;
-      const purchase = await platformWindow(() => withCloudDeadline(provider.purchase({ id, developerPayload: testPayload }),
+      const purchase = await platformWindow(() => withCloudDeadline(provider.purchase(cloudMode === 'tst' ? { id, developerPayload: testPayload } : { id }),
         120_000), undefined);
       if (!purchase) { checkout = 'cancelled'; return; }
       received = true;
-      if (purchase.productID !== id || purchase.developerPayload !== testPayload) throw Error('Unexpected purchase context');
+      if (purchase.productID !== id || !yandexPurchaseAllowed(cloudMode, purchase)) throw Error('Unexpected purchase context');
       await verifyCloudOwner(profile);
-      await settleCloudPurchase(profile, before, purchase, provider, publishCloudState);
+      await settleCloudPurchase(profile, before, purchase, provider, publishCloudState, () => verifyCloudOwner(profile));
       checkout = 'granted';
     } catch (error) {
       checkout = opened ? 'pending' : 'error';
@@ -888,8 +917,9 @@ async function start(root: HTMLElement): Promise<void> {
     });
     bonus.disabled = !remaining || watching || paymentBusy || (!platform.canReward() && !retryCredit);
     const active = (id: SaleProduct) => id === 'review_protection_7d' && before.reviewDays > 0;
+    if (!message && legacyTestWarning) message = 'Есть необработанная покупка предыдущего теста. Проверьте её в тестовом черновике.';
     renderShop(shop,{
-      bank:screen.bank, paidBalance:before.paidBalance, remaining, message, bonus, catalog, checkout,
+      bank:screen.bank, paidBalance:before.paidBalance, allowPaidBids:yandexRelease, remaining, message, bonus, catalog, checkout,
       active, daysLeft:before.reviewDays, coinPacksOnly: social,
       ...(before.view.grantAvailableInShop ? {aid:async ()=>{
         await submit({type:'recoverCapital',expectedRevision:screen.revision});
@@ -1031,7 +1061,7 @@ async function start(root: HTMLElement): Promise<void> {
     mountStage7(root, view, send, animateVisit, async () => {
       if (view.screen.phase === 'job') await submit({ type:'navigate', room:'home', expectedRevision:view.screen.revision });
       if (frame?.phase === 'hub') showShop();
-    }, audio.play);
+    }, audio.play, yandexRelease);
     showroom.update(view);
     houseShowroom.update(view);
     phone.update(view);
@@ -1039,6 +1069,10 @@ async function start(root: HTMLElement): Promise<void> {
     audio.setPhone(Boolean(incomingRing(view)), view.phone.available && (Boolean(view.phone.session) || view.phone.houseVisit === 'talk'));
     if (!paymentBusy && next.phase === 'hub' && !next.opening && view.screen.phase !== 'relationship' && !view.paidVisit?.open) {
       if (account && signedPending) queueMicrotask(() => { void restorePurchases(); });
+      else if (cloud && !cloudRecoveryQueued) {
+        cloudRecoveryQueued = true;
+        queueMicrotask(() => { void restorePurchases(); });
+      }
       else if (!account && unsignedMock && !mockChecked) {
         mockChecked = true;
         queueMicrotask(() => { void restorePurchases(); });
@@ -1058,6 +1092,19 @@ async function start(root: HTMLElement): Promise<void> {
     const header = root.querySelector('.garage__header');
     header?.querySelector('.game-menu')?.remove();
     header?.append(menu);
+    if (yandexRelease && view.screen.phase === 'home' && next.phase === 'hub' && !view.paidVisit?.open) {
+      const bank = header?.querySelector('.garage__bank');
+      if (bank) {
+        const shopButton = actionButton('', 'garage__bank yard-bank-shop', showShop);
+        const label = translateText('Открыть магазин монет', language.locale);
+        shopButton.title = label;
+        shopButton.setAttribute('aria-label', label);
+        const icon = element('span', 'yard-bank-shop__icon');
+        icon.setAttribute('aria-hidden', 'true');
+        shopButton.append(...bank.childNodes, icon);
+        bank.replaceWith(shopButton);
+      }
+    }
     if (account) menuActions.append(actionButton('Перейти к отдельной гостевой игре', 'garage__button', continueAsGuest));
     if (next.opening) return view;
     const tipsToggle = actionButton('', 'garage__button', () => setTips(!tipsHidden, true));
@@ -1086,7 +1133,7 @@ async function start(root: HTMLElement): Promise<void> {
       try { storage.setItem('storage-wars.mute-sounds', muted ? '1' : '0'); } catch { /* Use session preference. */ }
       saveVkPreferences();
     });
-    if (next.phase === 'hub' && !view.paidVisit?.open)
+    if (!yandexRelease && next.phase === 'hub' && !view.paidVisit?.open)
       menuActions.prepend(actionButton('Магазин монет', 'garage__button', () => { menu.open = false; showShop(); }));
     languagePicker.before(sound);
     renderTips();

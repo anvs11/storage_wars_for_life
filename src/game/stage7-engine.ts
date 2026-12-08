@@ -375,7 +375,11 @@ function withCityBonus(before: Stage7State, next: Stage7State): Stage7State {
     paidVisit: { ...visit, record: { ...visit.record, ...(car ? {car, carried} : {}), ...(level > 1 ? {houseLevel: level} : {}), statusGain: baseGain + bonus } } };
 }
 
-function tourOffer(state: Stage7State, indoorTutorialBike = false) {
+function auctionFunds(state: Stage7State, allowPaidBids: boolean): number {
+  return state.base.base.game.bank - (allowPaidBids ? 0 : state.paidBalance ?? 0);
+}
+
+function tourOffer(state: Stage7State, indoorTutorialBike: boolean, allowPaidBids: boolean) {
   const game = state.base.base.game;
   if (!('tier' in game) || !('lot' in game) || state.base.lotEdition < 14 ||
       state.lastAuctionNumber !== undefined || !outingAvailable(state.calendar.period)) return undefined;
@@ -383,7 +387,7 @@ function tourOffer(state: Stage7State, indoorTutorialBike = false) {
   const nextPrice = nextAuctionEconomy(state.base).openingBid(game.tier, game.offerSeeds[game.tier], game.lotNumber + 1);
   const loaded = state.base.cargo.length > 0;
   const canDeliver = !loaded || (game.phase === 'reveal' && finishCargo(state.base, false, indoorTutorialBike) !== null);
-  const possible = stop < 3 && game.bank - (state.paidBalance ?? 0) >= nextPrice && canDeliver &&
+  const possible = stop < 3 && auctionFunds(state, allowPaidBids) >= nextPrice && canDeliver &&
     (game.phase === 'result' || game.phase === 'reveal' || game.phase === 'inspection' && state.round?.bids.at(-1) !== 'player');
   return { stop, nextPrice, possible };
 }
@@ -401,15 +405,15 @@ function carriedSalePrice(item: ReturnType<typeof previousTourCargo>[number]) {
   return instantSalePrice(item.estimate.max, item.lotNumber, originalId);
 }
 
-function nextGarageOnTour(state: Stage7State, indoorTutorialBike: boolean): Stage7State {
+function nextGarageOnTour(state: Stage7State, indoorTutorialBike: boolean, allowPaidBids: boolean): Stage7State {
   const game = state.base.base.game;
-  if (!tourOffer(state, indoorTutorialBike)?.possible || !('tier' in game)) return state;
+  if (!tourOffer(state, indoorTutorialBike, allowPaidBids)?.possible || !('tier' in game)) return state;
   let closed = state;
-  if (game.phase === 'inspection') closed = reduce(state, { type: 'pass', expectedRevision: game.revision });
+  if (game.phase === 'inspection') closed = reduce(state, { type: 'pass', expectedRevision: game.revision }, indoorTutorialBike, allowPaidBids);
   const revision = closed.base.base.game.revision;
   const parked = game.phase === 'reveal' && closed.base.cargo.length
-    ? reduce(closed, { type: 'finishCargo', leaveRemaining: false, expectedRevision: revision }, indoorTutorialBike)
-    : reduce(closed, { type: game.phase === 'reveal' ? 'parkLot' : 'nextLot', expectedRevision: revision });
+    ? reduce(closed, { type: 'finishCargo', leaveRemaining: false, expectedRevision: revision }, indoorTutorialBike, allowPaidBids)
+    : reduce(closed, { type: game.phase === 'reveal' ? 'parkLot' : 'nextLot', expectedRevision: revision }, indoorTutorialBike, allowPaidBids);
   if (parked.base.base.game.phase !== 'hub' || parked === closed) return state;
   const base = applyStage5({ ...parked.base, room: null }, { type: 'enterAuction', tier: game.tier,
     expectedRevision: parked.base.base.game.revision });
@@ -429,8 +433,8 @@ export function restartProfile(previous?:Stage7State): Stage7State {
     paidBalance:previous.paidBalance ?? 0};
 }
 
-export function applyCommand(state: Stage7State, command: Stage7Command, indoorTutorialBike = false): Stage7State {
-  let next = maintainPhone(state, maintainLife(state, reduce(state, command, indoorTutorialBike)), command);
+export function applyCommand(state: Stage7State, command: Stage7Command, indoorTutorialBike = false, allowPaidBids = false): Stage7State {
+  let next = maintainPhone(state, maintainLife(state, reduce(state, command, indoorTutorialBike, allowPaidBids)), command);
   if (state.tourStop && next !== state && next.base.base.game.phase === 'hub') {
     const { tourStop, tourRosterSeed, ...finished } = next;
     next = finished;
@@ -439,8 +443,8 @@ export function applyCommand(state: Stage7State, command: Stage7Command, indoorT
     next = {...next, base:updateStage5(next.base,{},next.base.base.game.bank + state.paidBalance)};
   }
   if (state.paidBalance && next.base.base.game.bank < state.base.base.game.bank &&
-    !((state.base.base.game.phase === 'inspection' || state.base.base.game.phase === 'bidding') &&
-      next.base.base.game.phase === 'reveal')) {
+    (allowPaidBids || !((state.base.base.game.phase === 'inspection' || state.base.base.game.phase === 'bidding') &&
+      next.base.base.game.phase === 'reveal'))) {
     const spent = state.base.base.game.bank - next.base.base.game.bank;
     next = { ...next, paidBalance:Math.max(0,state.paidBalance - spent) };
   }
@@ -462,23 +466,23 @@ function profileBlockedForAid(state:Stage7State) {
     state.base.listings.length > 0 || state.base.opening !== null || state.base.base.relationshipOpen;
 }
 
-function reduce(state: Stage7State, command: Stage7Command, indoorTutorialBike = false): Stage7State {
+function reduce(state: Stage7State, command: Stage7Command, indoorTutorialBike = false, allowPaidBids = false): Stage7State {
   const { base, calendar, paidVisit, familyDate } = state;
   const profile = base.base;
   if (profile.game.revision !== command.expectedRevision) return state;
   const game = profile.game;
   if (command.auctionRef && (game.phase !== 'inspection' || base.lotEdition < 12 ||
     game.lotNumber !== command.auctionRef.lotNumber || (state.round?.bids.length ?? 0) !== command.auctionRef.offerIndex)) return state;
-  const earned = game.bank - (state.paidBalance ?? 0);
+  const biddingFunds = auctionFunds(state, allowPaidBids);
   if (command.type === 'enterAuction' && state.paidBalance && game.phase === 'hub' &&
-    nextAuctionEconomy(base).openingBid(command.tier, game.offerSeeds[command.tier],game.lotNumber + 1) > earned) return state;
+    nextAuctionEconomy(base).openingBid(command.tier, game.offerSeeds[command.tier],game.lotNumber + 1) > biddingFunds) return state;
   if (command.type === 'bid' && state.paidBalance && base.lotEdition < 12 &&
       (game.phase === 'inspection' || game.phase === 'bidding')) {
     const auction = getStage5View(base);
-    if ((auction.phase === 'inspection' || auction.phase === 'bidding') && auction.nextBidAmount > earned) return state;
+    if ((auction.phase === 'inspection' || auction.phase === 'bidding') && auction.nextBidAmount > biddingFunds) return state;
   }
   if (command.type === 'callAirport') return state;
-  if (command.type === 'nextGarageOnTour') return nextGarageOnTour(state, indoorTutorialBike);
+  if (command.type === 'nextGarageOnTour') return nextGarageOnTour(state, indoorTutorialBike, allowPaidBids);
   if (state.tourUnloading && (command.type === 'instantSale' || command.type === 'toggleCargo')) {
     const carried = previousTourCargo(state);
     if (command.type === 'instantSale') {
@@ -492,15 +496,15 @@ function reduce(state: Stage7State, command: Stage7Command, indoorTutorialBike =
   if (command.type === 'advanceTour') {
     if (state.lastAuctionNumber !== undefined || !('lot' in game) || base.cargo.length) return state;
     if (game.phase === 'inspection' && state.round?.bids.at(-1) === 'player') return state;
-    if (tourOffer(state, indoorTutorialBike)?.possible) return nextGarageOnTour(state, indoorTutorialBike);
+    if (tourOffer(state, indoorTutorialBike, allowPaidBids)?.possible) return nextGarageOnTour(state, indoorTutorialBike, allowPaidBids);
     const first = game.lotNumber - (state.tourStop ?? 1) + 1;
     const closed = reduce(state, { type: game.phase === 'inspection' ? 'leaveAuction' :
-      game.phase === 'reveal' ? 'parkLot' : 'nextLot', expectedRevision: game.revision });
+      game.phase === 'reveal' ? 'parkLot' : 'nextLot', expectedRevision: game.revision }, indoorTutorialBike, allowPaidBids);
     if (closed.base.base.game.phase !== 'hub') return state;
     const { tourStop: _finished, tourRosterSeed: _roster, ...atEnd } = closed;
     const owned = closed.parkedLots?.find(entry => entry.game.lotNumber >= first);
     return owned ? reduce({ ...atEnd, tourUnloading: first }, { type: 'resumeLot', lotNumber: owned.game.lotNumber,
-      expectedRevision: closed.base.base.game.revision }) : { ...atEnd, base: { ...atEnd.base, room: 'home' } };
+      expectedRevision: closed.base.base.game.revision }, indoorTutorialBike, allowPaidBids) : { ...atEnd, base: { ...atEnd.base, room: 'home' } };
   }
   if (base.lotEdition >= 12 && game.phase === 'inspection') {
     if (base.lotEdition >= 18 && state.round && command.type === 'inspect') return state;
@@ -510,12 +514,12 @@ function reduce(state: Stage7State, command: Stage7Command, indoorTutorialBike =
     const bid = (id: string) => record({ ...initialRound, bids: [...round.bids, id] });
     if (command.type === 'leaveAuction') {
       const { round: _finished, ...rest } = state;
-      const passed = reduce(rest, { type: 'pass', expectedRevision: game.revision });
+      const passed = reduce(rest, { type: 'pass', expectedRevision: game.revision }, indoorTutorialBike, allowPaidBids);
       if (passed.base.base.game.phase !== 'result') return state;
-      return reduce(passed, { type: 'nextLot', expectedRevision: passed.base.base.game.revision });
+      return reduce(passed, { type: 'nextLot', expectedRevision: passed.base.base.game.revision }, indoorTutorialBike, allowPaidBids);
     }
     if (command.type === 'startAuction') return state.round ? state : record(initialRound);
-    if (command.type === 'bid') return !round.skipped && offer.ask <= earned && offer.leader !== 'player' ? bid('player') : state;
+    if (command.type === 'bid') return !round.skipped && offer.ask <= biddingFunds && offer.leader !== 'player' ? bid('player') : state;
     if (command.type === 'skipAsk') return !round.skipped && offer.leader !== 'player' ? record({ ...round, skipped: true }) : state;
     if (command.type === 'pass' && offer.leader === 'player') return state;
     if (command.type === 'auctionTick') {
@@ -525,23 +529,23 @@ function reduce(state: Stage7State, command: Stage7Command, indoorTutorialBike =
       if (elapsed < auctionCloseAt) return record({ ...round, elapsed });
       if (offer.leader === 'player') {
         const { round: _closed, ...rest } = state;
-        if (offer.standing > earned) return reduce(rest, { type: 'pass', expectedRevision: game.revision });
+        if (offer.standing > biddingFunds) return reduce(rest, { type: 'pass', expectedRevision: game.revision }, indoorTutorialBike, allowPaidBids);
         const bought = { ...game, ...emptyInventory, revision: game.revision + 1, phase: 'reveal' as const,
           activeOpponentIds: [], bank: game.bank - offer.standing, purchasePrice: offer.standing };
         return { ...rest, base: { ...base, base: { ...profile, relationshipOpen: false, game: bought } } };
       }
-      const closed = reduce(state, { type: 'pass', expectedRevision: game.revision });
+      const closed = reduce(state, { type: 'pass', expectedRevision: game.revision }, indoorTutorialBike, allowPaidBids);
       return { ...closed, round };
     }
     if (command.type === 'pass' && state.round) {
       const { round: _closed, ...rest } = state;
-      return reduce(rest, command);
+      return reduce(rest, command, indoorTutorialBike, allowPaidBids);
     }
   }
   if (command.type === 'leaveAuction' || command.type === 'auctionTick' || command.type === 'startAuction' || command.type === 'skipAsk') return state;
   if (game.phase === 'result' && state.round && command.type === 'nextLot') {
     const { round: _closed, ...rest } = state;
-    return reduce(rest, command);
+    return reduce(rest, command, indoorTutorialBike, allowPaidBids);
   }
   if (command.type === 'phone') return applyPhone(state, command);
   if (command.type === 'confirmMoveIn' && !canMoveIn(phoneFor(state))) return state;
@@ -556,14 +560,14 @@ function reduce(state: Stage7State, command: Stage7Command, indoorTutorialBike =
   if (command.type === 'recoverCapital') {
     const week = weekOf(calendar.day);
     if (game.phase === 'hub' && state.paidBalance && !profileBlockedForAid(state)) {
-      const needed = nextAuctionEconomy(base).openingBid('ordinary',game.offerSeeds.ordinary,game.lotNumber + 1) - earned;
+      const needed = nextAuctionEconomy(base).openingBid('ordinary',game.offerSeeds.ordinary,game.lotNumber + 1) - biddingFunds;
       if (needed > 0) return {...state,recoveryWeek:week,base:updateStage5(base,{},game.bank + needed)};
     }
     if (game.phase !== 'recovery' || game.bank >= game.lot.openingBid || state.recoveryWeek === week ||
       base.items.length || base.listings.length) return state;
     const { jobUnlocked: _job, ...rest } = state;
     return { ...rest, recoveryWeek: week, base: { ...base, job: 0, jobIncorrect: false, base: { ...profile,
-      relationshipOpen: false, game: { ...game, phase: 'inspection', bank: game.lot.openingBid + (state.paidBalance ?? 0), revision: game.revision + 1 } } } };
+      relationshipOpen: false, game: { ...game, phase: 'inspection', bank: game.lot.openingBid + (allowPaidBids ? 0 : state.paidBalance ?? 0), revision: game.revision + 1 } } } };
   }
   if (command.type === 'excludeReview') {
     const reviews = base.reviews ?? [];
@@ -734,7 +738,7 @@ function reduce(state: Stage7State, command: Stage7Command, indoorTutorialBike =
     const home = { ...rest, base: { ...next, base: { ...next.base, game: { ...next.base.game, lotNumber: lastAuctionNumber } } } };
     const following = tourUnloading && game.phase === 'reveal' && rest.parkedLots?.find(entry => entry.game.lotNumber > game.lotNumber);
     return following ? reduce({ ...home, tourUnloading }, { type: 'resumeLot', lotNumber: following.game.lotNumber,
-      expectedRevision: next.base.game.revision }) : home;
+      expectedRevision: next.base.game.revision }, indoorTutorialBike, allowPaidBids) : home;
   }
   const auctionFinished = (command.type === 'nextLot' && profile.game.phase === 'result') ||
     (command.type === 'finishCargo' && profile.game.phase === 'reveal');
@@ -750,7 +754,7 @@ function reduce(state: Stage7State, command: Stage7Command, indoorTutorialBike =
   };
 }
 
-export function getView(state: Stage7State, indoorTutorialBike = false): Stage7View {
+export function getView(state: Stage7State, indoorTutorialBike = false, allowPaidBids = false): Stage7View {
   const { base, calendar, familyDate } = state;
   const { game, relationshipStep: step } = base.base;
   const economy = economyFor(base);
@@ -770,14 +774,14 @@ export function getView(state: Stage7State, indoorTutorialBike = false): Stage7V
   const leisure = game.phase === 'hub' && !base.base.relationshipOpen && base.opening === null
     ? getStage5View({ ...base, room: null }) : undefined;
   const homeScreen = screen.phase === 'home' && state.personalCar ? { ...screen, personalCar: state.personalCar } : screen;
-  const earned = game.bank - (state.paidBalance ?? 0);
+  const biddingFunds = auctionFunds(state, allowPaidBids);
   let auction: Stage7View['auction'];
   let closingCall: string | undefined;
   if (base.lotEdition >= 12 && game.phase === 'inspection') {
     const round = state.round ?? initialRound;
     const offer = offerAt(game.lot, game.lotSeed ?? 0, round, economy.advancePrice);
     const roster = state.tourRosterSeed === undefined ? [] : biddersFor(state.tourRosterSeed);
-    const bidders = [...game.lot.opponents.map((p, i) => ({ ...p, name: roster[i] ?? p.name })), { id: 'player', name: 'Вы', limit: earned }];
+    const bidders = [...game.lot.opponents.map((p, i) => ({ ...p, name: roster[i] ?? p.name })), { id: 'player', name: 'Вы', limit: biddingFunds }];
     auction = { ...round, offerIndex: round.bids.length, running: state.round !== undefined, ask: offer.ask, standing: offer.standing, leader: offer.leader,
       participants: bidders.map(({ id, name, limit }) => ({ id, name, amount: offer.amounts.get(id),
         out: state.round !== undefined && id !== offer.leader && limit < offer.ask })) };
@@ -787,19 +791,19 @@ export function getView(state: Stage7State, indoorTutorialBike = false): Stage7V
     const winner = state.tourRosterSeed === undefined ? game.lot.opponents[index]?.name : biddersFor(state.tourRosterSeed)[index];
     closingCall = winner ? `Победитель — ${winner}. Цена ${offer.standing.toLocaleString('ru-RU')} ₽.` : 'Ставок нет. Лот остался непроданным.';
   }
-  const tour = tourOffer(state, indoorTutorialBike);
+  const tour = tourOffer(state, indoorTutorialBike, allowPaidBids);
   const auctionScreen = auction && homeScreen.phase === 'inspection' ? {
     ...homeScreen, nextBidAmount: auction.ask,
     opponents: (homeScreen.opponents ?? []).map((opponent, index) => ({ ...opponent, name: auction.participants[index]!.name })),
     allowedActions: homeScreen.allowedActions.filter(action => {
       if (action === 'pass') return auction.leader !== 'player';
-      if (action === 'bid') return auction.ask <= earned && auction.leader !== 'player' && !auction.skipped;
+      if (action === 'bid') return auction.ask <= biddingFunds && auction.leader !== 'player' && !auction.skipped;
       return true;
     }),
-  } : (homeScreen.phase === 'inspection' || homeScreen.phase === 'bidding') && homeScreen.nextBidAmount > earned ? {
+  } : (homeScreen.phase === 'inspection' || homeScreen.phase === 'bidding') && homeScreen.nextBidAmount > biddingFunds ? {
     ...homeScreen, allowedActions: homeScreen.allowedActions.filter(action => action !== 'bid'),
   } : homeScreen.phase === 'hub' && state.paidBalance ? {
-    ...homeScreen, auctions:homeScreen.auctions.map(a => a.availability === 'ready' && a.openingBid > earned
+    ...homeScreen, auctions:homeScreen.auctions.map(a => a.availability === 'ready' && a.openingBid > biddingFunds
       ? {...a, availability:'fundsLocked' as const} : a),
   } : homeScreen.phase === 'cargo' && state.tourUnloading ? (() => {
     const carried = previousTourCargo(state);
@@ -821,9 +825,9 @@ export function getView(state: Stage7State, indoorTutorialBike = false): Stage7V
     vehicle, phone: phoneView(state), jobUnlocked: state.jobUnlocked === true,
     recoveryReason: base.items.length || base.listings.length ? 'Продайте имеющиеся вещи на рынке.'
       : state.recoveryWeek === weekOf(calendar.day) ? 'Помощь снова доступна в следующий игровой понедельник.' : null,
-    auctionBank:earned,
+    auctionBank:biddingFunds,
     grantAvailableInShop: Boolean(state.paidBalance) && game.phase === 'hub' && !profileBlockedForAid(state) &&
-      nextAuctionEconomy(base).openingBid('ordinary',game.offerSeeds.ordinary,game.lotNumber + 1) > earned,
+      nextAuctionEconomy(base).openingBid('ordinary',game.offerSeeds.ordinary,game.lotNumber + 1) > biddingFunds,
     reviewRemaining: 3 - (state.reviewAllowance?.week === weekOf(calendar.day) ? state.reviewAllowance.count : 0),
     marketUnread: base.listings.flatMap(marketOffers).filter(({ unread, closed }) => unread && !closed).length,
     sellerReviews: base.reviews ?? [],
